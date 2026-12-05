@@ -165,6 +165,16 @@ jobs:
           QT_QPA_PLATFORM=offscreen "$EXE" --bench 5 --report "$PWD/rapport_ci.json" 2>&1 | grep -iE "module|load|error|fail|graphics|warning" | head -80 || true
           cat rapport_ci.json || echo "pas de rapport"
 
+      - name: Speech test (macOS)
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        shell: bash
+        run: |
+          curl -sSfL -o tiny.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin
+          say -v Thomas "Bonjour à tous et bienvenue dans le studio" -o parole.aiff || say "Hello everyone and welcome to the studio" -o parole.aiff
+          afconvert -f WAVE -d LEF32@16000 -c 1 parole.aiff parole.wav
+          QT_QPA_PLATFORM=offscreen build/StudioSpace.app/Contents/MacOS/StudioSpace --transcrire-test parole.wav --modele tiny.bin
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:

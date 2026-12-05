@@ -9,6 +9,8 @@
 #include "core/moments.h"
 #include "core/deskinput.h"
 #include "core/ptz.h"
+#include "core/transcriber.h"
+#include "core/autodirector.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -49,8 +51,11 @@ int main(int argc, char **argv)
 	QCommandLineOption vertOn("vertical", "Allume l'image verticale 9:16 au démarrage (tests).");
 	QCommandLineOption deskTest("console-test", "Branche la console de test : 4 entrées, dont 2 sur des pistes séparées (tests).");
 	QCommandLineOption ptzTest("ptz-test", "Envoie des commandes VISCA sur IP à 127.0.0.1:port puis quitte (tests).", "port");
+	QCommandLineOption dirTest("realisateur-test", "Réalisateur auto sur la console de test pendant n secondes, puis quitte (tests).", "n");
+	QCommandLineOption sttTest("transcrire-test", "Transcrit un fichier WAV 16 kHz mono float avec le modèle donné par --modele, puis quitte (tests).", "wav");
+	QCommandLineOption sttModel("modele", "Fichier du modèle de reconnaissance (tests).", "fichier");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -72,6 +77,16 @@ int main(int argc, char **argv)
 	if (!cli.isSet(fps))
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 
+	if (cli.isSet(sttTest)) {
+		// Speech engine only: no video engine needed.
+		Transcriber t;
+		t.setModelFile(cli.value(sttModel));
+		t.setLanguage("auto");
+		const QString text = t.transcribeFile(cli.value(sttTest));
+		printf("transcription : %s\n", qPrintable(text));
+		return text.isEmpty() ? 1 : 0;
+	}
+
 	Engine engine;
 	QString error;
 	if (!engine.start(s, &error)) {
@@ -84,7 +99,7 @@ int main(int argc, char **argv)
 	}
 
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -120,7 +135,7 @@ int main(int argc, char **argv)
 	if (cli.isSet(vertOn))
 		vertical->setEnabled(true);
 	broadcaster->setVertical(vertical);
-	if (cli.isSet(deskTest) || cli.isSet(recTest)) {
+	if (cli.isSet(deskTest) || cli.isSet(recTest) || cli.isSet(dirTest)) {
 		// Inputs 1 and 2 of the test desk also go alone on tracks 2 and 3.
 		const int first = int(mixer->mics().size());
 		if (mixer->addDeskInputs(desk::testDeviceName(), {0, 1, 2, 3}, false) == 4) {
@@ -130,6 +145,13 @@ int main(int argc, char **argv)
 				AudioMixer::setVolumeDb(mixer->mics()[first + i], -12.0f);
 		}
 	}
+	auto *transcriber = new Transcriber;
+	const QString transcriberPath = QFileInfo(projectPath).absolutePath() + "/sous-titres.json";
+	transcriber->load(transcriberPath);
+	auto *director = new AutoDirector(studio, mixer);
+	const QString directorPath = QFileInfo(projectPath).absolutePath() + "/realisateur.json";
+	if (!useDemo)
+		director->load(directorPath);
 	broadcaster->setRecordTracks(mixer->usedTracks());
 	QObject::connect(mixer, &AudioMixer::changed, broadcaster,
 			 [mixer, broadcaster] { broadcaster->setRecordTracks(mixer->usedTracks()); });
@@ -162,7 +184,25 @@ int main(int argc, char **argv)
 	}
 
 	int code = 0;
-	if (cli.isSet(ptzTest)) {
+	if (cli.isSet(dirTest)) {
+		// Input n of the test desk calls shot n+1; shot 1 is the wide shot.
+		auto &r = director->rules();
+		const auto &shots = studio->shots();
+		for (int i = 0; i < 4 && i + 1 < shots.size(); ++i)
+			r.voiceShot[QString(T("Entrée %1")).arg(i + 1)] = shots[i + 1].name;
+		r.wideShot = shots.isEmpty() ? QString() : shots[0].name;
+		r.minShotMs = 1500;
+		QObject::connect(director, &AutoDirector::decided, director, [studio](const QString &why) {
+			printf("%s  (antenne : %s)\n", qPrintable(why), qPrintable(studio->shots()[studio->program()].name));
+			fflush(stdout);
+		});
+		director->setEnabled(true);
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < cli.value(dirTest).toInt() * 1000)
+			QCoreApplication::processEvents();
+		director->setEnabled(false);
+	} else if (cli.isSet(ptzTest)) {
 		// The first camera, driven by VISCA over IP to a local listener.
 		obs_source_t *cam = studio->shots().isEmpty() ? nullptr : studio->shots().first().input;
 		if (cam) {
@@ -230,7 +270,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments);
+		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -248,7 +288,11 @@ int main(int argc, char **argv)
 		habillage->save(habillagePath);
 		modes->save(modesPath);
 		vertical->save(verticalPath);
+		director->save(directorPath);
 	}
+	transcriber->save(transcriberPath);
+	delete transcriber;
+	delete director;
 	// The broadcaster's outputs read the vertical picture's video: stop and
 	// release them before that video goes away.
 	delete modes;

@@ -24,7 +24,7 @@ class RegieWindow : public QMainWindow {
 public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
 		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
-		    QWidget *parent = nullptr);
+		    class Transcriber *transcriber, class AutoDirector *director, QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -52,6 +52,8 @@ private:
 	void openVertical();
 	void openMoments();
 	void openPtz();
+	void openSubtitles();
+	void showSubtitle(const QString &text, bool final);
 	void highlight();
 	void toggleMultiview();
 	void applyScreens();
@@ -66,6 +68,11 @@ private:
 	Modes *m_modes;
 	Vertical *m_vertical;
 	class Moments *m_moments;
+	class Transcriber *m_transcriber;
+	class AutoDirector *m_director;
+	bool m_subtitlesOnAir = true;
+	class QCheckBox *m_directorToggle = nullptr;
+	QLabel *m_directorInfo = nullptr;
 	QPushButton *m_momentsButton = nullptr;
 	QPointer<MultiviewWindow> m_multiview;
 	QPushButton *m_modeButton = nullptr;

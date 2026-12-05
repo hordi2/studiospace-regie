@@ -9,6 +9,9 @@
 #include "verticaldialog.h"
 #include "momentsdialog.h"
 #include "ptzdialog.h"
+#include "aidialogs.h"
+#include "core/autodirector.h"
+#include "core/transcriber.h"
 #include "core/moments.h"
 #include "habillagedialog.h"
 #include "modesdialog.h"
@@ -58,9 +61,11 @@ static QFrame *panel()
 }
 
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-			 Habillage *habillage, Modes *modes, Vertical *vertical, Moments *moments, QWidget *parent)
+			 Habillage *habillage, Modes *modes, Vertical *vertical, Moments *moments,
+			 Transcriber *transcriber, AutoDirector *director, QWidget *parent)
 	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
-	  m_habillage(habillage), m_modes(modes), m_vertical(vertical), m_moments(moments)
+	  m_habillage(habillage), m_modes(modes), m_vertical(vertical), m_moments(moments),
+	  m_transcriber(transcriber), m_director(director)
 {
 	setWindowTitle(T("StudioSpace · Régie"));
 	setStyleSheet(theme::styleSheet());
@@ -124,6 +129,26 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		if (!vertical && !m_moments->list().isEmpty())
 			m_markerInfo->setText(QString(T("★ « %1 » est prêt à poster (touche E)."))
 						      .arg(m_moments->list().first().title));
+	});
+	connect(m_director, &AutoDirector::decided, this, [this](const QString &why) { m_directorInfo->setText(why); });
+	connect(m_director, &AutoDirector::stateChanged, this, [this] {
+		const QSignalBlocker b(m_directorToggle);
+		m_directorToggle->setChecked(m_director->enabled());
+	});
+	connect(m_transcriber, &Transcriber::partial, this, [this](const QString &t) { showSubtitle(t, false); });
+	connect(m_transcriber, &Transcriber::line, this, [this](const QString &t) { showSubtitle(t, true); });
+	connect(m_broadcaster, &Broadcaster::stateChanged, this, [this] {
+		// While recording, the subtitles also go to an .srt next to the video.
+		QString srt;
+		if (m_broadcaster->recording()) {
+			srt = m_broadcaster->lastRecording();
+			srt.replace(".mkv", ".srt");
+		}
+		static QString current;
+		if (srt != current) {
+			current = srt;
+			m_transcriber->setSrtFile(srt);
+		}
 	});
 	refreshTitles();
 
@@ -308,15 +333,40 @@ QWidget *RegieWindow::buildDirectorPanel()
 	auto *head = new QHBoxLayout;
 	head->addWidget(label(T("RÉALISATEUR AUTO"), "eyebrow"));
 	head->addStretch();
-	auto *toggle = new QCheckBox;
-	toggle->setEnabled(false);
-	toggle->setToolTip(T("Le réalisateur automatique (voix et mouvement) arrive avec l'IA."));
-	head->addWidget(toggle);
+	m_directorToggle = new QCheckBox;
+	m_directorToggle->setToolTip(T("Celui qui parle passe à l'antenne. Une touche de plan reprend la main."));
+	connect(m_directorToggle, &QCheckBox::toggled, this, [this](bool on) {
+		if (on && m_director->rules().voiceShot.isEmpty()) {
+			m_directorToggle->setChecked(false);
+			DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
+			dlg.exec();
+			return;
+		}
+		m_director->setEnabled(on);
+	});
+	head->addWidget(m_directorToggle);
 	pv->addLayout(head);
-	auto *txt = label(T("Suivra la voix et le mouvement pour proposer le prochain plan."), "muted");
-	txt->setWordWrap(true);
-	pv->addWidget(txt);
+	m_directorInfo = label(T("Celui qui parle passe à l'antenne, un plan large quand plusieurs parlent."), "muted");
+	m_directorInfo->setWordWrap(true);
+	pv->addWidget(m_directorInfo);
 	pv->addStretch();
+	auto *aiRow = new QHBoxLayout;
+	auto *rules = new QPushButton(T("Règles"));
+	rules->setObjectName("markerAlt");
+	rules->setCursor(Qt::PointingHandCursor);
+	connect(rules, &QPushButton::clicked, this, [this] {
+		DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
+		dlg.exec();
+	});
+	auto *subs = new QPushButton(T("Sous-titres"));
+	subs->setObjectName("markerAlt");
+	subs->setCursor(Qt::PointingHandCursor);
+	subs->setToolTip(T("Sous-titres en direct (touche S)"));
+	connect(subs, &QPushButton::clicked, this, &RegieWindow::openSubtitles);
+	aiRow->addWidget(rules);
+	aiRow->addWidget(subs);
+	aiRow->addStretch();
+	pv->addLayout(aiRow);
 	v->addWidget(p, 1);
 
 	auto *row = new QHBoxLayout;
@@ -694,6 +744,45 @@ void RegieWindow::highlight()
 	}
 }
 
+void RegieWindow::openSubtitles()
+{
+	SubtitlesDialog dlg(m_transcriber, &m_subtitlesOnAir, this);
+	dlg.exec();
+	if (!m_subtitlesOnAir)
+		showSubtitle(QString(), true);
+}
+
+void RegieWindow::showSubtitle(const QString &text, bool final)
+{
+	// The habillage "Sous-titres" graphic shows the sentence being spoken.
+	const auto &list = m_habillage->graphics();
+	int i = -1;
+	for (int k = 0; k < list.size() && i < 0; ++k)
+		if (list[k].kind == GraphicKind::Subtitle)
+			i = k;
+	if (i < 0) {
+		if (text.isEmpty() || !m_subtitlesOnAir)
+			return;
+		m_habillage->add(Habillage::example(GraphicKind::Subtitle));
+		i = int(m_habillage->graphics().size()) - 1;
+	}
+	if (!m_subtitlesOnAir || !m_transcriber->running()) {
+		if (m_habillage->graphics()[i].onAir)
+			m_habillage->setOnAir(i, false);
+		return;
+	}
+	if (text.isEmpty()) {
+		Q_UNUSED(final);
+		return; // keep the last sentence until the next one starts
+	}
+	Graphic g = m_habillage->graphics()[i];
+	g.text = text;
+	g.tag = m_transcriber->translate() ? "EN" : m_transcriber->language().toUpper();
+	m_habillage->update(i, g);
+	if (!m_habillage->graphics()[i].onAir)
+		m_habillage->setOnAir(i, true);
+}
+
 void RegieWindow::openPtz()
 {
 	PtzDialog dlg(m_studio, this);
@@ -729,6 +818,10 @@ void RegieWindow::toggleRecording()
 void RegieWindow::keyPressEvent(QKeyEvent *e)
 {
 	const int k = e->key();
+	if (m_director->enabled() && ((k >= Qt::Key_1 && k <= Qt::Key_9) || k == Qt::Key_Space || k == Qt::Key_Return ||
+				      k == Qt::Key_Enter)) {
+		m_director->setEnabled(false); // the director takes back control
+	}
 	if (k >= Qt::Key_1 && k <= Qt::Key_9) {
 		m_studio->setPreview(k - Qt::Key_1);
 	} else if (k == Qt::Key_Space) {
@@ -741,6 +834,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openMoments();
 	} else if (k == Qt::Key_P) {
 		openPtz();
+	} else if (k == Qt::Key_S) {
+		openSubtitles();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
 	} else if (k == Qt::Key_A) {

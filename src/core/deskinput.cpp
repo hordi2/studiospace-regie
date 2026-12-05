@@ -125,10 +125,15 @@ std::shared_ptr<Capture> open(const QString &name)
 			uint64_t t = 0;
 			uint64_t next = os_gettime_ns();
 			while (c->running) {
+				// Inputs 1 to 4 speak in turn, 4 seconds each (like a panel);
+				// inputs 5 to 8 play all the time.
+				const uint32_t speaker = uint32_t(t / (uint64_t(kRate) * 4) % 4);
 				for (uint32_t f = 0; f < n; ++f, ++t)
-					for (uint32_t ch = 0; ch < c->channels; ++ch)
+					for (uint32_t ch = 0; ch < c->channels; ++ch) {
+						const float level = ch >= 4 || ch == speaker ? 0.25f : 0.0f;
 						frames[size_t(f) * c->channels + ch] =
-							0.25f * float(std::sin(6.283185307179586 * 220.0 * (ch + 1) * double(t) / kRate));
+							level * float(std::sin(6.283185307179586 * 220.0 * (ch + 1) * double(t) / kRate));
+					}
 				c->deliver(frames.data(), n);
 				next += 10000000ull;
 				os_sleepto_ns(next);

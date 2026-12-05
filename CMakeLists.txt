@@ -25,6 +25,7 @@ set(SOURCES
   src/core/modes.cpp src/core/modes.h
   src/core/deskinput.cpp src/core/deskinput.h src/core/miniaudio_impl.c
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
+  src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/appsettings.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
@@ -40,7 +41,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 
@@ -53,7 +54,38 @@ else()
   list(APPEND SOURCES src/core/platform_linux.cpp)
 endif()
 
+# Speech to text for live subtitles (whisper.cpp, MIT). The model is downloaded
+# by the app on first use. Point FETCHCONTENT_SOURCE_DIR_WHISPER at a local copy
+# to build without network.
+option(STUDIOSPACE_WHISPER "Live subtitles with whisper.cpp" ON)
+if(STUDIOSPACE_WHISPER)
+  include(FetchContent)
+  set(_ss_shared ${BUILD_SHARED_LIBS})
+  set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+  set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(WHISPER_BUILD_SERVER OFF CACHE BOOL "" FORCE)
+  set(GGML_NATIVE OFF CACHE BOOL "" FORCE) # the app runs on other machines than the build one
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|amd64")
+    foreach(_f AVX AVX2 FMA F16C)
+      set(GGML_${_f} ON CACHE BOOL "" FORCE)
+    endforeach()
+  endif()
+  if(APPLE)
+    set(GGML_METAL_EMBED_LIBRARY ON CACHE BOOL "" FORCE)
+  endif()
+  FetchContent_Declare(whisper
+    URL https://github.com/ggml-org/whisper.cpp/archive/refs/tags/v1.8.5.tar.gz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  FetchContent_MakeAvailable(whisper)
+  set(BUILD_SHARED_LIBS ${_ss_shared} CACHE BOOL "" FORCE)
+endif()
+
 add_executable(studiospace ${SOURCES})
+if(STUDIOSPACE_WHISPER)
+  target_link_libraries(studiospace PRIVATE whisper)
+  target_compile_definitions(studiospace PRIVATE STUDIOSPACE_WHISPER=1)
+endif()
 target_include_directories(studiospace PRIVATE src third_party/miniaudio third_party/ndi)
 find_package(Threads REQUIRED)
 target_link_libraries(studiospace PRIVATE Threads::Threads ${CMAKE_DL_LIBS})

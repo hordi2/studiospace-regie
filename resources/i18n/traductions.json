@@ -1758,5 +1758,217 @@
  "Installez « NDI Tools » (gratuit, ndi.video/tools), puis relancez StudioSpace.": {
   "en": "Install “NDI Tools” (free, ndi.video/tools), then restart StudioSpace.",
   "es": "Instale «NDI Tools» (gratis, ndi.video/tools) y vuelva a abrir StudioSpace."
+ },
+ "Sous-titres en direct": {
+  "en": "Live subtitles",
+  "es": "Subtítulos en directo"
+ },
+ "Sous-titres <b>en direct</b>": {
+  "en": "<b>Live</b> subtitles",
+  "es": "Subtítulos <b>en directo</b>"
+ },
+ "Reconnaissance sur cet ordinateur · rien ne part sur Internet": {
+  "en": "Recognition on this computer · nothing goes to the Internet",
+  "es": "Reconocimiento en este ordenador · nada sale a Internet"
+ },
+ "Les mots entendus s'afficheront ici.": {
+  "en": "The words heard will appear here.",
+  "es": "Las palabras oídas aparecerán aquí."
+ },
+ "LANGUE PARLÉE": {
+  "en": "SPOKEN LANGUAGE",
+  "es": "IDIOMA HABLADO"
+ },
+ "Anglais": {
+  "en": "English",
+  "es": "Inglés"
+ },
+ "Espagnol": {
+  "en": "Spanish",
+  "es": "Español"
+ },
+ "Détecter tout seul": {
+  "en": "Detect automatically",
+  "es": "Detectar automáticamente"
+ },
+ "Traduire en anglais": {
+  "en": "Translate into English",
+  "es": "Traducir al inglés"
+ },
+ "MODÈLE DE RECONNAISSANCE": {
+  "en": "RECOGNITION MODEL",
+  "es": "MODELO DE RECONOCIMIENTO"
+ },
+ "Télécharger le modèle": {
+  "en": "Download the model",
+  "es": "Descargar el modelo"
+ },
+ "Afficher à l'antenne (habillage « Sous-titres »)": {
+  "en": "Show on air (“Subtitles” graphic)",
+  "es": "Mostrar en antena (gráfico «Subtítulos»)"
+ },
+ "Pendant l'enregistrement, un fichier .srt est écrit à côté de la vidéo, pour le montage.": {
+  "en": "While recording, an .srt file is written next to the video, for editing.",
+  "es": "Durante la grabación, se escribe un archivo .srt junto al vídeo, para la edición."
+ },
+ "Le téléchargement a échoué. Vérifiez la connexion puis réessayez.": {
+  "en": "The download failed. Check the connection and try again.",
+  "es": "La descarga falló. Compruebe la conexión e inténtelo de nuevo."
+ },
+ "Sous-titres": {
+  "en": "Subtitles",
+  "es": "Subtítulos"
+ },
+ "■  Arrêter les sous-titres": {
+  "en": "■  Stop subtitles",
+  "es": "■  Detener los subtítulos"
+ },
+ "●  Lancer les sous-titres": {
+  "en": "●  Start subtitles",
+  "es": "●  Iniciar los subtítulos"
+ },
+ "Cette version n'a pas la reconnaissance vocale.": {
+  "en": "This version has no speech recognition.",
+  "es": "Esta versión no tiene reconocimiento de voz."
+ },
+ "Téléchargement du modèle… (une seule fois)": {
+  "en": "Downloading the model… (only once)",
+  "es": "Descargando el modelo… (una sola vez)"
+ },
+ "Le modèle se télécharge une seule fois, puis tout se passe sur cet ordinateur.": {
+  "en": "The model downloads only once, then everything happens on this computer.",
+  "es": "El modelo se descarga una sola vez y luego todo ocurre en este ordenador."
+ },
+ "À l'écoute du son du programme.": {
+  "en": "Listening to the program sound.",
+  "es": "Escuchando el sonido del programa."
+ },
+ "Prêt.": {
+  "en": "Ready.",
+  "es": "Listo."
+ },
+ "Réalisateur auto": {
+  "en": "Auto director",
+  "es": "Realizador automático"
+ },
+ "Réalisateur <b>auto</b>": {
+  "en": "<b>Auto</b> director",
+  "es": "Realizador <b>automático</b>"
+ },
+ "Celui qui parle passe à l'antenne": {
+  "en": "Whoever speaks goes on air",
+  "es": "Quien habla sale al aire"
+ },
+ "— (pas de plan)": {
+  "en": "— (no shot)",
+  "es": "— (sin plano)"
+ },
+ "QUAND CE MICRO PARLE": {
+  "en": "WHEN THIS MIC SPEAKS",
+  "es": "CUANDO ESTE MICRO HABLA"
+ },
+ "ON MONTRE CE PLAN": {
+  "en": "SHOW THIS SHOT",
+  "es": "SE MUESTRA ESTE PLANO"
+ },
+ "Ajoutez des micros dans la console (touche C).": {
+  "en": "Add mics in the console (C key).",
+  "es": "Añada micros en la consola (tecla C)."
+ },
+ "Plan large (conversation, silence)": {
+  "en": "Wide shot (conversation, silence)",
+  "es": "Plano general (conversación, silencio)"
+ },
+ "Durée minimum d'un plan": {
+  "en": "Minimum shot length",
+  "es": "Duración mínima de un plano"
+ },
+ "%1 s": {
+  "en": "%1 s",
+  "es": "%1 s"
+ },
+ "Temps de réaction à une voix": {
+  "en": "Reaction time to a voice",
+  "es": "Tiempo de reacción a una voz"
+ },
+ "Plan large après un silence de": {
+  "en": "Wide shot after a silence of",
+  "es": "Plano general tras un silencio de"
+ },
+ "Plan large quand plusieurs parlent depuis": {
+  "en": "Wide shot when several have been speaking for",
+  "es": "Plano general cuando varios hablan desde hace"
+ },
+ "Niveau d'une voix (plus bas = plus sensible)": {
+  "en": "Voice level (lower = more sensitive)",
+  "es": "Nivel de una voz (más bajo = más sensible)"
+ },
+ "%1 dB": {
+  "en": "%1 dB",
+  "es": "%1 dB"
+ },
+ "Passer d'un plan à l'autre avec la transition (sinon coupe sèche)": {
+  "en": "Go from shot to shot with the transition (otherwise a hard cut)",
+  "es": "Pasar de un plano a otro con la transición (si no, corte seco)"
+ },
+ "Vous gardez la main : une touche de plan (1-9, Espace, Entrée) reprend la réalisation.": {
+  "en": "You stay in control: a shot key (1-9, Space, Enter) takes the directing back.",
+  "es": "Usted mantiene el control: una tecla de plano (1-9, Espacio, Intro) recupera la realización."
+ },
+ "Celui qui parle passe à l'antenne. Une touche de plan reprend la main.": {
+  "en": "Whoever speaks goes on air. A shot key takes back control.",
+  "es": "Quien habla sale al aire. Una tecla de plano recupera el control."
+ },
+ "Celui qui parle passe à l'antenne, un plan large quand plusieurs parlent.": {
+  "en": "Whoever speaks goes on air, a wide shot when several speak.",
+  "es": "Quien habla sale al aire, un plano general cuando hablan varios."
+ },
+ "Règles": {
+  "en": "Rules",
+  "es": "Reglas"
+ },
+ "Sous-titres en direct (touche S)": {
+  "en": "Live subtitles (S key)",
+  "es": "Subtítulos en directo (tecla S)"
+ },
+ "À l'écoute des micros…": {
+  "en": "Listening to the mics…",
+  "es": "Escuchando los micros…"
+ },
+ "Arrêté : vous réalisez à la main.": {
+  "en": "Stopped: you direct by hand.",
+  "es": "Detenido: usted realiza a mano."
+ },
+ "Plusieurs voix → plan large": {
+  "en": "Several voices → wide shot",
+  "es": "Varias voces → plano general"
+ },
+ "Silence → plan large": {
+  "en": "Silence → wide shot",
+  "es": "Silencio → plano general"
+ },
+ "%1 parle → %2": {
+  "en": "%1 speaks → %2",
+  "es": "%1 habla → %2"
+ },
+ "Rapide (conseillé)": {
+  "en": "Fast (recommended)",
+  "es": "Rápido (recomendado)"
+ },
+ "Précis (ordinateur puissant)": {
+  "en": "Accurate (powerful computer)",
+  "es": "Preciso (ordenador potente)"
+ },
+ "Très léger (petit ordinateur)": {
+  "en": "Very light (small computer)",
+  "es": "Muy ligero (ordenador pequeño)"
+ },
+ "Téléchargez d'abord le modèle de reconnaissance.": {
+  "en": "Download the recognition model first.",
+  "es": "Descargue primero el modelo de reconocimiento."
+ },
+ "Le modèle de reconnaissance n'a pas pu être chargé.": {
+  "en": "The recognition model could not be loaded.",
+  "es": "No se pudo cargar el modelo de reconocimiento."
  }
 }
