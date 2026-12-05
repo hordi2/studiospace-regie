@@ -70,7 +70,11 @@ jobs:
       - name: Build StudioSpace
         shell: bash
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+          EXTRA=()
+          # macOS: libobs ships as a framework, its CMake package sits inside it.
+          FW="$GITHUB_WORKSPACE/obs-install/Frameworks/libobs.framework/Resources/cmake"
+          [ -d "$FW" ] && EXTRA+=("-Dlibobs_DIR=$FW")
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${EXTRA[@]}" \
             -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/obs-install;$QT_ROOT_DIR"
           cmake --build build --config Release --parallel
 
