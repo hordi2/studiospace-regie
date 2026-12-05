@@ -1,4 +1,8 @@
 #include "regiewindow.h"
+#include <QFile>
+#include <QJsonObject>
+#include <QJsonDocument>
+#include <QJsonArray>
 #include "i18n.h"
 #include "core/engine.h"
 #include "core/studio.h"
@@ -10,6 +14,7 @@
 #include "momentsdialog.h"
 #include "ptzdialog.h"
 #include "guestsdialog.h"
+#include "montagedialog.h"
 #include "core/guests.h"
 #include "aidialogs.h"
 #include "core/autodirector.h"
@@ -151,6 +156,18 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 			current = srt;
 			m_transcriber->setSrtFile(srt);
 		}
+		// Markers of the recording, for the editing studio.
+		const QString file = m_broadcaster->recording() ? m_broadcaster->lastRecording() : QString();
+		if (file != m_recFile) {
+			if (!m_recFile.isEmpty())
+				writeMarkers();
+			m_recFile = file;
+			m_recStartMs = m_studio->sessionMs();
+		}
+	});
+	connect(studio, &Studio::markerAdded, this, [this] {
+		if (!m_recFile.isEmpty())
+			writeMarkers();
 	});
 	refreshTitles();
 
@@ -261,6 +278,12 @@ QWidget *RegieWindow::buildTopBar()
 	guestsChip->setToolTip(T("Invités à distance : un lien, ils arrivent depuis leur navigateur (touche I)."));
 	connect(guestsChip, &QPushButton::clicked, this, &RegieWindow::openGuests);
 	h->addWidget(guestsChip);
+	auto *montage = new QPushButton(T("Montage"));
+	montage->setObjectName("topChip");
+	montage->setCursor(Qt::PointingHandCursor);
+	montage->setToolTip(T("Studio de montage : couper, étalonner, exporter un enregistrement (touche F)."));
+	connect(montage, &QPushButton::clicked, this, &RegieWindow::openMontage);
+	h->addWidget(montage);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;
@@ -798,11 +821,30 @@ void RegieWindow::showSubtitle(const QString &text, bool final)
 		m_habillage->setOnAir(i, true);
 }
 
+void RegieWindow::writeMarkers()
+{
+	QJsonArray arr;
+	for (const Marker &m : m_studio->markers())
+		if (m.msFromStart >= m_recStartMs)
+			arr.append(QJsonObject{{"kind", m.kind == Marker::Highlight ? "moment" : "couper"},
+					       {"ms", double(m.msFromStart - m_recStartMs)},
+					       {"shot", m.shot}});
+	QFile f(QString(m_recFile).replace(".mkv", ".reperes.json"));
+	if (f.open(QIODevice::WriteOnly))
+		f.write(QJsonDocument(QJsonObject{{"reperes", arr}}).toJson());
+}
+
 void RegieWindow::openGuests()
 {
 	if (!GuestHub::instance())
 		return;
 	GuestsDialog dlg(m_studio, GuestHub::instance(), this);
+	dlg.exec();
+}
+
+void RegieWindow::openMontage()
+{
+	MontageDialog dlg(m_broadcaster, this);
 	dlg.exec();
 }
 
@@ -859,6 +901,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openPtz();
 	} else if (k == Qt::Key_I) {
 		openGuests();
+	} else if (k == Qt::Key_F) {
+		openMontage();
 	} else if (k == Qt::Key_S) {
 		openSubtitles();
 	} else if (k == Qt::Key_X) {

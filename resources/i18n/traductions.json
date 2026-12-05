@@ -2134,5 +2134,361 @@
  "Appli Larix, boîtier ou logiciel qui envoie en SRT": {
   "en": "Larix app, box or software sending SRT",
   "es": "App Larix, equipo o programa que envía SRT"
+ },
+ "Ouvrez un enregistrement pour commencer.": {
+  "en": "Open a recording to begin.",
+  "es": "Abra una grabación para empezar."
+ },
+ "Bleu : gardé   ·   Rouge : coupé   ·   ▲ repères de la régie   ·   trait clair : sous-titres": {
+  "en": "Blue: kept   ·   Red: cut   ·   ▲ control-room markers   ·   light line: subtitles",
+  "es": "Azul: se queda   ·   Rojo: cortado   ·   ▲ marcas de la régie   ·   línea clara: subtítulos"
+ },
+ "Studio de montage": {
+  "en": "Editing studio",
+  "es": "Estudio de edición"
+ },
+ "Studio de <b>montage</b>": {
+  "en": "Editing <b>studio</b>",
+  "es": "Estudio de <b>edición</b>"
+ },
+ "Ouvrir un fichier…": {
+  "en": "Open a file…",
+  "es": "Abrir un archivo…"
+ },
+ "Choisissez un enregistrement en haut, ou ouvrez un fichier vidéo.": {
+  "en": "Pick a recording at the top, or open a video file.",
+  "es": "Elija una grabación arriba o abra un archivo de vídeo."
+ },
+ "−5 s": {
+  "en": "−5 s",
+  "es": "−5 s"
+ },
+ "+5 s": {
+  "en": "+5 s",
+  "es": "+5 s"
+ },
+ "[ Début ici": {
+  "en": "[ Start here",
+  "es": "[ Empieza aquí"
+ },
+ "Tout ce qui est avant est enlevé (touche Q).": {
+  "en": "Everything before is removed (Q key).",
+  "es": "Todo lo anterior se quita (tecla Q)."
+ },
+ "Fin ici ]": {
+  "en": "End here ]",
+  "es": "Termina aquí ]"
+ },
+ "Tout ce qui est après est enlevé (touche W).": {
+  "en": "Everything after is removed (W key).",
+  "es": "Todo lo posterior se quita (tecla W)."
+ },
+ "✂ Couper à partir d'ici": {
+  "en": "✂ Cut from here",
+  "es": "✂ Cortar desde aquí"
+ },
+ "Un premier appui marque le début du passage à enlever, un second sa fin (touche X).": {
+  "en": "First press marks the start of the part to remove, second press its end (X key).",
+  "es": "La primera pulsación marca el inicio del tramo a quitar, la segunda su final (tecla X)."
+ },
+ "Couleur": {
+  "en": "Colour",
+  "es": "Color"
+ },
+ "Masque": {
+  "en": "Mask",
+  "es": "Máscara"
+ },
+ "Coupes et repères": {
+  "en": "Cuts and markers",
+  "es": "Cortes y marcas"
+ },
+ "Rapide · coupes seulement, sans perte": {
+  "en": "Fast · cuts only, lossless",
+  "es": "Rápida · solo cortes, sin pérdida"
+ },
+ "Avec couleur et masque · temps réel": {
+  "en": "With colour and mask · real time",
+  "es": "Con color y máscara · tiempo real"
+ },
+ "Exporter": {
+  "en": "Export",
+  "es": "Exportar"
+ },
+ "Export": {
+  "en": "Export",
+  "es": "Exportación"
+ },
+ "Export terminé": {
+  "en": "Export finished",
+  "es": "Exportación terminada"
+ },
+ "La vidéo est prête :\n%1": {
+  "en": "The video is ready:\n%1",
+  "es": "El vídeo está listo:\n%1"
+ },
+ "Ouvrir le dossier": {
+  "en": "Open folder",
+  "es": "Abrir la carpeta"
+ },
+ "OK": {
+  "en": "OK",
+  "es": "OK"
+ },
+ "LOOKS": {
+  "en": "LOOKS",
+  "es": "LOOKS"
+ },
+ "Aucun": {
+  "en": "None",
+  "es": "Ninguno"
+ },
+ "Fichier LUT…": {
+  "en": "LUT file…",
+  "es": "Archivo LUT…"
+ },
+ "Un look .cube ou .png fait dans DaVinci Resolve, Premiere ou Lightroom.": {
+  "en": "A .cube or .png look made in DaVinci Resolve, Premiere or Lightroom.",
+  "es": "Un look .cube o .png hecho en DaVinci Resolve, Premiere o Lightroom."
+ },
+ "Choisir un LUT": {
+  "en": "Choose a LUT",
+  "es": "Elegir un LUT"
+ },
+ "Looks (*.cube *.png)": {
+  "en": "Looks (*.cube *.png)",
+  "es": "Looks (*.cube *.png)"
+ },
+ "Intensité du look": {
+  "en": "Look strength",
+  "es": "Intensidad del look"
+ },
+ "RÉGLAGES": {
+  "en": "ADJUSTMENTS",
+  "es": "AJUSTES"
+ },
+ "Lumière": {
+  "en": "Light",
+  "es": "Luz"
+ },
+ "Contraste": {
+  "en": "Contrast",
+  "es": "Contraste"
+ },
+ "Saturation": {
+  "en": "Saturation",
+  "es": "Saturación"
+ },
+ "Gamma": {
+  "en": "Gamma",
+  "es": "Gamma"
+ },
+ "Teinte": {
+  "en": "Hue",
+  "es": "Tono"
+ },
+ "Température": {
+  "en": "Temperature",
+  "es": "Temperatura"
+ },
+ "Tout remettre à zéro": {
+  "en": "Reset all",
+  "es": "Restablecer todo"
+ },
+ "FORME": {
+  "en": "SHAPE",
+  "es": "FORMA"
+ },
+ "Vignette": {
+  "en": "Vignette",
+  "es": "Viñeta"
+ },
+ "Cercle": {
+  "en": "Circle",
+  "es": "Círculo"
+ },
+ "Cinéma": {
+  "en": "Cinema",
+  "es": "Cine"
+ },
+ "Vignette : bords assombris en douceur. Cercle : l'image dans un rond. Cinéma : bandes noires en haut et en bas, comme au cinéma.": {
+  "en": "Vignette: softly darkened edges. Circle: the picture in a round frame. Cinema: black bars at the top and bottom, like at the movies.",
+  "es": "Viñeta: bordes oscurecidos con suavidad. Círculo: la imagen en un círculo. Cine: franjas negras arriba y abajo, como en el cine."
+ },
+ "Douceur du bord": {
+  "en": "Edge softness",
+  "es": "Suavidad del borde"
+ },
+ "PASSAGES ENLEVÉS": {
+  "en": "REMOVED PARTS",
+  "es": "TRAMOS QUITADOS"
+ },
+ "Cliquer : aller au passage. Double-clic : le remettre.": {
+  "en": "Click: go to the part. Double-click: put it back.",
+  "es": "Clic: ir al tramo. Doble clic: volver a ponerlo."
+ },
+ "Remettre le passage choisi": {
+  "en": "Put the selected part back",
+  "es": "Volver a poner el tramo elegido"
+ },
+ "REPÈRES DE LA RÉGIE": {
+  "en": "CONTROL-ROOM MARKERS",
+  "es": "MARCAS DE LA RÉGIE"
+ },
+ "✂ Enlever les passages marqués": {
+  "en": "✂ Remove the marked parts",
+  "es": "✂ Quitar los tramos marcados"
+ },
+ "Chaque paire de ✂ posée pendant le direct (touche X) devient un passage enlevé.": {
+  "en": "Each pair of ✂ placed during the live show (X key) becomes a removed part.",
+  "es": "Cada par de ✂ puesto durante el directo (tecla X) se convierte en un tramo quitado."
+ },
+ "%1 passage(s) enlevé(s)": {
+  "en": "%1 part(s) removed",
+  "es": "%1 tramo(s) quitado(s)"
+ },
+ "Aucun ✂ dans ce fichier": {
+  "en": "No ✂ in this file",
+  "es": "Ningún ✂ en este archivo"
+ },
+ "Aucun enregistrement pour l'instant": {
+  "en": "No recordings yet",
+  "es": "Aún no hay grabaciones"
+ },
+ "Ouvrir une vidéo": {
+  "en": "Open a video",
+  "es": "Abrir un vídeo"
+ },
+ "Vidéos (*.mkv *.mp4 *.mov *.m4v *.webm)": {
+  "en": "Videos (*.mkv *.mp4 *.mov *.m4v *.webm)",
+  "es": "Vídeos (*.mkv *.mp4 *.mov *.m4v *.webm)"
+ },
+ "Ce fichier ne peut pas être ouvert.": {
+  "en": "This file cannot be opened.",
+  "es": "Este archivo no se puede abrir."
+ },
+ "Pendant un direct ou un enregistrement, seul l'export rapide est possible.": {
+  "en": "During a live show or a recording, only the fast export is available.",
+  "es": "Durante un directo o una grabación, solo es posible la exportación rápida."
+ },
+ "Aucun repère : pendant le direct, M marque un moment fort et X un passage à couper.": {
+  "en": "No markers: during the live show, M marks a highlight and X a part to cut.",
+  "es": "Sin marcas: durante el directo, M marca un momento destacado y X un tramo a cortar."
+ },
+ "Durée gardée : %1 sur %2": {
+  "en": "Kept: %1 of %2",
+  "es": "Duración conservada: %1 de %2"
+ },
+ "   ·   %1 enlevé": {
+  "en": "   ·   %1 removed",
+  "es": "   ·   %1 quitado"
+ },
+ "Aucun fichier ouvert": {
+  "en": "No file open",
+  "es": "Ningún archivo abierto"
+ },
+ "✂ Fin du passage à enlever": {
+  "en": "✂ End of the part to remove",
+  "es": "✂ Fin del tramo a quitar"
+ },
+ " - montage.": {
+  "en": " - edit.",
+  "es": " - edición."
+ },
+ "Enregistrer la vidéo montée": {
+  "en": "Save the edited video",
+  "es": "Guardar el vídeo editado"
+ },
+ "Vidéo": {
+  "en": "Video",
+  "es": "Vídeo"
+ },
+ "Choisissez un autre nom que l'original.": {
+  "en": "Choose a different name from the original.",
+  "es": "Elija un nombre distinto del original."
+ },
+ "Rendu en cours…": {
+  "en": "Rendering…",
+  "es": "Renderizando…"
+ },
+ "Copie en cours…": {
+  "en": "Copying…",
+  "es": "Copiando…"
+ },
+ "Montage": {
+  "en": "Edit",
+  "es": "Edición"
+ },
+ "Studio de montage : couper, étalonner, exporter un enregistrement (touche F).": {
+  "en": "Editing studio: cut, grade and export a recording (F key).",
+  "es": "Estudio de edición: cortar, etalonar y exportar una grabación (tecla F)."
+ },
+ "Chaud": {
+  "en": "Warm",
+  "es": "Cálido"
+ },
+ "Froid": {
+  "en": "Cool",
+  "es": "Frío"
+ },
+ "Noir et blanc": {
+  "en": "Black and white",
+  "es": "Blanco y negro"
+ },
+ "Ciné": {
+  "en": "Film",
+  "es": "Cine"
+ },
+ "Doux": {
+  "en": "Soft",
+  "es": "Suave"
+ },
+ "Le fichier ne s'ouvre pas.": {
+  "en": "The file does not open.",
+  "es": "El archivo no se abre."
+ },
+ "Le fichier est illisible.": {
+  "en": "The file cannot be read.",
+  "es": "El archivo no se puede leer."
+ },
+ "Format de sortie inconnu.": {
+  "en": "Unknown output format.",
+  "es": "Formato de salida desconocido."
+ },
+ "Impossible d'écrire le fichier.": {
+  "en": "The file cannot be written.",
+  "es": "No se puede escribir el archivo."
+ },
+ "Ce format ne peut pas contenir ces images ou ce son : essayez .mkv.": {
+  "en": "This format cannot hold these pictures or this sound: try .mkv.",
+  "es": "Este formato no puede contener estas imágenes o este sonido: pruebe .mkv."
+ },
+ "Export annulé.": {
+  "en": "Export cancelled.",
+  "es": "Exportación cancelada."
+ },
+ "Un export est déjà en cours.": {
+  "en": "An export is already running.",
+  "es": "Ya hay una exportación en curso."
+ },
+ "Il ne reste rien à exporter.": {
+  "en": "Nothing is left to export.",
+  "es": "No queda nada que exportar."
+ },
+ "Aucun encodeur vidéo sur cet ordinateur.": {
+  "en": "No video encoder on this computer.",
+  "es": "No hay codificador de vídeo en este ordenador."
+ },
+ "L'export n'a pas pu se préparer.": {
+  "en": "The export could not be prepared.",
+  "es": "No se pudo preparar la exportación."
+ },
+ "L'export n'a pas démarré.": {
+  "en": "The export did not start.",
+  "es": "La exportación no empezó."
+ },
+ "L'export s'est arrêté.": {
+  "en": "The export stopped.",
+  "es": "La exportación se detuvo."
  }
 }

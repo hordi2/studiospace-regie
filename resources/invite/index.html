@@ -25,6 +25,7 @@
   .video { position:relative; border-radius:22px; overflow:hidden; background:#000; aspect-ratio:16/9; border:3px solid var(--blue); }
   .video video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   body.camera .video video { transform:none; object-fit:contain; }
+  body.camera .meter { display:none; }
   .seg { display:flex; gap:8px; }
   .seg button { flex:1; background:var(--night); border:1px solid rgba(126,166,255,.45); padding:12px 0; }
   .seg button.on { background:var(--blue); border-color:var(--blue); }

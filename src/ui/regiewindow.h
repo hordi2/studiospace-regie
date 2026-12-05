@@ -25,6 +25,7 @@ public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
 		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
 		    class Transcriber *transcriber, class AutoDirector *director, QWidget *parent = nullptr);
+	void openMontage(); // studio de montage (touche F)
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -53,6 +54,9 @@ private:
 	void openMoments();
 	void openPtz();
 	void openGuests();
+	void writeMarkers();
+	QString m_recFile;
+	qint64 m_recStartMs = 0;
 	void openSubtitles();
 	void showSubtitle(const QString &text, bool final);
 	void highlight();

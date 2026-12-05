@@ -55,9 +55,10 @@ int main(int argc, char **argv)
 	QCommandLineOption dirTest("realisateur-test", "Réalisateur auto sur la console de test pendant n secondes, puis quitte (tests).", "n");
 	QCommandLineOption sttTest("transcrire-test", "Transcrit un fichier WAV 16 kHz mono float avec le modèle donné par --modele, puis quitte (tests).", "wav");
 	QCommandLineOption sttModel("modele", "Fichier du modèle de reconnaissance (tests).", "fichier");
+	QCommandLineOption montageOpt("montage", "Ouvre le studio de montage sur le dossier de ce fichier.", "fichier");
 	QCommandLineOption inviteTest("invite-test", "Ajoute l'invité « essai » sur le relais intégré (tests navigateur).");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -298,6 +299,10 @@ int main(int argc, char **argv)
 	} else {
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		if (cli.isSet(montageOpt)) {
+			broadcaster->setRecordFolder(QFileInfo(cli.value(montageOpt)).absolutePath());
+			QTimer::singleShot(1200, &w, [&w] { w.openMontage(); });
+		}
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
 			QTimer::singleShot(2500, &w, [&w, path] {

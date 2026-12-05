@@ -27,6 +27,8 @@ set(SOURCES
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
+  src/core/montage.cpp src/core/montage.h
+  src/ui/montagedialog.cpp src/ui/montagedialog.h
   src/core/appsettings.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
@@ -100,8 +102,9 @@ target_link_libraries(studiospace PRIVATE LibDataChannel::LibDataChannel)
 find_path(FFMPEG_INCLUDE_DIR libavcodec/avcodec.h REQUIRED)
 find_library(AVCODEC_LIBRARY avcodec REQUIRED)
 find_library(AVUTIL_LIBRARY avutil REQUIRED)
+find_library(AVFORMAT_LIBRARY avformat REQUIRED) # editing studio: lossless fast export
 target_include_directories(studiospace PRIVATE ${FFMPEG_INCLUDE_DIR})
-target_link_libraries(studiospace PRIVATE ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY})
+target_link_libraries(studiospace PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY})
 
 if(APPLE)
   set_source_files_properties(resources/StudioSpace.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
