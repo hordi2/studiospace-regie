@@ -21,7 +21,7 @@ int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
 	QApplication::setApplicationName("StudioSpace");
-	QApplication::setApplicationVersion("0.2.0");
+	QApplication::setApplicationVersion("0.7.0");
 	theme::loadFonts();
 
 	QCommandLineParser cli;

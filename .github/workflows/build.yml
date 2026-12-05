@@ -108,7 +108,7 @@ jobs:
           for d in obs-install/deps/*/lib; do cp -P "$d"/*.dylib "$C/Frameworks/" 2>/dev/null || true; done
           for p in obs-install/runtime/*.plugin; do
             case "$(basename "$p")" in
-              frontend-tools.plugin|decklink-output-ui.plugin|decklink-captions.plugin|mac-virtualcam.plugin|obs-mac-virtualcam.plugin) ;;
+              frontend-tools.plugin|decklink-output-ui.plugin|decklink-captions.plugin|mac-virtualcam.plugin|obs-mac-virtualcam.plugin|mac-syphon.plugin|obs-vst.plugin) ;;
               *) cp -R "$p" "$C/PlugIns/" ;;
             esac
           done
@@ -149,9 +149,8 @@ jobs:
             echo "default.effect: $EFF"
             [ -n "$EFF" ] && mkdir -p "$PKG/data/libobs" && cp -R "$(dirname "$EFF")/." "$PKG/data/libobs/"
           fi
-          for m in frontend-tools decklink-output-ui decklink-captions; do rm -rf "$PKG/core/$m" "$PKG/plugins/$m"; done
+          for m in frontend-tools decklink-output-ui decklink-captions obs-vst; do rm -rf "$PKG/core/$m" "$PKG/plugins/$m"; done
           find "$PKG" -name '*.pdb' -delete
-          find "$PKG" -name 'obs-*-test.exe' -delete
           mkdir -p dist
           (cd pkg && 7z a -tzip ../dist/StudioSpace-Windows.zip StudioSpace > /dev/null)
           ls -la dist; du -sh "$PKG"

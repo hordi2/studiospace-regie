@@ -76,7 +76,9 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	platform::prepareObs();
 	// Plugins keep their own files (e.g. the list of streaming services) in the
 	// app's folder, never in the current directory.
-	const QByteArray pluginConfig = (appsettings::folder() + "/modules").toUtf8();
+	const QString modulesDir = appsettings::folder() + "/modules";
+	QDir().mkpath(modulesDir);
+	const QByteArray pluginConfig = modulesDir.toUtf8();
 	if (!obs_startup("fr-FR", pluginConfig.constData(), nullptr)) {
 		*error = "Le moteur libobs n'a pas démarré.";
 		return false;

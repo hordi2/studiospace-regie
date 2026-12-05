@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(StudioSpace VERSION 0.1.0 LANGUAGES C CXX)
+project(StudioSpace VERSION 0.7.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -56,10 +56,15 @@ target_include_directories(studiospace PRIVATE src)
 target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)
 
 if(APPLE)
-  set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace")
+  set_source_files_properties(resources/StudioSpace.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  target_sources(studiospace PRIVATE resources/StudioSpace.icns)
+  set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace"
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/resources/Info.plist.in"
+    INSTALL_RPATH "@executable_path/../Frameworks" BUILD_WITH_INSTALL_RPATH OFF)
   target_link_libraries(studiospace PRIVATE "-framework AppKit")
   set_source_files_properties(src/core/platform_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 elseif(WIN32)
+  target_sources(studiospace PRIVATE resources/studiospace.rc)
   set_target_properties(studiospace PROPERTIES WIN32_EXECUTABLE ON OUTPUT_NAME "StudioSpace")
 else()
   find_package(X11 REQUIRED)
