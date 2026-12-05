@@ -1,4 +1,5 @@
 #include "regiewindow.h"
+#include "i18n.h"
 #include "core/engine.h"
 #include "core/studio.h"
 #include "addsourcedialog.h"
@@ -57,7 +58,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
 	  m_habillage(habillage), m_modes(modes)
 {
-	setWindowTitle("StudioSpace · Régie");
+	setWindowTitle(T("StudioSpace · Régie"));
 	setStyleSheet(theme::styleSheet());
 	resize(1600, 960);
 	m_ribbon = QPixmap(":/images/icone_principale_ruban.png");
@@ -105,7 +106,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	});
 	connect(studio, &Studio::markerAdded, this, [this](const Marker &m) {
 		const QString t = QTime(0, 0).addMSecs(int(m.msFromStart)).toString("hh:mm:ss");
-		m_markerInfo->setText(QString("%1 à %2 · %3 repère(s)")
+		m_markerInfo->setText(QString(T("%1 à %2 · %3 repère(s)"))
 					      .arg(m.kind == Marker::Highlight ? "Moment fort" : "À couper", t)
 					      .arg(m_studio->markers().size()));
 	});
@@ -160,7 +161,7 @@ QWidget *RegieWindow::buildTopBar()
 				.scaledToHeight(30, Qt::SmoothTransformation));
 	h->addWidget(logo);
 	h->addSpacing(8);
-	h->addWidget(label("Nouvelle émission", "chip"));
+	h->addWidget(label(T("Nouvelle émission"), "chip"));
 	m_modeButton = new QPushButton;
 	m_modeButton->setObjectName("modeChip");
 	m_modeButton->setCursor(Qt::PointingHandCursor);
@@ -168,50 +169,50 @@ QWidget *RegieWindow::buildTopBar()
 		QMenu menu(this);
 		const auto &list = m_modes->list();
 		for (int i = 0; i < list.size(); ++i) {
-			QAction *a = menu.addAction(list[i].name, this, [this, i] { m_modes->apply(i); });
+			QAction *a = menu.addAction(T(list[i].name), this, [this, i] { m_modes->apply(i); });
 			a->setCheckable(true);
 			a->setChecked(i == m_modes->currentIndex());
-			a->setToolTip(list[i].description);
+			a->setToolTip(T(list[i].description));
 		}
 		menu.addSeparator();
-		menu.addAction("Gérer les modes…  (O)", this, &RegieWindow::openModes);
+		menu.addAction(T("Gérer les modes…  (O)"), this, &RegieWindow::openModes);
 		menu.exec(m_modeButton->mapToGlobal(QPoint(0, m_modeButton->height() + 4)));
 	});
 	h->addWidget(m_modeButton);
-	auto *mv = new QPushButton("Multiview");
+	auto *mv = new QPushButton(T("Multiview"));
 	mv->setObjectName("modeChip");
 	mv->setCursor(Qt::PointingHandCursor);
-	mv->setToolTip("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W).");
+	mv->setToolTip(T("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W)."));
 	connect(mv, &QPushButton::clicked, this, &RegieWindow::toggleMultiview);
 	h->addWidget(mv);
 	h->addStretch();
 
-	m_recChip = new QPushButton("●  REC  00:00:00");
+	m_recChip = new QPushButton(T("●  REC  00:00:00"));
 	m_recChip->setObjectName("recChip");
 	m_recChip->setProperty("off", true);
 	m_recChip->setCursor(Qt::PointingHandCursor);
-	m_recChip->setToolTip("Démarrer / arrêter l'enregistrement (touche R)");
+	m_recChip->setToolTip(T("Démarrer / arrêter l'enregistrement (touche R)"));
 	connect(m_recChip, &QPushButton::clicked, this, &RegieWindow::toggleRecording);
-	m_liveChip = new QPushButton("●  EN DIRECT  00:00:00");
+	m_liveChip = new QPushButton(T("●  EN DIRECT  00:00:00"));
 	m_liveChip->setObjectName("liveChip");
 	m_liveChip->setProperty("off", true);
 	m_liveChip->setCursor(Qt::PointingHandCursor);
-	m_liveChip->setToolTip("Diffusion sur YouTube, Facebook, Instagram, TikTok… (touche D)");
+	m_liveChip->setToolTip(T("Diffusion sur YouTube, Facebook, Instagram, TikTok… (touche D)"));
 	connect(m_liveChip, &QPushButton::clicked, this, &RegieWindow::openDiffusion);
 	h->addWidget(m_recChip);
 	h->addWidget(m_liveChip);
 	h->addStretch();
 
 	m_engineChip = label("", "chip");
-	m_engineChip->setToolTip("Temps de calcul d'une image par le moteur.");
+	m_engineChip->setToolTip(T("Temps de calcul d'une image par le moteur."));
 	m_diskChip = label("", "chip");
 	m_clockChip = label("", "chip");
 	h->addWidget(m_engineChip);
 	h->addWidget(m_diskChip);
-	auto *settings = new QPushButton("Réglages");
+	auto *settings = new QPushButton(T("Réglages"));
 	settings->setObjectName("topChip");
 	settings->setCursor(Qt::PointingHandCursor);
-	settings->setToolTip("Langue, format de l'image, téléphones, raccourcis (touche ,).");
+	settings->setToolTip(T("Langue, format de l'image, téléphones, raccourcis (touche ,)."));
 	connect(settings, &QPushButton::clicked, this, &RegieWindow::openSettings);
 	h->addWidget(settings);
 	h->addWidget(m_clockChip);
@@ -226,7 +227,7 @@ QWidget *RegieWindow::buildProgram()
 	v->setContentsMargins(10, 10, 10, 10);
 	v->setSpacing(8);
 	auto *head = new QHBoxLayout;
-	head->addWidget(label("●  PROGRAMME", "programBadge"));
+	head->addWidget(label(T("●  PROGRAMME"), "programBadge"));
 	head->addStretch();
 	v->addLayout(head);
 	auto *display = new SourceDisplay;
@@ -251,7 +252,7 @@ QWidget *RegieWindow::buildPreview()
 	v->setContentsMargins(8, 8, 8, 8);
 	v->setSpacing(6);
 	auto *head = new QHBoxLayout;
-	head->addWidget(label("APERÇU", "previewBadge"));
+	head->addWidget(label(T("APERÇU"), "previewBadge"));
 	head->addStretch();
 	v->addLayout(head);
 	m_previewDisplay = new SourceDisplay;
@@ -278,14 +279,14 @@ QWidget *RegieWindow::buildDirectorPanel()
 	auto *pv = new QVBoxLayout(p);
 	pv->setContentsMargins(16, 14, 16, 14);
 	auto *head = new QHBoxLayout;
-	head->addWidget(label("RÉALISATEUR AUTO", "eyebrow"));
+	head->addWidget(label(T("RÉALISATEUR AUTO"), "eyebrow"));
 	head->addStretch();
 	auto *toggle = new QCheckBox;
 	toggle->setEnabled(false);
-	toggle->setToolTip("Le réalisateur automatique (voix et mouvement) arrive avec l'IA.");
+	toggle->setToolTip(T("Le réalisateur automatique (voix et mouvement) arrive avec l'IA."));
 	head->addWidget(toggle);
 	pv->addLayout(head);
-	auto *txt = label("Suivra la voix et le mouvement pour proposer le prochain plan.", "muted");
+	auto *txt = label(T("Suivra la voix et le mouvement pour proposer le prochain plan."), "muted");
 	txt->setWordWrap(true);
 	pv->addWidget(txt);
 	pv->addStretch();
@@ -293,18 +294,18 @@ QWidget *RegieWindow::buildDirectorPanel()
 
 	auto *row = new QHBoxLayout;
 	row->setSpacing(10);
-	auto *hi = new QPushButton("★  Moment fort");
+	auto *hi = new QPushButton(T("★  Moment fort"));
 	hi->setObjectName("marker");
-	hi->setToolTip("Raccourci : M. Marque l'instant pour les extraits.");
-	auto *cutm = new QPushButton("✂  À couper");
+	hi->setToolTip(T("Raccourci : M. Marque l'instant pour les extraits."));
+	auto *cutm = new QPushButton(T("✂  À couper"));
 	cutm->setObjectName("markerAlt");
-	cutm->setToolTip("Raccourci : X. Marque un passage à retirer au montage.");
+	cutm->setToolTip(T("Raccourci : X. Marque un passage à retirer au montage."));
 	connect(hi, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Highlight); });
 	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
 	row->addWidget(hi);
 	row->addWidget(cutm);
 	v->addLayout(row);
-	m_markerInfo = label("Aucun repère pour l'instant", "muted");
+	m_markerInfo = label(T("Aucun repère pour l'instant"), "muted");
 	v->addWidget(m_markerInfo);
 	return w;
 }
@@ -315,16 +316,16 @@ QWidget *RegieWindow::buildTransitionPanel()
 	auto *v = new QVBoxLayout(p);
 	v->setContentsMargins(16, 14, 16, 14);
 	v->setSpacing(12);
-	v->addWidget(label("TRANSITION", "eyebrow"));
+	v->addWidget(label(T("TRANSITION"), "eyebrow"));
 
 	auto *row = new QHBoxLayout;
 	row->setSpacing(10);
-	auto *cut = new QPushButton("COUPER");
+	auto *cut = new QPushButton(T("COUPER"));
 	cut->setObjectName("cutButton");
-	cut->setToolTip("Raccourci : Espace");
-	auto *autoB = new QPushButton("AUTO");
+	cut->setToolTip(T("Raccourci : Espace"));
+	auto *autoB = new QPushButton(T("AUTO"));
 	autoB->setObjectName("autoButton");
-	autoB->setToolTip("Raccourci : Entrée");
+	autoB->setToolTip(T("Raccourci : Entrée"));
 	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
 	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
 	row->addWidget(cut);
@@ -333,7 +334,7 @@ QWidget *RegieWindow::buildTransitionPanel()
 
 	m_tbar = new QSlider(Qt::Horizontal);
 	m_tbar->setRange(0, 1000);
-	m_tbar->setToolTip("Glissez pour faire la transition à la main.");
+	m_tbar->setToolTip(T("Glissez pour faire la transition à la main."));
 	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) { m_studio->setTBar(val / 1000.0); });
 	v->addWidget(m_tbar);
 
@@ -356,7 +357,7 @@ QWidget *RegieWindow::buildTransitionPanel()
 	v->addLayout(kinds);
 
 	auto *dur = new QHBoxLayout;
-	dur->addWidget(label("Durée", "muted"));
+	dur->addWidget(label(T("Durée"), "muted"));
 	auto *durSlider = new QSlider(Qt::Horizontal);
 	m_durSlider = durSlider;
 	durSlider->setRange(2, 30); // tenths of a second
@@ -374,12 +375,12 @@ QWidget *RegieWindow::buildTransitionPanel()
 	// Habillage: one click puts a graphic on air or takes it off.
 	v->addSpacing(6);
 	auto *gh = new QHBoxLayout;
-	gh->addWidget(label("HABILLAGE", "eyebrow"));
+	gh->addWidget(label(T("HABILLAGE"), "eyebrow"));
 	gh->addStretch();
-	auto *studioBtn = new QPushButton("Studio · H");
+	auto *studioBtn = new QPushButton(T("Studio · H"));
 	studioBtn->setObjectName("pill");
 	studioBtn->setCursor(Qt::PointingHandCursor);
-	studioBtn->setToolTip("Ouvre le studio d'habillage (raccourci : H).");
+	studioBtn->setToolTip(T("Ouvre le studio d'habillage (raccourci : H)."));
 	connect(studioBtn, &QPushButton::clicked, this, &RegieWindow::openHabillage);
 	gh->addWidget(studioBtn);
 	v->addLayout(gh);
@@ -399,14 +400,14 @@ QWidget *RegieWindow::buildAudioPanel()
 	auto *v = new QVBoxLayout(p);
 	v->setContentsMargins(16, 14, 16, 14);
 	v->setSpacing(10);
-	v->addWidget(label("AUDIO", "eyebrow"));
+	v->addWidget(label(T("AUDIO"), "eyebrow"));
 
 	m_meters = new QHBoxLayout;
 	m_meters->setSpacing(6);
 	v->addLayout(m_meters, 1);
 	rebuildAudio();
 	connect(m_mixer, &AudioMixer::changed, this, &RegieWindow::rebuildAudio);
-	auto *open = new QPushButton("Ouvrir la console  ·  C");
+	auto *open = new QPushButton(T("Ouvrir la console  ·  C"));
 	open->setObjectName("pill");
 	open->setCursor(Qt::PointingHandCursor);
 	connect(open, &QPushButton::clicked, this, &RegieWindow::openAudioConsole);
@@ -457,10 +458,10 @@ void RegieWindow::rebuildAudio()
 		column(m, n, false);
 	}
 	if (!shown)
-		m_meters->addWidget(label("Aucun son pour l'instant", "muted"));
+		m_meters->addWidget(label(T("Aucun son pour l'instant"), "muted"));
 	m_meters->addStretch();
 	m_masterMeter = new VuMeter;
-	column(m_masterMeter, "SORTIE", true);
+	column(m_masterMeter, T("SORTIE"), true);
 }
 
 void RegieWindow::openAddSource()
@@ -504,11 +505,11 @@ void RegieWindow::refreshTitles()
 void RegieWindow::refreshStatus()
 {
 	const EngineStats s = m_engine->stats();
-	m_engineChip->setText(QString("Moteur %1 ms").arg(s.frameTimeMs, 0, 'f', 1));
+	m_engineChip->setText(QString(T("Moteur %1 ms")).arg(s.frameTimeMs, 0, 'f', 1));
 	QStorageInfo disk(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
 	if (!disk.isValid())
 		disk = QStorageInfo(QDir::homePath());
-	m_diskChip->setText(QString("Disque %1 Go").arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
+	m_diskChip->setText(QString(T("Disque %1 Go")).arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
 	m_clockChip->setText(QTime::currentTime().toString("HH:mm"));
 
 	auto chip = [](QPushButton *b, const QString &text, bool on) {
@@ -520,8 +521,8 @@ void RegieWindow::refreshStatus()
 		}
 	};
 	const auto hms = [](qint64 ms) { return QTime(0, 0).addMSecs(int(ms)).toString("HH:mm:ss"); };
-	chip(m_recChip, "●  REC  " + hms(m_broadcaster->recordMs()), m_broadcaster->recording());
-	chip(m_liveChip, "●  EN DIRECT  " + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
+	chip(m_recChip, T("●  REC  ") + hms(m_broadcaster->recordMs()), m_broadcaster->recording());
+	chip(m_liveChip, T("●  EN DIRECT  ") + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
 }
 
 void RegieWindow::rebuildGraphics()
@@ -543,14 +544,14 @@ void RegieWindow::rebuildGraphics()
 			order << i;
 	int row = 0;
 	if (!quick.isEmpty() && quick.first() == "verset") { // Église: step through the verses
-		auto *prev = new QPushButton("◀  Verset");
-		auto *next = new QPushButton("Verset  ▶");
+		auto *prev = new QPushButton(T("◀  Verset"));
+		auto *next = new QPushButton(T("Verset  ▶"));
 		for (QPushButton *b : {prev, next}) {
 			b->setObjectName("gfxStep");
 			b->setCursor(Qt::PointingHandCursor);
 		}
-		prev->setToolTip("Verset précédent à l'antenne (touche ←)");
-		next->setToolTip("Verset suivant à l'antenne (touche →)");
+		prev->setToolTip(T("Verset précédent à l'antenne (touche ←)"));
+		next->setToolTip(T("Verset suivant à l'antenne (touche →)"));
 		connect(prev, &QPushButton::clicked, this, [this] { m_habillage->stepVerse(-1); });
 		connect(next, &QPushButton::clicked, this, [this] { m_habillage->stepVerse(1); });
 		m_gfxGrid->addWidget(prev, 0, 0);
@@ -571,18 +572,18 @@ void RegieWindow::rebuildGraphics()
 		b->setCheckable(true);
 		b->setChecked(g.onAir);
 		b->setCursor(Qt::PointingHandCursor);
-		b->setToolTip(Habillage::kindLabel(g.kind) + (g.onAir ? " · à l'antenne" : " · cliquez pour afficher"));
+		b->setToolTip(Habillage::kindLabel(g.kind) + (g.onAir ? T(" · à l'antenne") : T(" · cliquez pour afficher")));
 		connect(b, &QPushButton::clicked, this, [this, i] { m_habillage->toggle(i); });
 		m_gfxGrid->addWidget(b, row + n / 2, n % 2);
 	}
 	if (list.isEmpty())
-		m_gfxGrid->addWidget(label("Aucun graphique", "muted"), row, 0);
+		m_gfxGrid->addWidget(label(T("Aucun graphique"), "muted"), row, 0);
 }
 
 void RegieWindow::refreshMode()
 {
-	m_modeButton->setText("Mode " + m_modes->current().name + "  ▾");
-	m_modeButton->setToolTip(m_modes->current().description);
+	m_modeButton->setText(T("Mode ") + T(m_modes->current().name) + "  ▾");
+	m_modeButton->setToolTip(T(m_modes->current().description));
 	rebuildGraphics();
 }
 
@@ -654,7 +655,7 @@ void RegieWindow::toggleRecording()
 	} else {
 		QString err;
 		if (!m_broadcaster->startRecording(&err))
-			QMessageBox::warning(this, "Enregistrement", err);
+			QMessageBox::warning(this, T("Enregistrement"), err);
 	}
 	refreshStatus();
 }

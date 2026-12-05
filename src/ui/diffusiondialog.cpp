@@ -1,4 +1,5 @@
 #include "diffusiondialog.h"
+#include "i18n.h"
 #include "core/broadcaster.h"
 #include "theme.h"
 #include <QCheckBox>
@@ -46,7 +47,7 @@ static QString badgeStyle(const QString &platform)
 
 DiffusionDialog::DiffusionDialog(Broadcaster *b, QWidget *parent) : QDialog(parent), m_b(b)
 {
-	setWindowTitle("Diffusion");
+	setWindowTitle(T("Diffusion"));
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
@@ -71,9 +72,9 @@ QLabel#error { color: #FF3D57; }
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
 	auto *head = new QHBoxLayout;
-	head->addWidget(lbl("<b>Diffusion</b> et enregistrement", "h1"));
+	head->addWidget(lbl(T("<b>Diffusion</b> et enregistrement"), "h1"));
 	head->addStretch();
-	head->addWidget(lbl("Toutes les plateformes en même temps · sans limite de durée", "muted"));
+	head->addWidget(lbl(T("Toutes les plateformes en même temps · sans limite de durée"), "muted"));
 	root->addLayout(head);
 
 	auto *cols = new QHBoxLayout;
@@ -83,9 +84,9 @@ QLabel#error { color: #FF3D57; }
 	auto *left = new QVBoxLayout;
 	left->setSpacing(10);
 	auto *lh = new QHBoxLayout;
-	lh->addWidget(lbl("DESTINATIONS", "eyebrow"));
+	lh->addWidget(lbl(T("DESTINATIONS"), "eyebrow"));
 	lh->addStretch();
-	auto *add = new QPushButton("+ Ajouter une plateforme");
+	auto *add = new QPushButton(T("+ Ajouter une plateforme"));
 	add->setObjectName("pill");
 	add->setCursor(Qt::PointingHandCursor);
 	connect(add, &QPushButton::clicked, this, [this, add] {
@@ -115,12 +116,12 @@ QLabel#error { color: #FF3D57; }
 	auto *rv = new QVBoxLayout(right);
 	rv->setContentsMargins(18, 16, 18, 16);
 	rv->setSpacing(10);
-	rv->addWidget(lbl("QUALITÉ DU DIRECT", "eyebrow"));
+	rv->addWidget(lbl(T("QUALITÉ DU DIRECT"), "eyebrow"));
 	auto *quality = new QComboBox;
-	const QVector<QPair<QString, int>> q = {{"Économe · 3 Mb/s (4G)", 3000},
-						 {"Standard · 6 Mb/s", 6000},
-						 {"Haute · 9 Mb/s (fibre)", 9000},
-						 {"Très haute · 15 Mb/s", 15000}};
+	const QVector<QPair<QString, int>> q = {{T("Économe · 3 Mb/s (4G)"), 3000},
+						 {T("Standard · 6 Mb/s"), 6000},
+						 {T("Haute · 9 Mb/s (fibre)"), 9000},
+						 {T("Très haute · 15 Mb/s"), 15000}};
 	for (const auto &e : q)
 		quality->addItem(e.first, e.second);
 	for (int i = 0; i < q.size(); ++i)
@@ -129,20 +130,20 @@ QLabel#error { color: #FF3D57; }
 	connect(quality, &QComboBox::currentIndexChanged, this,
 		[this, quality](int) { m_b->setVideoKbps(quality->currentData().toInt()); });
 	rv->addWidget(quality);
-	auto *adapt = lbl("Le débit baisse tout seul si le réseau faiblit, puis remonte.", "muted");
+	auto *adapt = lbl(T("Le débit baisse tout seul si le réseau faiblit, puis remonte."), "muted");
 	adapt->setWordWrap(true);
 	rv->addWidget(adapt);
-	rv->addWidget(lbl("Encodeur : " + m_b->encoderLabel(), "muted"));
+	rv->addWidget(lbl(T("Encodeur : ") + m_b->encoderLabel(), "muted"));
 
 	rv->addSpacing(10);
-	rv->addWidget(lbl("ENREGISTREMENT", "eyebrow"));
+	rv->addWidget(lbl(T("ENREGISTREMENT"), "eyebrow"));
 	m_recInfo = lbl("", "muted");
 	m_recInfo->setWordWrap(true);
 	rv->addWidget(m_recInfo);
-	auto *folder = new QPushButton("Choisir le dossier…");
+	auto *folder = new QPushButton(T("Choisir le dossier…"));
 	folder->setObjectName("pill");
 	connect(folder, &QPushButton::clicked, this, [this] {
-		const QString d = QFileDialog::getExistingDirectory(this, "Dossier des enregistrements", m_b->recordFolder());
+		const QString d = QFileDialog::getExistingDirectory(this, T("Dossier des enregistrements"), m_b->recordFolder());
 		if (!d.isEmpty()) {
 			m_b->setRecordFolder(d);
 			refreshLive();
@@ -204,7 +205,7 @@ void DiffusionDialog::rebuild()
 	for (int i = 0; i < m_b->destinations().size(); ++i)
 		m_rows->addWidget(makeRow(i));
 	if (m_b->destinations().isEmpty()) {
-		auto *empty = lbl("Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok ou un autre serveur.",
+		auto *empty = lbl(T("Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok ou un autre serveur."),
 				  "muted");
 		empty->setWordWrap(true);
 		m_rows->addWidget(empty);
@@ -229,7 +230,7 @@ QWidget *DiffusionDialog::makeRow(int i)
 	auto *status = new QLabel;
 	m_statusLabels << status;
 	top->addWidget(status, 1);
-	auto *on = new QCheckBox("Active");
+	auto *on = new QCheckBox(T("Active"));
 	on->setChecked(d.enabled);
 	on->setEnabled(!m_b->streaming());
 	connect(on, &QCheckBox::toggled, this, [this, i](bool v) {
@@ -238,7 +239,7 @@ QWidget *DiffusionDialog::makeRow(int i)
 		refreshLive();
 	});
 	top->addWidget(on);
-	auto *rm = new QPushButton("Retirer");
+	auto *rm = new QPushButton(T("Retirer"));
 	rm->setObjectName("remove");
 	rm->setEnabled(!m_b->streaming());
 	connect(rm, &QPushButton::clicked, this, [this, i] {
@@ -249,9 +250,9 @@ QWidget *DiffusionDialog::makeRow(int i)
 
 	auto *fields = new QHBoxLayout;
 	auto *server = new QLineEdit(d.server);
-	server->setPlaceholderText("Adresse du serveur (rtmps://…)");
+	server->setPlaceholderText(T("Adresse du serveur (rtmps://…)"));
 	auto *key = new QLineEdit(d.key);
-	key->setPlaceholderText("Clé de diffusion");
+	key->setPlaceholderText(T("Clé de diffusion"));
 	key->setEchoMode(QLineEdit::Password);
 	for (QLineEdit *e : {server, key})
 		e->setEnabled(!m_b->streaming());
@@ -262,7 +263,7 @@ QWidget *DiffusionDialog::makeRow(int i)
 	v->addLayout(fields);
 	for (const PlatformPreset &p : Broadcaster::presets())
 		if (p.id == d.platform) {
-			auto *help = lbl("Où trouver la clé : " + p.help, "muted");
+			auto *help = lbl(T("Où trouver la clé : ") + p.help, "muted");
 			help->setStyleSheet("font-size: 11px;");
 			v->addWidget(help);
 		}
@@ -276,13 +277,13 @@ void DiffusionDialog::refreshLive()
 	double total = 0;
 	for (int i = 0; i < list.size() && i < m_statusLabels.size(); ++i) {
 		const Destination &d = list[i];
-		QString text = d.status;
+		QString text = d.status.startsWith("Erreur : ") ? T("Erreur : ") + T(d.status.mid(9)) : T(d.status);
 		if (d.status == "En direct") {
 			++live;
 			total += d.kbps;
-			text = QString("● En direct · %1 Mb/s").arg(d.kbps / 1000.0, 0, 'f', 1);
+			text = QString(T("● En direct · %1 Mb/s")).arg(d.kbps / 1000.0, 0, 'f', 1);
 			if (d.dropped > 0)
-				text += QString(" · %1 images perdues").arg(d.dropped);
+				text += QString(T(" · %1 images perdues")).arg(d.dropped);
 		}
 		QLabel *l = m_statusLabels[i];
 		l->setText(text);
@@ -293,20 +294,20 @@ void DiffusionDialog::refreshLive()
 		l->style()->unpolish(l);
 		l->style()->polish(l);
 	}
-	m_go->setText(m_b->streaming() ? "Arrêter le direct  ·  " + hms(m_b->streamMs()) : "Passer en direct");
+	m_go->setText(m_b->streaming() ? T("Arrêter le direct  ·  ") + hms(m_b->streamMs()) : T("Passer en direct"));
 	m_go->setProperty("live", m_b->streaming());
 	m_go->style()->unpolish(m_go);
 	m_go->style()->polish(m_go);
 	m_summary->setText(m_b->streaming()
-				   ? QString("%1 plateforme(s) en direct · %2 Mb/s envoyés").arg(live).arg(total / 1000.0, 0, 'f', 1)
-				   : QString("%1 destination(s) prête(s)").arg(std::count_if(list.begin(), list.end(), [](const Destination &d) {
+				   ? QString(T("%1 plateforme(s) en direct · %2 Mb/s envoyés")).arg(live).arg(total / 1000.0, 0, 'f', 1)
+				   : QString(T("%1 destination(s) prête(s)")).arg(std::count_if(list.begin(), list.end(), [](const Destination &d) {
 					     return d.enabled && !d.server.isEmpty() && !d.key.isEmpty();
 				     })));
-	m_rec->setText(m_b->recording() ? "■  Arrêter l'enregistrement  ·  " + hms(m_b->recordMs())
-					: "●  Enregistrer sur le disque");
+	m_rec->setText(m_b->recording() ? T("■  Arrêter l'enregistrement  ·  ") + hms(m_b->recordMs())
+					: T("●  Enregistrer sur le disque"));
 	m_rec->setProperty("on", m_b->recording());
 	m_rec->style()->unpolish(m_rec);
 	m_rec->style()->polish(m_rec);
-	m_recInfo->setText(m_b->recording() ? "Fichier : " + m_b->lastRecording()
-					    : "Dossier : " + m_b->recordFolder() + "\nFichier MKV : lisible même après une coupure.");
+	m_recInfo->setText(m_b->recording() ? T("Fichier : ") + m_b->lastRecording()
+					    : T("Dossier : ") + m_b->recordFolder() + T("\nFichier MKV : lisible même après une coupure."));
 }

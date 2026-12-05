@@ -1,4 +1,5 @@
 #include "modes.h"
+#include "ui/i18n.h"
 #include "broadcaster.h"
 #include "habillage.h"
 #include "studio.h"
@@ -105,10 +106,10 @@ QVector<Mode> Modes::presets()
 QString Modes::screensLabel(const QString &screens)
 {
 	if (screens == "deux")
-		return "Deux écrans · multiview sur le 2e";
+		return T("Deux écrans · multiview sur le 2e");
 	if (screens == "multi")
-		return "Multiview complet";
-	return "Un écran";
+		return T("Multiview complet");
+	return T("Un écran");
 }
 
 Modes::Modes(Studio *studio, Broadcaster *broadcaster, Habillage *habillage, QObject *parent)

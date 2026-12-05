@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "ui/i18n.h"
 #include <QMetaObject>
 #include <QDir>
 #include <QFileInfo>
@@ -183,11 +184,11 @@ void Studio::onTransitionStop(void *data, calldata_t *)
 QVector<TransitionKind> Studio::transitionKinds()
 {
 	// Ruban and Zoom are StudioSpace's own transitions (core/transitions.cpp).
-	return {{"studiospace_ruban", "Ruban"},
-		{"fade_transition", "Fondu"},
-		{"slide_transition", "Glissé"},
-		{"swipe_transition", "Balayage"},
-		{"studiospace_zoom", "Zoom"}};
+	return {{"studiospace_ruban", T("Ruban")},
+		{"fade_transition", T("Fondu")},
+		{"slide_transition", T("Glissé")},
+		{"swipe_transition", T("Balayage")},
+		{"studiospace_zoom", T("Zoom")}};
 }
 
 void Studio::setTransition(const QString &id)

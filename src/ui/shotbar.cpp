@@ -1,4 +1,5 @@
 #include "shotbar.h"
+#include "i18n.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include <QButtonGroup>
@@ -68,12 +69,12 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 {
 	QMenu menu(this);
 	if (m_single) {
-		menu.addAction("Cadrer : zoom dans l'image…", this, [this] { emit frameRequested(m_index); });
-		menu.addAction("Dupliquer en nouvelle vue", this, [this] { emit viewRequested(m_index); });
+		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
+		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
 		menu.addSeparator();
 	}
-	menu.addAction("Renommer…", this, [this] { emit renameRequested(m_index); });
-	menu.addAction("Retirer de la régie", this, [this] { emit removeRequested(m_index); });
+	menu.addAction(T("Renommer…"), this, [this] { emit renameRequested(m_index); });
+	menu.addAction(T("Retirer de la régie"), this, [this] { emit removeRequested(m_index); });
 	menu.exec(e->globalPos());
 }
 
@@ -109,27 +110,27 @@ void ShotBar::rebuild()
 	clear(m_tiles);
 	m_tileWidgets.clear();
 
-	QStringList tabs{"Tous"};
+	QStringList tabs{T("Tous")};
 	tabs << m_studio->groups();
 	for (const QString &g : tabs) {
 		auto *b = new QPushButton(g);
 		b->setObjectName("tab");
 		b->setCheckable(true);
-		b->setChecked(g == (m_group.isEmpty() ? QString("Tous") : m_group));
+		b->setChecked(g == (m_group.isEmpty() ? T("Tous") : m_group));
 		b->setCursor(Qt::PointingHandCursor);
 		m_tabGroup->addButton(b);
-		connect(b, &QPushButton::clicked, this, [this, g] { filter(g == "Tous" ? QString() : g); });
+		connect(b, &QPushButton::clicked, this, [this, g] { filter(g == T("Tous") ? QString() : g); });
 		m_tabs->addWidget(b);
 	}
 	m_tabs->addStretch();
-	auto *compose = new QPushButton("+ Composer un plan");
+	auto *compose = new QPushButton(T("+ Composer un plan"));
 	compose->setObjectName("pill");
 	compose->setCursor(Qt::PointingHandCursor);
-	compose->setToolTip("Duo, incrustation ou trio à partir de vos sources (touche K)");
+	compose->setToolTip(T("Duo, incrustation ou trio à partir de vos sources (touche K)"));
 	connect(compose, &QPushButton::clicked, this, &ShotBar::composeRequested);
 	m_tabs->addWidget(compose);
 	m_tabs->addSpacing(12);
-	auto *hint = new QLabel("1-9 aperçu · Espace couper · Entrée auto");
+	auto *hint = new QLabel(T("1-9 aperçu · Espace couper · Entrée auto"));
 	hint->setObjectName("muted");
 	m_tabs->addWidget(hint);
 
@@ -142,7 +143,7 @@ void ShotBar::rebuild()
 		});
 		connect(t, &ShotTile::renameRequested, this, [this](int idx) {
 			bool ok = false;
-			const QString n = QInputDialog::getText(this, "Renommer", "Nom du plan",
+			const QString n = QInputDialog::getText(this, T("Renommer"), T("Nom du plan"),
 								QLineEdit::Normal, m_studio->shots()[idx].name, &ok);
 			if (ok)
 				m_studio->renameShot(idx, n);
@@ -164,7 +165,7 @@ void ShotBar::rebuild()
 		m_tiles->addWidget(t, 1);
 		m_tileWidgets.push_back(t);
 	}
-	auto *add = new QPushButton("+\nAjouter\nune source");
+	auto *add = new QPushButton(T("+\nAjouter\nune source"));
 	add->setObjectName("addTile");
 	add->setCursor(Qt::PointingHandCursor);
 	add->setMinimumWidth(120);

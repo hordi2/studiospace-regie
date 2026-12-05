@@ -1,4 +1,5 @@
 #include "settingsdialog.h"
+#include "i18n.h"
 #include "core/appsettings.h"
 #include "core/engine.h"
 #include "theme.h"
@@ -24,7 +25,7 @@ static QLabel *slbl(const QString &text, const char *name)
 
 SettingsDialog::SettingsDialog(Engine *engine, QWidget *parent) : QDialog(parent)
 {
-	setWindowTitle("Réglages");
+	setWindowTitle(T("Réglages"));
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
@@ -38,7 +39,7 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
-	root->addWidget(slbl("<b>Réglages</b>", "h1"));
+	root->addWidget(slbl(T("<b>Réglages</b>"), "h1"));
 
 	auto *cols = new QHBoxLayout;
 	cols->setSpacing(16);
@@ -49,7 +50,7 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 	auto *cv = new QVBoxLayout(card);
 	cv->setContentsMargins(20, 16, 20, 16);
 	cv->setSpacing(10);
-	cv->addWidget(slbl("GÉNÉRAL", "eyebrow"));
+	cv->addWidget(slbl(T("GÉNÉRAL"), "eyebrow"));
 	auto *form = new QFormLayout;
 	form->setHorizontalSpacing(14);
 	form->setVerticalSpacing(10);
@@ -57,25 +58,25 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 
 	auto *restart = slbl("", "restart");
 	restart->setWordWrap(true);
-	auto needRestart = [restart] { restart->setText("Ce réglage s'appliquera au prochain démarrage de StudioSpace."); };
+	auto needRestart = [restart] { restart->setText(T("Ce réglage s'appliquera au prochain démarrage de StudioSpace.")); };
 
 	auto *lang = new QComboBox;
-	lang->addItem("Français", "fr");
-	lang->addItem("English", "en");
-	lang->addItem("Español", "es");
+	lang->addItem(T("Français"), "fr");
+	lang->addItem(T("English"), "en");
+	lang->addItem(T("Español"), "es");
 	lang->setCurrentIndex(std::max(0, lang->findData(appsettings::get("langue", "fr"))));
 	connect(lang, &QComboBox::currentIndexChanged, this, [lang, needRestart](int) {
 		appsettings::set("langue", lang->currentData());
 		needRestart();
 	});
-	form->addRow(slbl("Langue", "formLabel"), lang);
+	form->addRow(slbl(T("Langue"), "formLabel"), lang);
 
 	auto *format = new QComboBox;
 	const QVector<QPair<QString, QSize>> formats = {{"720p · 1280×720", {1280, 720}},
-						     {"1080p · 1920×1080 (conseillé)", {1920, 1080}},
+						     {T("1080p · 1920×1080 (conseillé)"), {1920, 1080}},
 						     {"1440p · 2560×1440", {2560, 1440}},
 						     {"4K · 3840×2160", {3840, 2160}},
-						     {"8K · 7680×4320 (très gros ordinateur)", {7680, 4320}}};
+						     {T("8K · 7680×4320 (très gros ordinateur)"), {7680, 4320}}};
 	const QSize cur(int(engine->settings().width), int(engine->settings().height));
 	for (const auto &f : formats)
 		format->addItem(f.first, f.second);
@@ -84,30 +85,30 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 		appsettings::set("video/format", format->currentData());
 		needRestart();
 	});
-	form->addRow(slbl("Format de l'image", "formLabel"), format);
+	form->addRow(slbl(T("Format de l'image"), "formLabel"), format);
 
 	auto *fps = new QComboBox;
 	for (int f : {25, 30, 50, 60})
-		fps->addItem(QString("%1 images/s").arg(f), f);
+		fps->addItem(QString(T("%1 images/s")).arg(f), f);
 	fps->setCurrentIndex(std::max(0, fps->findData(appsettings::get("video/fps", engine->settings().fps).toInt())));
 	connect(fps, &QComboBox::currentIndexChanged, this, [fps, needRestart](int) {
 		appsettings::set("video/fps", fps->currentData());
 		needRestart();
 	});
-	form->addRow(slbl("Fluidité", "formLabel"), fps);
+	form->addRow(slbl(T("Fluidité"), "formLabel"), fps);
 
 	auto *port = new QSpinBox;
 	port->setRange(1024, 65535);
 	port->setValue(appsettings::get("telephone/port", 9000).toInt());
 	connect(port, &QSpinBox::valueChanged, this, [](int v) { appsettings::set("telephone/port", v); });
-	form->addRow(slbl("Port des téléphones", "formLabel"), port);
+	form->addRow(slbl(T("Port des téléphones"), "formLabel"), port);
 	cv->addLayout(form);
-	auto *portHelp = slbl("Les nouveaux téléphones ajoutés enverront leur image sur ce port (SRT).", "muted");
+	auto *portHelp = slbl(T("Les nouveaux téléphones ajoutés enverront leur image sur ce port (SRT)."), "muted");
 	portHelp->setWordWrap(true);
 	cv->addWidget(portHelp);
 	cv->addWidget(restart);
 	cv->addStretch();
-	auto *open = new QPushButton("Ouvrir le dossier des réglages et projets");
+	auto *open = new QPushButton(T("Ouvrir le dossier des réglages et projets"));
 	open->setObjectName("pill");
 	connect(open, &QPushButton::clicked, this,
 		[] { QDesktopServices::openUrl(QUrl::fromLocalFile(appsettings::folder())); });
@@ -120,18 +121,18 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 	auto *kv = new QVBoxLayout(keys);
 	kv->setContentsMargins(20, 16, 20, 16);
 	kv->setSpacing(8);
-	kv->addWidget(slbl("RACCOURCIS CLAVIER", "eyebrow"));
+	kv->addWidget(slbl(T("RACCOURCIS CLAVIER"), "eyebrow"));
 	auto *grid = new QGridLayout;
 	grid->setHorizontalSpacing(12);
 	grid->setVerticalSpacing(7);
 	const QVector<QPair<QString, QString>> list = {
-		{"1 … 9", "Mettre un plan en aperçu"}, {"Espace", "Couper"},
-		{"Entrée", "Transition automatique"},  {"M / X", "Moment fort / À couper"},
-		{"A", "Ajouter une source"},           {"K", "Composer un plan"},
-		{"V", "Cadrer la vue en aperçu"},      {"C", "Console audio"},
-		{"H", "Studio d'habillage"},           {"D", "Diffusion"},
-		{"R", "Enregistrer"},                  {"W", "Multiview"},
-		{"O", "Modes"},                        {", ", "Réglages"}};
+		{"1 … 9", T("Mettre un plan en aperçu")}, {T("Espace"), T("Couper")},
+		{T("Entrée"), T("Transition automatique")},  {"M / X", T("Moment fort / À couper")},
+		{"A", T("Ajouter une source")},           {"K", T("Composer un plan")},
+		{"V", T("Cadrer la vue en aperçu")},      {"C", T("Console audio")},
+		{"H", T("Studio d'habillage")},           {"D", T("Diffusion")},
+		{"R", T("Enregistrer")},                  {"W", T("Multiview")},
+		{"O", T("Modes")},                        {", ", T("Réglages")}};
 	for (int i = 0; i < list.size(); ++i) {
 		grid->addWidget(slbl(list[i].first, "key"), i, 0, Qt::AlignLeft);
 		grid->addWidget(slbl(list[i].second, "muted"), i, 1);
@@ -143,10 +144,10 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 	root->addLayout(cols, 1);
 
 	auto *foot = new QHBoxLayout;
-	foot->addWidget(slbl(QString("StudioSpace %1 · moteur %2").arg(QApplication::applicationVersion(), engine->graphicsName()),
+	foot->addWidget(slbl(QString(T("StudioSpace %1 · moteur %2")).arg(QApplication::applicationVersion(), engine->graphicsName()),
 			     "muted"));
 	foot->addStretch();
-	auto *close = new QPushButton("Fermer");
+	auto *close = new QPushButton(T("Fermer"));
 	close->setObjectName("pill");
 	connect(close, &QPushButton::clicked, this, &QDialog::accept);
 	foot->addWidget(close);

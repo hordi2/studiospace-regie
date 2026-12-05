@@ -1,4 +1,5 @@
 #include "projection.h"
+#include "i18n.h"
 #include "core/broadcaster.h"
 #include "core/habillage.h"
 #include "sourcedisplay.h"
@@ -67,9 +68,9 @@ QLabel *makeLabel(const QString &text, const QString &style)
 QString ProjectionWindow::modeLabel(ProjectionMode m)
 {
 	switch (m) {
-	case ProjectionMode::RoomProgram: return "Salle · programme";
-	case ProjectionMode::RoomVerses: return "Salle · versets";
-	case ProjectionMode::SpeakerReturn: return "Retour orateur";
+	case ProjectionMode::RoomProgram: return T("Salle · programme");
+	case ProjectionMode::RoomVerses: return T("Salle · versets");
+	case ProjectionMode::SpeakerReturn: return T("Retour orateur");
 	}
 	return {};
 }
@@ -79,7 +80,7 @@ ProjectionWindow::ProjectionWindow(ProjectionMode mode, Habillage *habillage, Br
 	: QWidget(parent, Qt::Window), m_mode(mode), m_h(habillage), m_b(broadcaster)
 {
 	setAttribute(Qt::WA_DeleteOnClose);
-	setWindowTitle("StudioSpace · " + modeLabel(mode));
+	setWindowTitle(T("StudioSpace · ") + modeLabel(mode));
 	setStyleSheet("QWidget { background: #070B24; color: white; font-family: 'DM Sans'; }");
 	setCursor(Qt::BlankCursor);
 	auto *root = new QVBoxLayout(this);
@@ -113,12 +114,12 @@ ProjectionWindow::ProjectionWindow(ProjectionMode mode, Habillage *habillage, Br
 		side->addWidget(m_clock);
 		side->addWidget(m_live, 0, Qt::AlignLeft);
 		side->addSpacing(18);
-		side->addWidget(makeLabel("NOTE DE LA RÉGIE",
+		side->addWidget(makeLabel(T("NOTE DE LA RÉGIE"),
 					  "color: #8A95C9; font-size: 15px; font-weight: 700; letter-spacing: 3px;"));
 		m_note = makeLabel("", "font-family: Sora; font-size: 40px; font-weight: 600; color: #7EA6FF;");
 		side->addWidget(m_note);
 		side->addSpacing(18);
-		side->addWidget(makeLabel("À L'ÉCRAN",
+		side->addWidget(makeLabel(T("À L'ÉCRAN"),
 					  "color: #8A95C9; font-size: 15px; font-weight: 700; letter-spacing: 3px;"));
 		m_verse = makeLabel("", "font-family: Sora; font-size: 26px; font-weight: 300;");
 		side->addWidget(m_verse);
@@ -155,11 +156,11 @@ void ProjectionWindow::refreshSpeaker()
 		return;
 	m_clock->setText(QTime::currentTime().toString("HH:mm"));
 	if (m_b && m_b->streaming()) {
-		m_live->setText("●  EN DIRECT  " + QTime(0, 0).addMSecs(int(m_b->streamMs())).toString("hh:mm:ss"));
+		m_live->setText(T("●  EN DIRECT  ") + QTime(0, 0).addMSecs(int(m_b->streamMs())).toString("hh:mm:ss"));
 		m_live->setStyleSheet("background: #FF3D57; border-radius: 16px; padding: 8px 18px; font-family: Sora;"
 				      " font-size: 22px; font-weight: 700;");
 	} else {
-		m_live->setText("Hors antenne");
+		m_live->setText(T("Hors antenne"));
 		m_live->setStyleSheet("background: #0D1846; border-radius: 16px; padding: 8px 18px; font-family: Sora;"
 				      " font-size: 22px; font-weight: 700; color: #8A95C9;");
 	}
@@ -176,7 +177,7 @@ void ProjectionWindow::refreshSpeaker()
 		else if (g.kind == GraphicKind::Subtitle)
 			shown << g.text.toHtmlEscaped();
 	}
-	m_verse->setText(shown.isEmpty() ? QString("Rien pour l'instant") : shown.join("<br><br>"));
+	m_verse->setText(shown.isEmpty() ? QString(T("Rien pour l'instant")) : shown.join("<br><br>"));
 }
 
 void ProjectionWindow::keyPressEvent(QKeyEvent *e)

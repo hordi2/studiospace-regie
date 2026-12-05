@@ -1,4 +1,5 @@
 #include "audiomixer.h"
+#include "ui/i18n.h"
 #include "sourcecatalog.h"
 #include "studio.h"
 #include <QDir>
@@ -99,7 +100,7 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 		if (!s.input || seen.contains(s.input) || !(obs_source_get_output_flags(s.input) & OBS_SOURCE_AUDIO))
 			continue;
 		seen << s.input;
-		out << Strip{s.input, s.name, "Suit l'image", -1};
+		out << Strip{s.input, s.name, T("Suit l'image"), -1};
 	}
 	return out;
 }
@@ -169,11 +170,11 @@ QString AudioMixer::effectLabel(Effect e)
 {
 	switch (e) {
 	case Denoise:
-		return "Débruiteur";
+		return T("Débruiteur");
 	case Compressor:
-		return "Compresseur";
+		return T("Compresseur");
 	case Gate:
-		return "Porte";
+		return T("Porte");
 	default:
 		return {};
 	}

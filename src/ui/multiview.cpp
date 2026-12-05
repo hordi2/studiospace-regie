@@ -1,4 +1,5 @@
 #include "multiview.h"
+#include "i18n.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -22,7 +23,7 @@ static QLabel *mvLabel(const QString &text, const char *name)
 MultiviewWindow::MultiviewWindow(Studio *studio, QWidget *parent) : QWidget(parent, Qt::Window), m_studio(studio)
 {
 	setAttribute(Qt::WA_DeleteOnClose);
-	setWindowTitle("StudioSpace · Multiview");
+	setWindowTitle(T("StudioSpace · Multiview"));
 	setObjectName("mvRoot");
 	setStyleSheet(theme::styleSheet() + R"(
 QWidget#mvRoot { background: #070B24; }
@@ -48,7 +49,7 @@ QLabel#mvBadgeGreen { background: #22C55E; color: #070B24; border-radius: 9px; p
 		auto *v = new QVBoxLayout(f);
 		v->setContentsMargins(8, 8, 8, 8);
 		v->setSpacing(6);
-		v->addWidget(mvLabel(k == 0 ? "●  PROGRAMME" : "APERÇU", k == 0 ? "mvBadgeRed" : "mvBadgeGreen"), 0,
+		v->addWidget(mvLabel(k == 0 ? T("●  PROGRAMME") : T("APERÇU"), k == 0 ? "mvBadgeRed" : "mvBadgeGreen"), 0,
 			     Qt::AlignLeft);
 		auto *d = new SourceDisplay;
 		if (k == 0) {

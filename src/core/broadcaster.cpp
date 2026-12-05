@@ -1,4 +1,5 @@
 #include "broadcaster.h"
+#include "ui/i18n.h"
 #include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
@@ -19,13 +20,13 @@ QVector<PlatformPreset> Broadcaster::presets()
 {
 	return {
 		{"youtube", "YouTube", "rtmps://a.rtmps.youtube.com:443/live2",
-		 "YouTube Studio › Passer au direct › Clé de diffusion"},
+		 T("YouTube Studio › Passer au direct › Clé de diffusion")},
 		{"facebook", "Facebook", "rtmps://live-api-s.facebook.com:443/rtmp/",
-		 "Facebook › Vidéo en direct › Logiciel de streaming › Clé"},
+		 T("Facebook › Vidéo en direct › Logiciel de streaming › Clé")},
 		{"instagram", "Instagram", "",
-		 "Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé"},
-		{"tiktok", "TikTok", "", "TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé"},
-		{"custom", "Autre serveur RTMP", "", "Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme"},
+		 T("Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé")},
+		{"tiktok", "TikTok", "", T("TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé")},
+		{"custom", T("Autre serveur RTMP"), "", T("Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme")},
 	};
 }
 
@@ -58,10 +59,10 @@ Broadcaster::~Broadcaster()
 QString Broadcaster::encoderLabel() const
 {
 	if (m_videoEncoderId.isEmpty())
-		return "Aucun encodeur";
+		return T("Aucun encodeur");
 	const bool hw = m_videoEncoderId != "obs_x264";
 	return QString::fromUtf8(obs_encoder_get_display_name(m_videoEncoderId.toUtf8().constData())) +
-	       (hw ? " · matériel" : " · logiciel");
+	       (hw ? T(" · matériel") : T(" · logiciel"));
 }
 
 void Broadcaster::addDestination(const QString &platform)
@@ -157,7 +158,7 @@ bool Broadcaster::startStreaming(QString *error)
 			++ready;
 	if (!ready) {
 		if (error)
-			*error = "Ajoutez au moins une destination avec son adresse et sa clé.";
+			*error = T("Ajoutez au moins une destination avec son adresse et sa clé.");
 		return false;
 	}
 	ensureStreamEncoders();
@@ -206,7 +207,7 @@ bool Broadcaster::startStreaming(QString *error)
 	}
 	if (!started) {
 		if (error)
-			*error = "Aucune destination n'a pu démarrer.";
+			*error = T("Aucune destination n'a pu démarrer.");
 		emit stateChanged();
 		return false;
 	}
@@ -302,7 +303,7 @@ bool Broadcaster::startRecording(QString *error)
 	obs_data_release(s);
 	if (!m_recOutput) {
 		if (error)
-			*error = "Module d'enregistrement absent.";
+			*error = T("Module d'enregistrement absent.");
 		return false;
 	}
 	obs_output_set_video_encoder(m_recOutput, m_recVenc);
@@ -310,7 +311,7 @@ bool Broadcaster::startRecording(QString *error)
 	if (!obs_output_start(m_recOutput)) {
 		if (error) {
 			const char *e = obs_output_get_last_error(m_recOutput);
-			*error = e ? QString::fromUtf8(e) : "L'enregistrement n'a pas démarré.";
+			*error = e ? QString::fromUtf8(e) : T("L'enregistrement n'a pas démarré.");
 		}
 		return false;
 	}

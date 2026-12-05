@@ -1,4 +1,5 @@
 #include "habillagedialog.h"
+#include "i18n.h"
 #include "core/broadcaster.h"
 #include "core/engine.h"
 #include "core/habillage.h"
@@ -77,7 +78,7 @@ protected:
 		p.resetTransform();
 		p.setClipping(false);
 		// Green = preview, red = on air, as everywhere in the app.
-		const QString badge = preview ? "APERÇU" : "PROGRAMME";
+		const QString badge = preview ? T("APERÇU") : T("PROGRAMME");
 		QFont f("DM Sans");
 		f.setPixelSize(12);
 		f.setWeight(QFont::Bold);
@@ -104,7 +105,7 @@ private:
 HabillageDialog::HabillageDialog(Habillage *h, Engine *engine, Broadcaster *b, QWidget *parent)
 	: QDialog(parent), m_h(h), m_engine(engine), m_b(b)
 {
-	setWindowTitle("Studio d'habillage");
+	setWindowTitle(T("Studio d'habillage"));
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
@@ -129,9 +130,9 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
 	auto *head = new QHBoxLayout;
-	head->addWidget(lbl("<b>Studio</b> d'habillage", "h1"));
+	head->addWidget(lbl(T("<b>Studio</b> d'habillage"), "h1"));
 	head->addStretch();
-	head->addWidget(lbl("Bandeaux, versets, sous-titres, logo · par-dessus le programme, sans toucher à l'aperçu",
+	head->addWidget(lbl(T("Bandeaux, versets, sous-titres, logo · par-dessus le programme, sans toucher à l'aperçu"),
 			    "muted"));
 	root->addLayout(head);
 
@@ -142,9 +143,9 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	auto *left = new QVBoxLayout;
 	left->setSpacing(10);
 	auto *lh = new QHBoxLayout;
-	lh->addWidget(lbl("GRAPHIQUES", "eyebrow"));
+	lh->addWidget(lbl(T("GRAPHIQUES"), "eyebrow"));
 	lh->addStretch();
-	auto *add = new QPushButton("+ Ajouter");
+	auto *add = new QPushButton(T("+ Ajouter"));
 	add->setObjectName("pill");
 	add->setCursor(Qt::PointingHandCursor);
 	connect(add, &QPushButton::clicked, this, [this, add] {
@@ -152,7 +153,7 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
 			menu.addAction(Habillage::kindLabel(GraphicKind(k)), this, [this, k] { addGraphic(k); });
 		menu.addSeparator();
-		menu.addAction("Plusieurs versets d'un coup…", this, &HabillageDialog::pasteVerses);
+		menu.addAction(T("Plusieurs versets d'un coup…"), this, &HabillageDialog::pasteVerses);
 		menu.exec(add->mapToGlobal(QPoint(0, add->height())));
 	});
 	lh->addWidget(add);
@@ -168,7 +169,7 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	m_rowsLayout->setSpacing(8);
 	scroll->setWidget(host);
 	left->addWidget(scroll, 1);
-	auto *hideAll = new QPushButton("Tout retirer de l'antenne");
+	auto *hideAll = new QPushButton(T("Tout retirer de l'antenne"));
 	hideAll->setObjectName("hideAll");
 	connect(hideAll, &QPushButton::clicked, m_h, &Habillage::hideAll);
 	left->addWidget(hideAll);
@@ -198,9 +199,9 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	// Right: projection in the room.
 	auto *right = new QVBoxLayout;
 	right->setSpacing(10);
-	right->addWidget(lbl("PROJECTION EN SALLE", "eyebrow"));
-	auto *explain = lbl("Ouvrez un écran sur le projecteur ou la télé de la salle. Échap ou double-clic pour le "
-			    "fermer.",
+	right->addWidget(lbl(T("PROJECTION EN SALLE"), "eyebrow"));
+	auto *explain = lbl(T("Ouvrez un écran sur le projecteur ou la télé de la salle. Échap ou double-clic pour le "
+			    "fermer."),
 			    "muted");
 	explain->setWordWrap(true);
 	right->addWidget(explain);
@@ -208,15 +209,15 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	const auto screens = QGuiApplication::screens();
 	for (int i = 0; i < screens.size(); ++i) {
 		const QSize sz = screens[i]->size() * screens[i]->devicePixelRatio();
-		QString name = QString("Écran %1 · %2×%3").arg(i + 1).arg(sz.width()).arg(sz.height());
+		QString name = QString(T("Écran %1 · %2×%3")).arg(i + 1).arg(sz.width()).arg(sz.height());
 		if (screens[i] == QGuiApplication::primaryScreen())
-			name += " (principal)";
+			name += T(" (principal)");
 		m_screens->addItem(name);
 	}
 	if (screens.size() > 1)
 		m_screens->setCurrentIndex(screens[0] == QGuiApplication::primaryScreen() ? 1 : 0);
 	right->addWidget(m_screens);
-	m_fullScreen = new QCheckBox("Plein écran");
+	m_fullScreen = new QCheckBox(T("Plein écran"));
 	m_fullScreen->setChecked(screens.size() > 1);
 	right->addWidget(m_fullScreen);
 	for (ProjectionMode m : {ProjectionMode::RoomProgram, ProjectionMode::RoomVerses, ProjectionMode::SpeakerReturn}) {
@@ -227,16 +228,16 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 		right->addWidget(btn);
 	}
 	right->addSpacing(10);
-	right->addWidget(lbl("NOTE POUR L'ORATEUR", "eyebrow"));
+	right->addWidget(lbl(T("NOTE POUR L'ORATEUR"), "eyebrow"));
 	auto *note = new QLineEdit(m_h->speakerNote());
-	note->setPlaceholderText("ex. Encore 5 minutes");
+	note->setPlaceholderText(T("ex. Encore 5 minutes"));
 	connect(note, &QLineEdit::textChanged, m_h, &Habillage::setSpeakerNote);
 	right->addWidget(note);
-	auto *noteHelp = lbl("S'affiche seulement sur l'écran retour orateur, jamais à l'antenne.", "muted");
+	auto *noteHelp = lbl(T("S'affiche seulement sur l'écran retour orateur, jamais à l'antenne."), "muted");
 	noteHelp->setWordWrap(true);
 	right->addWidget(noteHelp);
 	right->addStretch();
-	auto *close = new QPushButton("Fermer");
+	auto *close = new QPushButton(T("Fermer"));
 	close->setObjectName("pill");
 	connect(close, &QPushButton::clicked, this, &QDialog::accept);
 	right->addWidget(close);
@@ -291,7 +292,7 @@ void HabillageDialog::rebuildRows()
 		m_rows.append(r);
 	}
 	if (list.isEmpty())
-		m_rowsLayout->addWidget(lbl("Aucun graphique. Ajoutez-en un avec « + Ajouter ».", "muted"));
+		m_rowsLayout->addWidget(lbl(T("Aucun graphique. Ajoutez-en un avec « + Ajouter »."), "muted"));
 	m_rowsLayout->addStretch();
 	refreshRows();
 }
@@ -303,13 +304,13 @@ void HabillageDialog::refreshRows()
 		const Graphic &g = list[i];
 		QString title = g.kind == GraphicKind::Subtitle ? g.text : g.title;
 		if (g.kind == GraphicKind::Logo)
-			title = g.tag.isEmpty() ? QString("Logo StudioSpace") : QFileInfo(g.tag).fileName();
+			title = g.tag.isEmpty() ? QString(T("Logo StudioSpace")) : QFileInfo(g.tag).fileName();
 		if (title.length() > 24)
 			title = title.left(23) + "…";
 		m_rows[i].kind->setText(Habillage::kindLabel(g.kind).toUpper());
-		m_rows[i].title->setText(title.isEmpty() ? QString("(sans texte)") : title);
+		m_rows[i].title->setText(title.isEmpty() ? QString(T("(sans texte)")) : title);
 		m_rows[i].air->setChecked(g.onAir);
-		m_rows[i].air->setText(g.onAir ? "À L'ANTENNE" : "AFFICHER");
+		m_rows[i].air->setText(g.onAir ? T("À L'ANTENNE") : T("AFFICHER"));
 		m_rows[i].frame->setProperty("selected", i == m_selected);
 		m_rows[i].frame->style()->unpolish(m_rows[i].frame);
 		m_rows[i].frame->style()->polish(m_rows[i].frame);
@@ -346,12 +347,12 @@ void HabillageDialog::buildEditor()
 	outer->setContentsMargins(0, 0, 0, 0);
 	const auto &list = m_h->graphics();
 	if (m_selected < 0 || m_selected >= list.size()) {
-		m_editorTitle->setText("MODIFIER");
-		outer->addWidget(lbl("Choisissez un graphique à gauche pour le modifier.", "muted"));
+		m_editorTitle->setText(T("MODIFIER"));
+		outer->addWidget(lbl(T("Choisissez un graphique à gauche pour le modifier."), "muted"));
 		return;
 	}
 	const Graphic g = list[m_selected];
-	m_editorTitle->setText("MODIFIER · " + Habillage::kindLabel(g.kind).toUpper());
+	m_editorTitle->setText(T("MODIFIER · ") + Habillage::kindLabel(g.kind).toUpper());
 	auto *form = new QFormLayout;
 	form->setHorizontalSpacing(14);
 	form->setVerticalSpacing(8);
@@ -391,69 +392,69 @@ void HabillageDialog::buildEditor()
 
 	switch (g.kind) {
 	case GraphicKind::NameBar:
-		line("Nom", g.title, "ex. Grâce Mukendi", setTitle);
-		line("Fonction", g.text, "ex. Animatrice · StudioSpace", setText);
-		line("Étiquette", g.tag, "ex. Invitée (vide = aucune)", setTag);
+		line(T("Nom"), g.title, T("ex. Grâce Mukendi"), setTitle);
+		line(T("Fonction"), g.text, T("ex. Animatrice · StudioSpace"), setText);
+		line(T("Étiquette"), g.tag, T("ex. Invitée (vide = aucune)"), setTag);
 		break;
 	case GraphicKind::Verse:
-		line("Référence", g.title, "ex. Jean 3:16", setTitle);
-		multi("Texte", g.text, "Le texte du verset", setText);
-		line("Étiquette", g.tag, "ex. Verset du jour", setTag);
+		line(T("Référence"), g.title, T("ex. Jean 3:16"), setTitle);
+		multi(T("Texte"), g.text, T("Le texte du verset"), setText);
+		line(T("Étiquette"), g.tag, T("ex. Verset du jour"), setTag);
 		break;
 	case GraphicKind::Subtitle: {
-		multi("Texte", g.text, "Tapez la phrase : elle change à l'antenne en direct", setText);
+		multi(T("Texte"), g.text, T("Tapez la phrase : elle change à l'antenne en direct"), setText);
 		auto *lang = new QComboBox;
 		lang->setEditable(true);
-		lang->addItems({"FR", "EN", "ES", "LN"});
+		lang->addItems({T("FR"), T("EN"), T("ES"), T("LN")});
 		lang->setCurrentText(g.tag);
 		connect(lang, &QComboBox::currentTextChanged, this,
 			[apply](const QString &t) { apply([&](Graphic &c) { c.tag = t; }); });
-		form->addRow(lbl("Langue", "formLabel"), lang);
-		auto *help = lbl("La transcription automatique dans toutes les langues arrivera avec l'IA.", "muted");
+		form->addRow(lbl(T("Langue"), "formLabel"), lang);
+		auto *help = lbl(T("La transcription automatique dans toutes les langues arrivera avec l'IA."), "muted");
 		help->setWordWrap(true);
 		form->addRow(QString(), help);
 		break;
 	}
 	case GraphicKind::Logo: {
 		auto *row = new QHBoxLayout;
-		auto *name = lbl(g.tag.isEmpty() ? QString("Logo StudioSpace") : g.tag, "muted");
-		auto *pick = new QPushButton("Choisir une image…");
+		auto *name = lbl(g.tag.isEmpty() ? QString(T("Logo StudioSpace")) : g.tag, "muted");
+		auto *pick = new QPushButton(T("Choisir une image…"));
 		pick->setObjectName("pill");
-		auto *reset = new QPushButton("Logo StudioSpace");
+		auto *reset = new QPushButton(T("Logo StudioSpace"));
 		reset->setObjectName("pill");
 		connect(pick, &QPushButton::clicked, this, [this, apply, name] {
-			const QString f = QFileDialog::getOpenFileName(this, "Logo", QString(),
-								       "Images (*.png *.jpg *.jpeg *.webp *.svg)");
+			const QString f = QFileDialog::getOpenFileName(this, T("Logo"), QString(),
+								       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
 			if (f.isEmpty())
 				return;
 			name->setText(f);
 			apply([&](Graphic &c) { c.tag = f; });
 		});
 		connect(reset, &QPushButton::clicked, this, [apply, name] {
-			name->setText("Logo StudioSpace");
+			name->setText(T("Logo StudioSpace"));
 			apply([&](Graphic &c) { c.tag.clear(); });
 		});
 		row->addWidget(pick);
 		row->addWidget(reset);
 		row->addStretch();
-		form->addRow(lbl("Image", "formLabel"), row);
+		form->addRow(lbl(T("Image"), "formLabel"), row);
 		form->addRow(QString(), name);
-		auto *help = lbl("PNG transparent conseillé. Il se place en haut à droite.", "muted");
+		auto *help = lbl(T("PNG transparent conseillé. Il se place en haut à droite."), "muted");
 		form->addRow(QString(), help);
 		break;
 	}
 	case GraphicKind::LiveTag:
-		line("Texte", g.title, "ex. En direct", setTitle);
+		line(T("Texte"), g.title, T("ex. En direct"), setTitle);
 		break;
 	case GraphicKind::Ticker:
-		line("Étiquette", g.title, "ex. Info", setTitle);
-		multi("Texte défilant", g.text, "Le message qui défile en bas de l'image", setText);
+		line(T("Étiquette"), g.title, T("ex. Info"), setTitle);
+		multi(T("Texte défilant"), g.text, T("Le message qui défile en bas de l'image"), setText);
 		break;
 	}
 
 	auto *actions = new QHBoxLayout;
 	actions->addStretch();
-	auto *remove = new QPushButton("Supprimer ce graphique");
+	auto *remove = new QPushButton(T("Supprimer ce graphique"));
 	remove->setObjectName("remove");
 	connect(remove, &QPushButton::clicked, this, [this, idx] {
 		QTimer::singleShot(0, this, [this, idx] {
@@ -477,10 +478,10 @@ void HabillageDialog::pasteVerses()
 {
 	bool ok = false;
 	const QString text = QInputDialog::getMultiLineText(
-		this, "Plusieurs versets",
-		"Collez les versets, séparés par une ligne vide.\nPremière ligne = la référence, puis le texte.",
-		"Psaume 23:1\nL'Éternel est mon berger : je ne manquerai de rien.\n\nJean 14:6\nJésus lui dit : Je "
-		"suis le chemin, la vérité, et la vie.",
+		this, T("Plusieurs versets"),
+		T("Collez les versets, séparés par une ligne vide.\nPremière ligne = la référence, puis le texte."),
+		T("Psaume 23:1\nL'Éternel est mon berger : je ne manquerai de rien.\n\nJean 14:6\nJésus lui dit : Je "
+		"suis le chemin, la vérité, et la vie."),
 		&ok);
 	if (!ok)
 		return;

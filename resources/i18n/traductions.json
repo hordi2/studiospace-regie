@@ -1,0 +1,1310 @@
+{
+ "Suit l'image": {
+  "en": "Follows the picture",
+  "es": "Sigue la imagen"
+ },
+ "Débruiteur": {
+  "en": "Noise reduction",
+  "es": "Reducción de ruido"
+ },
+ "Compresseur": {
+  "en": "Compressor",
+  "es": "Compresor"
+ },
+ "Porte": {
+  "en": "Gate",
+  "es": "Puerta"
+ },
+ "YouTube Studio › Passer au direct › Clé de diffusion": {
+  "en": "YouTube Studio › Go live › Stream key",
+  "es": "YouTube Studio › Emitir en directo › Clave de transmisión"
+ },
+ "Facebook › Vidéo en direct › Logiciel de streaming › Clé": {
+  "en": "Facebook › Live video › Streaming software › Key",
+  "es": "Facebook › Video en directo › Software de streaming › Clave"
+ },
+ "Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé": {
+  "en": "Instagram › Live › Streaming software: copy the server URL and the key",
+  "es": "Instagram › Directo › Software de transmisión: copia la URL del servidor y la clave"
+ },
+ "TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé": {
+  "en": "TikTok LIVE › Stream key: copy the server URL and the key",
+  "es": "TikTok LIVE › Clave de transmisión: copia la URL del servidor y la clave"
+ },
+ "Autre serveur RTMP": {
+  "en": "Other RTMP server",
+  "es": "Otro servidor RTMP"
+ },
+ "Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme": {
+  "en": "rtmp:// or rtmps:// address and key given by the platform",
+  "es": "Dirección rtmp:// o rtmps:// y clave dadas por la plataforma"
+ },
+ "Aucun encodeur": {
+  "en": "No encoder",
+  "es": "Ningún codificador"
+ },
+ " · matériel": {
+  "en": " · hardware",
+  "es": " · hardware"
+ },
+ " · logiciel": {
+  "en": " · software",
+  "es": " · software"
+ },
+ "Ajoutez au moins une destination avec son adresse et sa clé.": {
+  "en": "Add at least one destination with its address and key.",
+  "es": "Añade al menos un destino con su dirección y su clave."
+ },
+ "Aucune destination n'a pu démarrer.": {
+  "en": "No destination could start.",
+  "es": "Ningún destino pudo iniciarse."
+ },
+ "Module d'enregistrement absent.": {
+  "en": "Recording module missing.",
+  "es": "Falta el módulo de grabación."
+ },
+ "L'enregistrement n'a pas démarré.": {
+  "en": "Recording did not start.",
+  "es": "La grabación no se inició."
+ },
+ "Bandeau nom": {
+  "en": "Name bar",
+  "es": "Rótulo de nombre"
+ },
+ "Verset": {
+  "en": "Verse",
+  "es": "Versículo"
+ },
+ "Sous-titre": {
+  "en": "Subtitle",
+  "es": "Subtítulo"
+ },
+ "Logo": {
+  "en": "Logo",
+  "es": "Logo"
+ },
+ "Étiquette direct": {
+  "en": "Live tag",
+  "es": "Etiqueta en directo"
+ },
+ "Bandeau défilant": {
+  "en": "Ticker",
+  "es": "Cintillo"
+ },
+ "Deux écrans · multiview sur le 2e": {
+  "en": "Two screens · multiview on the 2nd",
+  "es": "Dos pantallas · multiview en la 2.ª"
+ },
+ "Multiview complet": {
+  "en": "Full multiview",
+  "es": "Multiview completo"
+ },
+ "Un écran": {
+  "en": "One screen",
+  "es": "Una pantalla"
+ },
+ "Caméra par câble": {
+  "en": "Wired camera",
+  "es": "Cámara por cable"
+ },
+ "USB, HDMI, carte de capture": {
+  "en": "USB, HDMI, capture card",
+  "es": "USB, HDMI, capturadora"
+ },
+ "Aucun module caméra sur cette machine.": {
+  "en": "No camera module on this computer.",
+  "es": "No hay módulo de cámara en este ordenador."
+ },
+ "Caméra réseau NDI": {
+  "en": "NDI network camera",
+  "es": "Cámara de red NDI"
+ },
+ "Détection automatique sur le réseau": {
+  "en": "Automatic detection on the network",
+  "es": "Detección automática en la red"
+ },
+ "Le module NDI n'est pas encore installé avec l'application. Il arrive avec les caméras PTZ.": {
+  "en": "The NDI module is not installed with the app yet. It comes with the PTZ cameras.",
+  "es": "El módulo NDI aún no se instala con la aplicación. Llegará con las cámaras PTZ."
+ },
+ "Téléphone": {
+  "en": "Phone",
+  "es": "Teléfono"
+ },
+ "App StudioSpace Caméra ou tout encodeur SRT": {
+  "en": "StudioSpace Camera app or any SRT encoder",
+  "es": "App StudioSpace Cámara o cualquier codificador SRT"
+ },
+ "Le module de lecture réseau manque.": {
+  "en": "The network playback module is missing.",
+  "es": "Falta el módulo de lectura de red."
+ },
+ "Invité à distance": {
+  "en": "Remote guest",
+  "es": "Invitado remoto"
+ },
+ "Un lien, il se connecte depuis son navigateur": {
+  "en": "One link, they join from their browser",
+  "es": "Un enlace, se conecta desde su navegador"
+ },
+ "Les invités à distance arrivent avec le relais StudioSpace (prototype 3).": {
+  "en": "Remote guests come with the StudioSpace relay (prototype 3).",
+  "es": "Los invitados remotos llegarán con el relé StudioSpace (prototipo 3)."
+ },
+ "Média": {
+  "en": "Media",
+  "es": "Medios"
+ },
+ "Vidéo, photo, musique": {
+  "en": "Video, photo, music",
+  "es": "Vídeo, foto, música"
+ },
+ "Le module de lecture média manque.": {
+  "en": "The media playback module is missing.",
+  "es": "Falta el módulo de lectura de medios."
+ },
+ "Écran d'ordinateur": {
+  "en": "Computer screen",
+  "es": "Pantalla del ordenador"
+ },
+ "Diapos, navigateur, logiciel": {
+  "en": "Slides, browser, software",
+  "es": "Diapositivas, navegador, programas"
+ },
+ "Aucun module de capture d'écran sur cette machine.": {
+  "en": "No screen capture module on this computer.",
+  "es": "No hay módulo de captura de pantalla en este ordenador."
+ },
+ "Micro": {
+  "en": "Mic",
+  "es": "Micro"
+ },
+ "Micro USB, carte son, console": {
+  "en": "USB mic, sound card, mixing desk",
+  "es": "Micro USB, tarjeta de sonido, mesa de mezclas"
+ },
+ "Aucun module audio sur cette machine.": {
+  "en": "No audio module on this computer.",
+  "es": "No hay módulo de audio en este ordenador."
+ },
+ "Ruban": {
+  "en": "Ribbon",
+  "es": "Cinta"
+ },
+ "Fondu": {
+  "en": "Fade",
+  "es": "Fundido"
+ },
+ "Glissé": {
+  "en": "Slide",
+  "es": "Deslizar"
+ },
+ "Balayage": {
+  "en": "Wipe",
+  "es": "Barrido"
+ },
+ "Zoom": {
+  "en": "Zoom",
+  "es": "Zoom"
+ },
+ "Ajouter une source": {
+  "en": "Add a source",
+  "es": "Añadir una fuente"
+ },
+ "Ajouter une <b>source</b>": {
+  "en": "Add a <b>source</b>",
+  "es": "Añadir una <b>fuente</b>"
+ },
+ "Rechercher à nouveau": {
+  "en": "Search again",
+  "es": "Buscar de nuevo"
+ },
+ "Choisissez une vidéo, une photo ou un fichier son. Il passera en boucle.": {
+  "en": "Pick a video, a photo or a sound file. It will loop.",
+  "es": "Elige un vídeo, una foto o un archivo de sonido. Se reproducirá en bucle."
+ },
+ "Choisir un fichier…": {
+  "en": "Choose a file…",
+  "es": "Elegir un archivo…"
+ },
+ "Sur le téléphone, dans l'app StudioSpace Caméra (ou toute app qui envoie en SRT), entrez cette adresse. Le téléphone et la régie doivent être sur le même réseau.": {
+  "en": "On the phone, in the StudioSpace Camera app (or any app that sends SRT), enter this address. The phone and the control room must be on the same network.",
+  "es": "En el teléfono, en la app StudioSpace Cámara (o cualquier app que envíe SRT), introduce esta dirección. El teléfono y la regie deben estar en la misma red."
+ },
+ "L'image apparaît dans l'aperçu dès que le téléphone envoie.": {
+  "en": "The picture shows in the preview as soon as the phone sends.",
+  "es": "La imagen aparece en la vista previa en cuanto el teléfono envía."
+ },
+ "APERÇU": {
+  "en": "PREVIEW",
+  "es": "VISTA PREVIA"
+ },
+ "Nom dans la régie": {
+  "en": "Name in the control room",
+  "es": "Nombre en la regie"
+ },
+ "Onglet": {
+  "en": "Tab",
+  "es": "Pestaña"
+ },
+ "Plans": {
+  "en": "Shots",
+  "es": "Planos"
+ },
+ "Ajouter à la régie": {
+  "en": "Add to the control room",
+  "es": "Añadir a la regie"
+ },
+ "Choisir un média": {
+  "en": "Choose a media file",
+  "es": "Elegir un medio"
+ },
+ "Médias (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;Tous (*)": {
+  "en": "Media (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;All (*)",
+  "es": "Medios (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;Todos (*)"
+ },
+ "CAMÉRAS BRANCHÉES": {
+  "en": "CONNECTED CAMERAS",
+  "es": "CÁMARAS CONECTADAS"
+ },
+ "FICHIER": {
+  "en": "FILE",
+  "es": "ARCHIVO"
+ },
+ "ADRESSE À ENTRER SUR LE TÉLÉPHONE": {
+  "en": "ADDRESS TO ENTER ON THE PHONE",
+  "es": "DIRECCIÓN PARA EL TELÉFONO"
+ },
+ "BIENTÔT": {
+  "en": "SOON",
+  "es": "PRÓXIMAMENTE"
+ },
+ "Rien de trouvé pour l'instant. Vérifiez le câble ou le réseau.": {
+  "en": "Nothing found yet. Check the cable or the network.",
+  "es": "Nada encontrado por ahora. Revisa el cable o la red."
+ },
+ "Écran %1": {
+  "en": "Screen %1",
+  "es": "Pantalla %1"
+ },
+ "Console audio": {
+  "en": "Audio mixer",
+  "es": "Consola de audio"
+ },
+ "Console <b>audio</b>": {
+  "en": "Audio <b>mixer</b>",
+  "es": "Consola de <b>audio</b>"
+ },
+ "Les micros sont toujours dans le mix · le son d'un plan suit l'image": {
+  "en": "Mics are always in the mix · a shot's sound follows the picture",
+  "es": "Los micros siempre están en la mezcla · el sonido de un plano sigue la imagen"
+ },
+ "SORTIE": {
+  "en": "OUTPUT",
+  "es": "SALIDA"
+ },
+ "Direct et enregistrement": {
+  "en": "Live and recording",
+  "es": "Directo y grabación"
+ },
+ "−∞ dB": {
+  "en": "−∞ dB",
+  "es": "−∞ dB"
+ },
+ "+\nMicro": {
+  "en": "+\nMic",
+  "es": "+\nMicro"
+ },
+ "Muet": {
+  "en": "Mute",
+  "es": "Silencio"
+ },
+ "Écoute": {
+  "en": "Listen",
+  "es": "Escucha"
+ },
+ "Entendre cette piste dans le casque de la régie": {
+  "en": "Hear this track in the control room headphones",
+  "es": "Oír esta pista en los auriculares de la regie"
+ },
+ "Retirer le micro": {
+  "en": "Remove the mic",
+  "es": "Quitar el micro"
+ },
+ "Entendu quand le plan est à l'antenne": {
+  "en": "Heard when the shot is on air",
+  "es": "Se oye cuando el plano está al aire"
+ },
+ "Aucun micro trouvé. Branchez-le puis réessayez.": {
+  "en": "No mic found. Plug it in and try again.",
+  "es": "No se encontró ningún micro. Conéctalo e inténtalo de nuevo."
+ },
+ "Diffusion": {
+  "en": "Streaming",
+  "es": "Emisión"
+ },
+ "<b>Diffusion</b> et enregistrement": {
+  "en": "<b>Streaming</b> and recording",
+  "es": "<b>Emisión</b> y grabación"
+ },
+ "Toutes les plateformes en même temps · sans limite de durée": {
+  "en": "All platforms at once · no time limit",
+  "es": "Todas las plataformas a la vez · sin límite de duración"
+ },
+ "DESTINATIONS": {
+  "en": "DESTINATIONS",
+  "es": "DESTINOS"
+ },
+ "+ Ajouter une plateforme": {
+  "en": "+ Add a platform",
+  "es": "+ Añadir una plataforma"
+ },
+ "QUALITÉ DU DIRECT": {
+  "en": "LIVE QUALITY",
+  "es": "CALIDAD DEL DIRECTO"
+ },
+ "Économe · 3 Mb/s (4G)": {
+  "en": "Saver · 3 Mb/s (4G)",
+  "es": "Ahorro · 3 Mb/s (4G)"
+ },
+ "Standard · 6 Mb/s": {
+  "en": "Standard · 6 Mb/s",
+  "es": "Estándar · 6 Mb/s"
+ },
+ "Haute · 9 Mb/s (fibre)": {
+  "en": "High · 9 Mb/s (fibre)",
+  "es": "Alta · 9 Mb/s (fibra)"
+ },
+ "Très haute · 15 Mb/s": {
+  "en": "Very high · 15 Mb/s",
+  "es": "Muy alta · 15 Mb/s"
+ },
+ "Le débit baisse tout seul si le réseau faiblit, puis remonte.": {
+  "en": "The bitrate drops on its own if the network weakens, then goes back up.",
+  "es": "La tasa de bits baja sola si la red se debilita y luego vuelve a subir."
+ },
+ "Encodeur : ": {
+  "en": "Encoder: ",
+  "es": "Codificador: "
+ },
+ "ENREGISTREMENT": {
+  "en": "RECORDING",
+  "es": "GRABACIÓN"
+ },
+ "Choisir le dossier…": {
+  "en": "Choose the folder…",
+  "es": "Elegir la carpeta…"
+ },
+ "Dossier des enregistrements": {
+  "en": "Recordings folder",
+  "es": "Carpeta de grabaciones"
+ },
+ "Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok ou un autre serveur.": {
+  "en": "No destination. Add YouTube, Facebook, Instagram, TikTok or another server.",
+  "es": "Ningún destino. Añade YouTube, Facebook, Instagram, TikTok u otro servidor."
+ },
+ "Active": {
+  "en": "Active",
+  "es": "Activo"
+ },
+ "Retirer": {
+  "en": "Remove",
+  "es": "Quitar"
+ },
+ "Adresse du serveur (rtmps://…)": {
+  "en": "Server address (rtmps://…)",
+  "es": "Dirección del servidor (rtmps://…)"
+ },
+ "Clé de diffusion": {
+  "en": "Stream key",
+  "es": "Clave de transmisión"
+ },
+ "Où trouver la clé : ": {
+  "en": "Where to find the key: ",
+  "es": "Dónde encontrar la clave: "
+ },
+ "Erreur : ": {
+  "en": "Error: ",
+  "es": "Error: "
+ },
+ "● En direct · %1 Mb/s": {
+  "en": "● Live · %1 Mb/s",
+  "es": "● En directo · %1 Mb/s"
+ },
+ " · %1 images perdues": {
+  "en": " · %1 frames dropped",
+  "es": " · %1 imágenes perdidas"
+ },
+ "Arrêter le direct  ·  ": {
+  "en": "Stop the live  ·  ",
+  "es": "Detener el directo  ·  "
+ },
+ "Passer en direct": {
+  "en": "Go live",
+  "es": "Emitir en directo"
+ },
+ "%1 plateforme(s) en direct · %2 Mb/s envoyés": {
+  "en": "%1 platform(s) live · %2 Mb/s sent",
+  "es": "%1 plataforma(s) en directo · %2 Mb/s enviados"
+ },
+ "%1 destination(s) prête(s)": {
+  "en": "%1 destination(s) ready",
+  "es": "%1 destino(s) listo(s)"
+ },
+ "■  Arrêter l'enregistrement  ·  ": {
+  "en": "■  Stop recording  ·  ",
+  "es": "■  Detener la grabación  ·  "
+ },
+ "●  Enregistrer sur le disque": {
+  "en": "●  Record to disk",
+  "es": "●  Grabar en el disco"
+ },
+ "Fichier : ": {
+  "en": "File: ",
+  "es": "Archivo: "
+ },
+ "Dossier : ": {
+  "en": "Folder: ",
+  "es": "Carpeta: "
+ },
+ "\nFichier MKV : lisible même après une coupure.": {
+  "en": "\nMKV file: playable even after a power cut.",
+  "es": "\nArchivo MKV: se puede leer incluso tras un corte."
+ },
+ "PROGRAMME": {
+  "en": "PROGRAM",
+  "es": "PROGRAMA"
+ },
+ "Studio d'habillage": {
+  "en": "Graphics studio",
+  "es": "Estudio de grafismo"
+ },
+ "<b>Studio</b> d'habillage": {
+  "en": "<b>Graphics</b> studio",
+  "es": "Estudio de <b>grafismo</b>"
+ },
+ "Bandeaux, versets, sous-titres, logo · par-dessus le programme, sans toucher à l'aperçu": {
+  "en": "Name bars, verses, subtitles, logo · over the program, preview untouched",
+  "es": "Rótulos, versículos, subtítulos, logo · sobre el programa, sin tocar la vista previa"
+ },
+ "GRAPHIQUES": {
+  "en": "GRAPHICS",
+  "es": "GRÁFICOS"
+ },
+ "+ Ajouter": {
+  "en": "+ Add",
+  "es": "+ Añadir"
+ },
+ "Plusieurs versets d'un coup…": {
+  "en": "Several verses at once…",
+  "es": "Varios versículos a la vez…"
+ },
+ "Tout retirer de l'antenne": {
+  "en": "Take everything off air",
+  "es": "Quitar todo del aire"
+ },
+ "PROJECTION EN SALLE": {
+  "en": "ROOM PROJECTION",
+  "es": "PROYECCIÓN EN SALA"
+ },
+ "Ouvrez un écran sur le projecteur ou la télé de la salle. Échap ou double-clic pour le fermer.": {
+  "en": "Open a screen on the room's projector or TV. Escape or double-click to close it.",
+  "es": "Abre una pantalla en el proyector o la tele de la sala. Esc o doble clic para cerrarla."
+ },
+ "Écran %1 · %2×%3": {
+  "en": "Screen %1 · %2×%3",
+  "es": "Pantalla %1 · %2×%3"
+ },
+ " (principal)": {
+  "en": " (main)",
+  "es": " (principal)"
+ },
+ "Plein écran": {
+  "en": "Full screen",
+  "es": "Pantalla completa"
+ },
+ "NOTE POUR L'ORATEUR": {
+  "en": "NOTE FOR THE SPEAKER",
+  "es": "NOTA PARA EL ORADOR"
+ },
+ "ex. Encore 5 minutes": {
+  "en": "e.g. 5 more minutes",
+  "es": "ej. 5 minutos más"
+ },
+ "S'affiche seulement sur l'écran retour orateur, jamais à l'antenne.": {
+  "en": "Only shown on the speaker return screen, never on air.",
+  "es": "Solo se muestra en la pantalla de retorno del orador, nunca al aire."
+ },
+ "Fermer": {
+  "en": "Close",
+  "es": "Cerrar"
+ },
+ "Aucun graphique. Ajoutez-en un avec « + Ajouter ».": {
+  "en": "No graphics. Add one with “+ Add”.",
+  "es": "Ningún gráfico. Añade uno con «+ Añadir»."
+ },
+ "Logo StudioSpace": {
+  "en": "StudioSpace logo",
+  "es": "Logo StudioSpace"
+ },
+ "(sans texte)": {
+  "en": "(no text)",
+  "es": "(sin texto)"
+ },
+ "À L'ANTENNE": {
+  "en": "ON AIR",
+  "es": "AL AIRE"
+ },
+ "AFFICHER": {
+  "en": "SHOW",
+  "es": "MOSTRAR"
+ },
+ "MODIFIER": {
+  "en": "EDIT",
+  "es": "EDITAR"
+ },
+ "Choisissez un graphique à gauche pour le modifier.": {
+  "en": "Pick a graphic on the left to edit it.",
+  "es": "Elige un gráfico a la izquierda para editarlo."
+ },
+ "MODIFIER · ": {
+  "en": "EDIT · ",
+  "es": "EDITAR · "
+ },
+ "Nom": {
+  "en": "Name",
+  "es": "Nombre"
+ },
+ "ex. Grâce Mukendi": {
+  "en": "e.g. Grâce Mukendi",
+  "es": "ej. Grâce Mukendi"
+ },
+ "Fonction": {
+  "en": "Role",
+  "es": "Cargo"
+ },
+ "ex. Animatrice · StudioSpace": {
+  "en": "e.g. Host · StudioSpace",
+  "es": "ej. Presentadora · StudioSpace"
+ },
+ "Étiquette": {
+  "en": "Tag",
+  "es": "Etiqueta"
+ },
+ "ex. Invitée (vide = aucune)": {
+  "en": "e.g. Guest (empty = none)",
+  "es": "ej. Invitada (vacío = ninguna)"
+ },
+ "Référence": {
+  "en": "Reference",
+  "es": "Referencia"
+ },
+ "ex. Jean 3:16": {
+  "en": "e.g. John 3:16",
+  "es": "ej. Juan 3:16"
+ },
+ "Texte": {
+  "en": "Text",
+  "es": "Texto"
+ },
+ "Le texte du verset": {
+  "en": "The verse text",
+  "es": "El texto del versículo"
+ },
+ "ex. Verset du jour": {
+  "en": "e.g. Verse of the day",
+  "es": "ej. Versículo del día"
+ },
+ "Tapez la phrase : elle change à l'antenne en direct": {
+  "en": "Type the line: it changes on air live",
+  "es": "Escribe la frase: cambia al aire en directo"
+ },
+ "FR": {
+  "en": "FR",
+  "es": "FR"
+ },
+ "EN": {
+  "en": "EN",
+  "es": "EN"
+ },
+ "ES": {
+  "en": "ES",
+  "es": "ES"
+ },
+ "LN": {
+  "en": "LN",
+  "es": "LN"
+ },
+ "Langue": {
+  "en": "Language",
+  "es": "Idioma"
+ },
+ "La transcription automatique dans toutes les langues arrivera avec l'IA.": {
+  "en": "Automatic transcription in every language will come with AI.",
+  "es": "La transcripción automática en todos los idiomas llegará con la IA."
+ },
+ "Choisir une image…": {
+  "en": "Choose an image…",
+  "es": "Elegir una imagen…"
+ },
+ "Images (*.png *.jpg *.jpeg *.webp *.svg)": {
+  "en": "Images (*.png *.jpg *.jpeg *.webp *.svg)",
+  "es": "Imágenes (*.png *.jpg *.jpeg *.webp *.svg)"
+ },
+ "Image": {
+  "en": "Image",
+  "es": "Imagen"
+ },
+ "PNG transparent conseillé. Il se place en haut à droite.": {
+  "en": "Transparent PNG recommended. It sits at the top right.",
+  "es": "Se recomienda PNG transparente. Se coloca arriba a la derecha."
+ },
+ "ex. En direct": {
+  "en": "e.g. Live",
+  "es": "ej. En directo"
+ },
+ "ex. Info": {
+  "en": "e.g. News",
+  "es": "ej. Info"
+ },
+ "Texte défilant": {
+  "en": "Scrolling text",
+  "es": "Texto en movimiento"
+ },
+ "Le message qui défile en bas de l'image": {
+  "en": "The message scrolling at the bottom of the picture",
+  "es": "El mensaje que se desplaza en la parte inferior de la imagen"
+ },
+ "Supprimer ce graphique": {
+  "en": "Delete this graphic",
+  "es": "Eliminar este gráfico"
+ },
+ "Plusieurs versets": {
+  "en": "Several verses",
+  "es": "Varios versículos"
+ },
+ "Collez les versets, séparés par une ligne vide.\nPremière ligne = la référence, puis le texte.": {
+  "en": "Paste the verses, separated by an empty line.\nFirst line = the reference, then the text.",
+  "es": "Pega los versículos, separados por una línea vacía.\nPrimera línea = la referencia, luego el texto."
+ },
+ "Psaume 23:1\nL'Éternel est mon berger : je ne manquerai de rien.\n\nJean 14:6\nJésus lui dit : Je suis le chemin, la vérité, et la vie.": {
+  "en": "Psalm 23:1\nThe Lord is my shepherd; I shall not want.\n\nJohn 14:6\nJesus saith unto him, I am the way, the truth, and the life.",
+  "es": "Salmo 23:1\nJehová es mi pastor; nada me faltará.\n\nJuan 14:6\nJesús le dijo: Yo soy el camino, y la verdad, y la vida."
+ },
+ "Modes": {
+  "en": "Modes",
+  "es": "Modos"
+ },
+ "<b>Modes</b> de la régie": {
+  "en": "Control room <b>modes</b>",
+  "es": "<b>Modos</b> de la regie"
+ },
+ "Même interface partout · un mode change seulement les réglages de départ": {
+  "en": "Same interface everywhere · a mode only changes the starting settings",
+  "es": "La misma interfaz en todas partes · un modo solo cambia los ajustes iniciales"
+ },
+ "MODES": {
+  "en": "MODES",
+  "es": "MODOS"
+ },
+ "+ Nouveau mode (copie)": {
+  "en": "+ New mode (copy)",
+  "es": "+ Nuevo modo (copia)"
+ },
+ "Mode prédéfini (modifiable)": {
+  "en": "Built-in mode (editable)",
+  "es": "Modo predefinido (editable)"
+ },
+ "Mode de l'équipe": {
+  "en": "Team mode",
+  "es": "Modo del equipo"
+ },
+ "MODE PRÉDÉFINI": {
+  "en": "BUILT-IN MODE",
+  "es": "MODO PREDEFINIDO"
+ },
+ "MODE DE L'ÉQUIPE": {
+  "en": "TEAM MODE",
+  "es": "MODO DEL EQUIPO"
+ },
+ "Description": {
+  "en": "Description",
+  "es": "Descripción"
+ },
+ "Transition": {
+  "en": "Transition",
+  "es": "Transición"
+ },
+ "Durée": {
+  "en": "Duration",
+  "es": "Duración"
+ },
+ "Écrans": {
+  "en": "Screens",
+  "es": "Pantallas"
+ },
+ "Économe · 3 Mb/s": {
+  "en": "Saver · 3 Mb/s",
+  "es": "Ahorro · 3 Mb/s"
+ },
+ "Haute · 9 Mb/s": {
+  "en": "High · 9 Mb/s",
+  "es": "Alta · 9 Mb/s"
+ },
+ "Qualité du direct": {
+  "en": "Live quality",
+  "es": "Calidad del directo"
+ },
+ "Logo StudioSpace toujours à l'antenne": {
+  "en": "StudioSpace logo always on air",
+  "es": "Logo StudioSpace siempre al aire"
+ },
+ "Étiquette « En direct » pendant le direct": {
+  "en": "“Live” tag during the live",
+  "es": "Etiqueta «En directo» durante el directo"
+ },
+ "Habillage en premier": {
+  "en": "Graphics first",
+  "es": "Grafismo primero"
+ },
+ "Rétablir les réglages d'origine": {
+  "en": "Restore the original settings",
+  "es": "Restablecer los ajustes de origen"
+ },
+ "Supprimer ce mode": {
+  "en": "Delete this mode",
+  "es": "Eliminar este modo"
+ },
+ "StudioSpace · Multiview": {
+  "en": "StudioSpace · Multiview",
+  "es": "StudioSpace · Multiview"
+ },
+ "●  PROGRAMME": {
+  "en": "●  PROGRAM",
+  "es": "●  PROGRAMA"
+ },
+ "Salle · programme": {
+  "en": "Room · program",
+  "es": "Sala · programa"
+ },
+ "Salle · versets": {
+  "en": "Room · verses",
+  "es": "Sala · versículos"
+ },
+ "Retour orateur": {
+  "en": "Speaker return",
+  "es": "Retorno del orador"
+ },
+ "StudioSpace · ": {
+  "en": "StudioSpace · ",
+  "es": "StudioSpace · "
+ },
+ "NOTE DE LA RÉGIE": {
+  "en": "NOTE FROM THE CONTROL ROOM",
+  "es": "NOTA DE LA REGIE"
+ },
+ "À L'ÉCRAN": {
+  "en": "ON SCREEN",
+  "es": "EN PANTALLA"
+ },
+ "●  EN DIRECT  ": {
+  "en": "●  LIVE  ",
+  "es": "●  EN DIRECTO  "
+ },
+ "Hors antenne": {
+  "en": "Off air",
+  "es": "Fuera del aire"
+ },
+ "Rien pour l'instant": {
+  "en": "Nothing yet",
+  "es": "Nada por ahora"
+ },
+ "StudioSpace · Régie": {
+  "en": "StudioSpace · Control room",
+  "es": "StudioSpace · Regie"
+ },
+ "%1 à %2 · %3 repère(s)": {
+  "en": "%1 to %2 · %3 marker(s)",
+  "es": "%1 a %2 · %3 marca(s)"
+ },
+ "Nouvelle émission": {
+  "en": "New show",
+  "es": "Nuevo programa"
+ },
+ "Gérer les modes…  (O)": {
+  "en": "Manage modes…  (O)",
+  "es": "Gestionar modos…  (O)"
+ },
+ "Multiview": {
+  "en": "Multiview",
+  "es": "Multiview"
+ },
+ "Tous les plans à la fois, sur cet écran ou un 2e écran (touche W).": {
+  "en": "All shots at once, on this screen or a 2nd screen (key W).",
+  "es": "Todos los planos a la vez, en esta pantalla o en una 2.ª (tecla W)."
+ },
+ "●  REC  00:00:00": {
+  "en": "●  REC  00:00:00",
+  "es": "●  REC  00:00:00"
+ },
+ "Démarrer / arrêter l'enregistrement (touche R)": {
+  "en": "Start / stop recording (key R)",
+  "es": "Iniciar / detener la grabación (tecla R)"
+ },
+ "●  EN DIRECT  00:00:00": {
+  "en": "●  LIVE  00:00:00",
+  "es": "●  EN DIRECTO  00:00:00"
+ },
+ "Diffusion sur YouTube, Facebook, Instagram, TikTok… (touche D)": {
+  "en": "Stream to YouTube, Facebook, Instagram, TikTok… (key D)",
+  "es": "Emitir en YouTube, Facebook, Instagram, TikTok… (tecla D)"
+ },
+ "Temps de calcul d'une image par le moteur.": {
+  "en": "Time the engine takes to compute one frame.",
+  "es": "Tiempo que tarda el motor en calcular una imagen."
+ },
+ "Réglages": {
+  "en": "Settings",
+  "es": "Ajustes"
+ },
+ "Langue, format de l'image, téléphones, raccourcis (touche ,).": {
+  "en": "Language, picture format, phones, shortcuts (key ,).",
+  "es": "Idioma, formato de imagen, teléfonos, atajos (tecla ,)."
+ },
+ "RÉALISATEUR AUTO": {
+  "en": "AUTO DIRECTOR",
+  "es": "REALIZADOR AUTO"
+ },
+ "Le réalisateur automatique (voix et mouvement) arrive avec l'IA.": {
+  "en": "The automatic director (voice and motion) will come with AI.",
+  "es": "El realizador automático (voz y movimiento) llegará con la IA."
+ },
+ "Suivra la voix et le mouvement pour proposer le prochain plan.": {
+  "en": "Will follow voice and motion to suggest the next shot.",
+  "es": "Seguirá la voz y el movimiento para proponer el siguiente plano."
+ },
+ "★  Moment fort": {
+  "en": "★  Highlight",
+  "es": "★  Momento clave"
+ },
+ "Raccourci : M. Marque l'instant pour les extraits.": {
+  "en": "Shortcut: M. Marks the moment for clips.",
+  "es": "Atajo: M. Marca el instante para los extractos."
+ },
+ "✂  À couper": {
+  "en": "✂  To cut",
+  "es": "✂  A cortar"
+ },
+ "Raccourci : X. Marque un passage à retirer au montage.": {
+  "en": "Shortcut: X. Marks a part to remove in editing.",
+  "es": "Atajo: X. Marca un pasaje para quitar en el montaje."
+ },
+ "Aucun repère pour l'instant": {
+  "en": "No markers yet",
+  "es": "Ninguna marca por ahora"
+ },
+ "TRANSITION": {
+  "en": "TRANSITION",
+  "es": "TRANSICIÓN"
+ },
+ "COUPER": {
+  "en": "CUT",
+  "es": "CORTE"
+ },
+ "Raccourci : Espace": {
+  "en": "Shortcut: Space",
+  "es": "Atajo: Espacio"
+ },
+ "AUTO": {
+  "en": "AUTO",
+  "es": "AUTO"
+ },
+ "Raccourci : Entrée": {
+  "en": "Shortcut: Enter",
+  "es": "Atajo: Intro"
+ },
+ "Glissez pour faire la transition à la main.": {
+  "en": "Drag to do the transition by hand.",
+  "es": "Arrastra para hacer la transición a mano."
+ },
+ "HABILLAGE": {
+  "en": "GRAPHICS",
+  "es": "GRAFISMO"
+ },
+ "Studio · H": {
+  "en": "Studio · H",
+  "es": "Estudio · H"
+ },
+ "Ouvre le studio d'habillage (raccourci : H).": {
+  "en": "Opens the graphics studio (shortcut: H).",
+  "es": "Abre el estudio de grafismo (atajo: H)."
+ },
+ "AUDIO": {
+  "en": "AUDIO",
+  "es": "AUDIO"
+ },
+ "Ouvrir la console  ·  C": {
+  "en": "Open the mixer  ·  C",
+  "es": "Abrir la consola  ·  C"
+ },
+ "Aucun son pour l'instant": {
+  "en": "No sound yet",
+  "es": "Ningún sonido por ahora"
+ },
+ "Moteur %1 ms": {
+  "en": "Engine %1 ms",
+  "es": "Motor %1 ms"
+ },
+ "Disque %1 Go": {
+  "en": "Disk %1 GB",
+  "es": "Disco %1 GB"
+ },
+ "●  REC  ": {
+  "en": "●  REC  ",
+  "es": "●  REC  "
+ },
+ "◀  Verset": {
+  "en": "◀  Verse",
+  "es": "◀  Versículo"
+ },
+ "Verset  ▶": {
+  "en": "Verse  ▶",
+  "es": "Versículo  ▶"
+ },
+ "Verset précédent à l'antenne (touche ←)": {
+  "en": "Previous verse on air (key ←)",
+  "es": "Versículo anterior al aire (tecla ←)"
+ },
+ "Verset suivant à l'antenne (touche →)": {
+  "en": "Next verse on air (key →)",
+  "es": "Versículo siguiente al aire (tecla →)"
+ },
+ " · à l'antenne": {
+  "en": " · on air",
+  "es": " · al aire"
+ },
+ " · cliquez pour afficher": {
+  "en": " · click to show",
+  "es": " · clic para mostrar"
+ },
+ "Aucun graphique": {
+  "en": "No graphics",
+  "es": "Ningún gráfico"
+ },
+ "Mode ": {
+  "en": "Mode ",
+  "es": "Modo "
+ },
+ "Enregistrement": {
+  "en": "Recording",
+  "es": "Grabación"
+ },
+ "Éditeur de vue": {
+  "en": "View editor",
+  "es": "Editor de vista"
+ },
+ "Cadrer <b>": {
+  "en": "Frame <b>",
+  "es": "Encuadrar <b>"
+ },
+ "ZOOM DANS L'IMAGE": {
+  "en": "ZOOM INTO THE PICTURE",
+  "es": "ZOOM EN LA IMAGEN"
+ },
+ "Le zoom se fait dans l'image, la caméra ne bouge pas. Tant que le badge est vert, aucun pixel n'est inventé.": {
+  "en": "The zoom happens inside the picture, the camera does not move. While the badge is green, no pixel is invented.",
+  "es": "El zoom se hace dentro de la imagen, la cámara no se mueve. Mientras la insignia esté verde, no se inventa ningún píxel."
+ },
+ "POSITION DU CADRE": {
+  "en": "FRAME POSITION",
+  "es": "POSICIÓN DEL ENCUADRE"
+ },
+ "Gauche ↔ droite": {
+  "en": "Left ↔ right",
+  "es": "Izquierda ↔ derecha"
+ },
+ "Haut ↕ bas": {
+  "en": "Top ↕ bottom",
+  "es": "Arriba ↕ abajo"
+ },
+ "Recentrer": {
+  "en": "Recentre",
+  "es": "Recentrar"
+ },
+ "Terminé": {
+  "en": "Done",
+  "es": "Listo"
+ },
+ "Sans perte (jusqu'à ×%1)": {
+  "en": "Lossless (up to ×%1)",
+  "es": "Sin pérdida (hasta ×%1)"
+ },
+ "Au-delà de ×%1 : image moins nette": {
+  "en": "Beyond ×%1: less sharp picture",
+  "es": "Más allá de ×%1: imagen menos nítida"
+ },
+ "Composer un plan": {
+  "en": "Compose a shot",
+  "es": "Componer un plano"
+ },
+ "Composer un <b>plan</b>": {
+  "en": "Compose a <b>shot</b>",
+  "es": "Componer un <b>plano</b>"
+ },
+ "Duo côte à côte": {
+  "en": "Side-by-side duo",
+  "es": "Dúo lado a lado"
+ },
+ "Incrustation": {
+  "en": "Picture in picture",
+  "es": "Imagen en imagen"
+ },
+ "Trio": {
+  "en": "Trio",
+  "es": "Trío"
+ },
+ "Place %1": {
+  "en": "Slot %1",
+  "es": "Lugar %1"
+ },
+ "Nom du plan": {
+  "en": "Shot name",
+  "es": "Nombre del plano"
+ },
+ "Créer le plan": {
+  "en": "Create the shot",
+  "es": "Crear el plano"
+ },
+ "<b>Réglages</b>": {
+  "en": "<b>Settings</b>",
+  "es": "<b>Ajustes</b>"
+ },
+ "GÉNÉRAL": {
+  "en": "GENERAL",
+  "es": "GENERAL"
+ },
+ "Ce réglage s'appliquera au prochain démarrage de StudioSpace.": {
+  "en": "This setting will apply the next time StudioSpace starts.",
+  "es": "Este ajuste se aplicará la próxima vez que se inicie StudioSpace."
+ },
+ "Français": {
+  "en": "Français",
+  "es": "Français"
+ },
+ "English": {
+  "en": "English",
+  "es": "English"
+ },
+ "Español": {
+  "en": "Español",
+  "es": "Español"
+ },
+ "1080p · 1920×1080 (conseillé)": {
+  "en": "1080p · 1920×1080 (recommended)",
+  "es": "1080p · 1920×1080 (recomendado)"
+ },
+ "8K · 7680×4320 (très gros ordinateur)": {
+  "en": "8K · 7680×4320 (very powerful computer)",
+  "es": "8K · 7680×4320 (ordenador muy potente)"
+ },
+ "Format de l'image": {
+  "en": "Picture format",
+  "es": "Formato de imagen"
+ },
+ "%1 images/s": {
+  "en": "%1 frames/s",
+  "es": "%1 imágenes/s"
+ },
+ "Fluidité": {
+  "en": "Smoothness",
+  "es": "Fluidez"
+ },
+ "Port des téléphones": {
+  "en": "Phone port",
+  "es": "Puerto de los teléfonos"
+ },
+ "Les nouveaux téléphones ajoutés enverront leur image sur ce port (SRT).": {
+  "en": "Newly added phones will send their picture to this port (SRT).",
+  "es": "Los nuevos teléfonos añadidos enviarán su imagen a este puerto (SRT)."
+ },
+ "Ouvrir le dossier des réglages et projets": {
+  "en": "Open the settings and projects folder",
+  "es": "Abrir la carpeta de ajustes y proyectos"
+ },
+ "RACCOURCIS CLAVIER": {
+  "en": "KEYBOARD SHORTCUTS",
+  "es": "ATAJOS DE TECLADO"
+ },
+ "Mettre un plan en aperçu": {
+  "en": "Put a shot in preview",
+  "es": "Poner un plano en vista previa"
+ },
+ "Espace": {
+  "en": "Space",
+  "es": "Espacio"
+ },
+ "Couper": {
+  "en": "Cut",
+  "es": "Cortar"
+ },
+ "Entrée": {
+  "en": "Enter",
+  "es": "Intro"
+ },
+ "Transition automatique": {
+  "en": "Automatic transition",
+  "es": "Transición automática"
+ },
+ "Moment fort / À couper": {
+  "en": "Highlight / To cut",
+  "es": "Momento clave / A cortar"
+ },
+ "Cadrer la vue en aperçu": {
+  "en": "Frame the preview view",
+  "es": "Encuadrar la vista en vista previa"
+ },
+ "Enregistrer": {
+  "en": "Record",
+  "es": "Grabar"
+ },
+ "StudioSpace %1 · moteur %2": {
+  "en": "StudioSpace %1 · engine %2",
+  "es": "StudioSpace %1 · motor %2"
+ },
+ "Cadrer : zoom dans l'image…": {
+  "en": "Frame: zoom into the picture…",
+  "es": "Encuadrar: zoom en la imagen…"
+ },
+ "Dupliquer en nouvelle vue": {
+  "en": "Duplicate as a new view",
+  "es": "Duplicar como nueva vista"
+ },
+ "Renommer…": {
+  "en": "Rename…",
+  "es": "Renombrar…"
+ },
+ "Retirer de la régie": {
+  "en": "Remove from the control room",
+  "es": "Quitar de la regie"
+ },
+ "Tous": {
+  "en": "All",
+  "es": "Todos"
+ },
+ "+ Composer un plan": {
+  "en": "+ Compose a shot",
+  "es": "+ Componer un plano"
+ },
+ "Duo, incrustation ou trio à partir de vos sources (touche K)": {
+  "en": "Duo, picture in picture or trio from your sources (key K)",
+  "es": "Dúo, imagen en imagen o trío a partir de tus fuentes (tecla K)"
+ },
+ "1-9 aperçu · Espace couper · Entrée auto": {
+  "en": "1-9 preview · Space cut · Enter auto",
+  "es": "1-9 vista previa · Espacio cortar · Intro auto"
+ },
+ "Renommer": {
+  "en": "Rename",
+  "es": "Renombrar"
+ },
+ "+\nAjouter\nune source": {
+  "en": "+\nAdd\na source",
+  "es": "+\nAñadir\nuna fuente"
+ },
+ "Prêt": {
+  "en": "Ready",
+  "es": "Listo"
+ },
+ "Désactivée": {
+  "en": "Off",
+  "es": "Desactivado"
+ },
+ "Connexion…": {
+  "en": "Connecting…",
+  "es": "Conectando…"
+ },
+ "Reconnexion…": {
+  "en": "Reconnecting…",
+  "es": "Reconectando…"
+ },
+ "En direct": {
+  "en": "Live",
+  "es": "En directo"
+ },
+ "Adresse ou clé manquante": {
+  "en": "Address or key missing",
+  "es": "Falta la dirección o la clave"
+ },
+ "module de diffusion absent": {
+  "en": "streaming module missing",
+  "es": "falta el módulo de emisión"
+ },
+ "clé refusée": {
+  "en": "key refused",
+  "es": "clave rechazada"
+ },
+ "adresse invalide": {
+  "en": "invalid address",
+  "es": "dirección no válida"
+ },
+ "connexion impossible": {
+  "en": "cannot connect",
+  "es": "conexión imposible"
+ },
+ "connexion refusée": {
+  "en": "connection refused",
+  "es": "conexión rechazada"
+ },
+ "Studio": {
+  "en": "Studio",
+  "es": "Estudio"
+ },
+ "Église": {
+  "en": "Church",
+  "es": "Iglesia"
+ },
+ "Événement": {
+  "en": "Event",
+  "es": "Evento"
+ },
+ "Live": {
+  "en": "Live",
+  "es": "Live"
+ },
+ "Panel": {
+  "en": "Panel",
+  "es": "Panel"
+ },
+ "Podcast et émission en plateau : bandeaux nom, logo, transitions Ruban.": {
+  "en": "Podcast and studio show: name bars, logo, Ribbon transitions.",
+  "es": "Podcast y programa en plató: rótulos de nombre, logo, transiciones Cinta."
+ },
+ "Culte en direct : versets à l'antenne et en salle, fondus doux, multiview sur le 2e écran.": {
+  "en": "Live worship: verses on air and in the room, soft fades, multiview on the 2nd screen.",
+  "es": "Culto en directo: versículos al aire y en la sala, fundidos suaves, multiview en la 2.ª pantalla."
+ },
+ "Concert, conférence, mariage : multiview complet, transitions Zoom, bandeau défilant.": {
+  "en": "Concert, conference, wedding: full multiview, Zoom transitions, ticker.",
+  "es": "Concierto, conferencia, boda: multiview completo, transiciones Zoom, cintillo."
+ },
+ "Live réseaux sociaux : coupes rapides, étiquette direct, sous-titres.": {
+  "en": "Social media live: fast cuts, live tag, subtitles.",
+  "es": "Directo en redes sociales: cortes rápidos, etiqueta en directo, subtítulos."
+ },
+ "Débat à plusieurs voix : un bandeau par intervenant, plans composés, multiview à côté.": {
+  "en": "Multi-voice debate: one name bar per speaker, composed shots, multiview alongside.",
+  "es": "Debate a varias voces: un rótulo por interviniente, planos compuestos, multiview al lado."
+ },
+ "Mode utilisé": {
+  "en": "Mode in use",
+  "es": "Modo en uso"
+ },
+ "Utiliser ce mode": {
+  "en": "Use this mode",
+  "es": "Usar este modo"
+ },
+ " (copie)": {
+  "en": " (copy)",
+  "es": " (copia)"
+ }
+}

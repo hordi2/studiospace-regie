@@ -1,4 +1,5 @@
 #include "sourcecatalog.h"
+#include "ui/i18n.h"
 #include <QDir>
 #include <QHostAddress>
 #include <QNetworkInterface>
@@ -18,47 +19,47 @@ QVector<SourceCategory> categories()
 {
 	QVector<SourceCategory> list;
 
-	SourceCategory cam{"camera", "Caméra par câble", "USB, HDMI, carte de capture"};
+	SourceCategory cam{"camera", T("Caméra par câble"), T("USB, HDMI, carte de capture")};
 	cam.sourceId = firstAvailable({"macos-avcapture", "av_capture_input_v2", "av_capture_input",
 				       "dshow_input", "v4l2_input"});
 	cam.deviceKey = cam.sourceId == "dshow_input" ? "video_device_id"
 			: cam.sourceId == "v4l2_input" ? "device_id"
 						       : "device";
-	cam.missing = "Aucun module caméra sur cette machine.";
+	cam.missing = T("Aucun module caméra sur cette machine.");
 	list << cam;
 
-	SourceCategory ndi{"ndi", "Caméra réseau NDI", "Détection automatique sur le réseau"};
+	SourceCategory ndi{"ndi", T("Caméra réseau NDI"), T("Détection automatique sur le réseau")};
 	ndi.sourceId = firstAvailable({"ndi_source"});
 	ndi.deviceKey = "ndi_source_name";
-	ndi.missing = "Le module NDI n'est pas encore installé avec l'application. "
-		      "Il arrive avec les caméras PTZ.";
+	ndi.missing = T("Le module NDI n'est pas encore installé avec l'application. "
+		      "Il arrive avec les caméras PTZ.");
 	list << ndi;
 
-	SourceCategory phone{"phone", "Téléphone", "App StudioSpace Caméra ou tout encodeur SRT"};
+	SourceCategory phone{"phone", T("Téléphone"), T("App StudioSpace Caméra ou tout encodeur SRT")};
 	phone.kind = SourceCategory::Network;
 	phone.sourceId = firstAvailable({"ffmpeg_source"});
-	phone.missing = "Le module de lecture réseau manque.";
+	phone.missing = T("Le module de lecture réseau manque.");
 	list << phone;
 
-	SourceCategory guest{"guest", "Invité à distance", "Un lien, il se connecte depuis son navigateur"};
+	SourceCategory guest{"guest", T("Invité à distance"), T("Un lien, il se connecte depuis son navigateur")};
 	guest.kind = SourceCategory::Unavailable;
-	guest.missing = "Les invités à distance arrivent avec le relais StudioSpace (prototype 3).";
+	guest.missing = T("Les invités à distance arrivent avec le relais StudioSpace (prototype 3).");
 	list << guest;
 
-	SourceCategory media{"media", "Média", "Vidéo, photo, musique"};
+	SourceCategory media{"media", T("Média"), T("Vidéo, photo, musique")};
 	media.kind = SourceCategory::File;
 	media.sourceId = firstAvailable({"ffmpeg_source"});
-	media.missing = "Le module de lecture média manque.";
+	media.missing = T("Le module de lecture média manque.");
 	list << media;
 
-	SourceCategory screen{"screen", "Écran d'ordinateur", "Diapos, navigateur, logiciel"};
+	SourceCategory screen{"screen", T("Écran d'ordinateur"), T("Diapos, navigateur, logiciel")};
 	screen.sourceId = firstAvailable({"screen_capture", "display_capture", "monitor_capture",
 					  "xshm_input_v2", "xshm_input"});
 	screen.deviceKey = screen.sourceId == "monitor_capture" ? "monitor_id"
 			   : screen.sourceId == "screen_capture"  ? "display_uuid"
 			   : screen.sourceId.startsWith("xshm")   ? "screen"
 								  : "display";
-	screen.missing = "Aucun module de capture d'écran sur cette machine.";
+	screen.missing = T("Aucun module de capture d'écran sur cette machine.");
 	list << screen;
 
 	for (SourceCategory &c : list)
@@ -69,11 +70,11 @@ QVector<SourceCategory> categories()
 
 SourceCategory micCategory()
 {
-	SourceCategory mic{"mic", "Micro", "Micro USB, carte son, console"};
+	SourceCategory mic{"mic", T("Micro"), T("Micro USB, carte son, console")};
 	mic.sourceId = firstAvailable({"coreaudio_input_capture", "wasapi_input_capture", "pulse_input_capture",
 				       "alsa_input_capture"});
 	mic.deviceKey = "device_id";
-	mic.missing = "Aucun module audio sur cette machine.";
+	mic.missing = T("Aucun module audio sur cette machine.");
 	if (mic.sourceId.isEmpty())
 		mic.kind = SourceCategory::Unavailable;
 	return mic;

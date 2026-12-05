@@ -39,6 +39,7 @@ set(SOURCES
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
   src/ui/settingsdialog.cpp src/ui/settingsdialog.h
+  src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 
 if(APPLE)

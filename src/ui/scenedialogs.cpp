@@ -1,4 +1,5 @@
 #include "scenedialogs.h"
+#include "i18n.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -35,14 +36,14 @@ static QLabel *lbl(const QString &t, const char *name)
 ViewEditor::ViewEditor(Studio *studio, int shot, QWidget *parent) : QDialog(parent), m_studio(studio), m_shot(shot)
 {
 	const Shot &s = studio->shots()[shot];
-	setWindowTitle("Éditeur de vue");
+	setWindowTitle(T("Éditeur de vue"));
 	setStyleSheet(theme::styleSheet() + kDialogStyle);
 	resize(1180, 640);
 
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
-	root->addWidget(lbl("Cadrer <b>" + s.name.toHtmlEscaped() + "</b>", "h1"));
+	root->addWidget(lbl(T("Cadrer <b>") + s.name.toHtmlEscaped() + "</b>", "h1"));
 
 	auto *cols = new QHBoxLayout;
 	cols->setSpacing(16);
@@ -61,9 +62,9 @@ ViewEditor::ViewEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pare
 	auto *sv = new QVBoxLayout(side);
 	sv->setContentsMargins(18, 16, 18, 16);
 	sv->setSpacing(10);
-	sv->addWidget(lbl("ZOOM DANS L'IMAGE", "eyebrow"));
-	auto *explain = lbl("Le zoom se fait dans l'image, la caméra ne bouge pas. Tant que le badge est vert, "
-			    "aucun pixel n'est inventé.", "muted");
+	sv->addWidget(lbl(T("ZOOM DANS L'IMAGE"), "eyebrow"));
+	auto *explain = lbl(T("Le zoom se fait dans l'image, la caméra ne bouge pas. Tant que le badge est vert, "
+			    "aucun pixel n'est inventé."), "muted");
 	explain->setWordWrap(true);
 	sv->addWidget(explain);
 
@@ -80,7 +81,7 @@ ViewEditor::ViewEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pare
 	sv->addWidget(m_badge, 0, Qt::AlignLeft);
 
 	sv->addSpacing(8);
-	sv->addWidget(lbl("POSITION DU CADRE", "eyebrow"));
+	sv->addWidget(lbl(T("POSITION DU CADRE"), "eyebrow"));
 	auto slider = [&](const QString &name, double v) {
 		auto *row = new QHBoxLayout;
 		auto *l = lbl(name, "muted");
@@ -93,10 +94,10 @@ ViewEditor::ViewEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pare
 		sv->addLayout(row);
 		return sl;
 	};
-	m_x = slider("Gauche ↔ droite", s.layout.cx);
-	m_y = slider("Haut ↕ bas", s.layout.cy);
+	m_x = slider(T("Gauche ↔ droite"), s.layout.cx);
+	m_y = slider(T("Haut ↕ bas"), s.layout.cy);
 
-	auto *center = new QPushButton("Recentrer");
+	auto *center = new QPushButton(T("Recentrer"));
 	center->setObjectName("pill");
 	connect(center, &QPushButton::clicked, this, [this] {
 		m_x->setValue(500);
@@ -104,7 +105,7 @@ ViewEditor::ViewEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pare
 	});
 	sv->addWidget(center, 0, Qt::AlignLeft);
 	sv->addStretch();
-	auto *done = new QPushButton("Terminé");
+	auto *done = new QPushButton(T("Terminé"));
 	done->setObjectName("primary");
 	connect(done, &QPushButton::clicked, this, &QDialog::accept);
 	sv->addWidget(done);
@@ -129,8 +130,8 @@ void ViewEditor::refreshBadge()
 	m_zoomLabel->setText(QString("×%1").arg(z, 0, 'f', 2).replace('.', ','));
 	const bool ok = z <= max + 1e-6;
 	m_badge->setObjectName(ok ? "badgeOk" : "badgeWarn");
-	m_badge->setText(ok ? QString("Sans perte (jusqu'à ×%1)").arg(max, 0, 'f', 1).replace('.', ',')
-			    : QString("Au-delà de ×%1 : image moins nette").arg(max, 0, 'f', 1).replace('.', ','));
+	m_badge->setText(ok ? QString(T("Sans perte (jusqu'à ×%1)")).arg(max, 0, 'f', 1).replace('.', ',')
+			    : QString(T("Au-delà de ×%1 : image moins nette")).arg(max, 0, 'f', 1).replace('.', ','));
 	m_badge->style()->unpolish(m_badge);
 	m_badge->style()->polish(m_badge);
 }
@@ -171,7 +172,7 @@ static QPixmap sketch(const QString &kind)
 
 ComposeDialog::ComposeDialog(Studio *studio, QWidget *parent) : QDialog(parent), m_studio(studio)
 {
-	setWindowTitle("Composer un plan");
+	setWindowTitle(T("Composer un plan"));
 	setStyleSheet(theme::styleSheet() + kDialogStyle);
 	resize(760, 520);
 	for (const Shot &s : studio->shots())
@@ -181,12 +182,12 @@ ComposeDialog::ComposeDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
-	root->addWidget(lbl("Composer un <b>plan</b>", "h1"));
+	root->addWidget(lbl(T("Composer un <b>plan</b>"), "h1"));
 
 	auto *kinds = new QHBoxLayout;
 	auto *group = new QButtonGroup(this);
-	const QVector<QPair<QString, QString>> list = {{"duo", "Duo côte à côte"}, {"pip", "Incrustation"},
-						       {"trio", "Trio"}};
+	const QVector<QPair<QString, QString>> list = {{"duo", T("Duo côte à côte")}, {"pip", T("Incrustation")},
+						       {"trio", T("Trio")}};
 	for (const auto &k : list) {
 		auto *b = new QPushButton(k.second);
 		b->setObjectName("pill");
@@ -207,7 +208,7 @@ ComposeDialog::ComposeDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 	auto *form = new QVBoxLayout;
 	form->setSpacing(8);
 	for (int i = 0; i < 3; ++i) {
-		auto *l = lbl(QString("Place %1").arg(i + 1), "muted");
+		auto *l = lbl(QString(T("Place %1")).arg(i + 1), "muted");
 		auto *cb = new QComboBox;
 		for (obs_source_t *in : m_inputs)
 			cb->addItem(QString::fromUtf8(obs_source_get_name(in)));
@@ -217,14 +218,14 @@ ComposeDialog::ComposeDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 		m_slotLabels << l;
 		m_slots << cb;
 	}
-	form->addWidget(lbl("Nom du plan", "muted"));
+	form->addWidget(lbl(T("Nom du plan"), "muted"));
 	m_name = new QLineEdit;
 	form->addWidget(m_name);
 	form->addStretch();
 	cols->addLayout(form, 1);
 	root->addLayout(cols, 1);
 
-	auto *createB = new QPushButton("Créer le plan");
+	auto *createB = new QPushButton(T("Créer le plan"));
 	createB->setObjectName("primary");
 	createB->setEnabled(m_inputs.size() >= 1);
 	connect(createB, &QPushButton::clicked, this, &ComposeDialog::create);

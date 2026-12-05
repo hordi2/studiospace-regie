@@ -1,4 +1,5 @@
 #include "modesdialog.h"
+#include "i18n.h"
 #include "core/habillage.h"
 #include "core/modes.h"
 #include "core/studio.h"
@@ -25,7 +26,7 @@ static QLabel *mlbl(const QString &text, const char *name)
 
 ModesDialog::ModesDialog(Modes *modes, QWidget *parent) : QDialog(parent), m_modes(modes)
 {
-	setWindowTitle("Modes");
+	setWindowTitle(T("Modes"));
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
@@ -45,15 +46,15 @@ QPushButton#remove:hover { color: #FF3D57; }
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
 	auto *head = new QHBoxLayout;
-	head->addWidget(mlbl("<b>Modes</b> de la régie", "h1"));
+	head->addWidget(mlbl(T("<b>Modes</b> de la régie"), "h1"));
 	head->addStretch();
-	head->addWidget(mlbl("Même interface partout · un mode change seulement les réglages de départ", "muted"));
+	head->addWidget(mlbl(T("Même interface partout · un mode change seulement les réglages de départ"), "muted"));
 	root->addLayout(head);
 
 	auto *cols = new QHBoxLayout;
 	cols->setSpacing(16);
 	auto *left = new QVBoxLayout;
-	left->addWidget(mlbl("MODES", "eyebrow"));
+	left->addWidget(mlbl(T("MODES"), "eyebrow"));
 	m_list = new QListWidget;
 	m_list->setFixedWidth(260);
 	connect(m_list, &QListWidget::currentRowChanged, this, [this](int r) {
@@ -63,7 +64,7 @@ QPushButton#remove:hover { color: #FF3D57; }
 		}
 	});
 	left->addWidget(m_list, 1);
-	auto *dup = new QPushButton("+ Nouveau mode (copie)");
+	auto *dup = new QPushButton(T("+ Nouveau mode (copie)"));
 	dup->setObjectName("pill");
 	connect(dup, &QPushButton::clicked, this, [this] {
 		m_selected = m_modes->duplicate(m_selected);
@@ -83,7 +84,7 @@ QPushButton#remove:hover { color: #FF3D57; }
 
 	auto *foot = new QHBoxLayout;
 	foot->addStretch();
-	auto *close = new QPushButton("Fermer");
+	auto *close = new QPushButton(T("Fermer"));
 	close->setObjectName("pill");
 	connect(close, &QPushButton::clicked, this, &QDialog::accept);
 	foot->addWidget(close);
@@ -99,11 +100,11 @@ void ModesDialog::rebuildList()
 	m_list->clear();
 	const auto &list = m_modes->list();
 	for (int i = 0; i < list.size(); ++i) {
-		QString text = list[i].name;
+		QString text = T(list[i].name);
 		if (i == m_modes->currentIndex())
 			text += "   ●";
 		auto *item = new QListWidgetItem(text);
-		item->setToolTip(list[i].builtin ? "Mode prédéfini (modifiable)" : "Mode de l'équipe");
+		item->setToolTip(list[i].builtin ? T("Mode prédéfini (modifiable)") : T("Mode de l'équipe"));
 		m_list->addItem(item);
 	}
 	m_selected = std::clamp(m_selected, 0, int(list.size()) - 1);
@@ -124,10 +125,10 @@ void ModesDialog::buildEditor(int i)
 	const Mode m = m_modes->list()[i];
 
 	auto *head = new QHBoxLayout;
-	auto *title = mlbl(m.builtin ? "MODE PRÉDÉFINI" : "MODE DE L'ÉQUIPE", "eyebrow");
+	auto *title = mlbl(m.builtin ? T("MODE PRÉDÉFINI") : T("MODE DE L'ÉQUIPE"), "eyebrow");
 	head->addWidget(title);
 	head->addStretch();
-	auto *use = new QPushButton(i == m_modes->currentIndex() ? "Mode utilisé" : "Utiliser ce mode");
+	auto *use = new QPushButton(i == m_modes->currentIndex() ? T("Mode utilisé") : T("Utiliser ce mode"));
 	use->setObjectName("use");
 	use->setEnabled(i != m_modes->currentIndex());
 	connect(use, &QPushButton::clicked, this, [this, i] {
@@ -155,10 +156,10 @@ void ModesDialog::buildEditor(int i)
 		if (QListWidgetItem *it = m_list->item(i))
 			it->setText(t + (i == m_modes->currentIndex() ? "   ●" : ""));
 	});
-	form->addRow(mlbl("Nom", "formLabel"), name);
+	form->addRow(mlbl(T("Nom"), "formLabel"), name);
 	auto *desc = new QLineEdit(m.description);
 	connect(desc, &QLineEdit::textEdited, this, [apply](const QString &t) { apply([&](Mode &c) { c.description = t; }); });
-	form->addRow(mlbl("Description", "formLabel"), desc);
+	form->addRow(mlbl(T("Description"), "formLabel"), desc);
 
 	auto *trans = new QComboBox;
 	for (const TransitionKind &k : Studio::transitionKinds())
@@ -166,7 +167,7 @@ void ModesDialog::buildEditor(int i)
 	trans->setCurrentIndex(std::max(0, trans->findData(m.transition)));
 	connect(trans, &QComboBox::currentIndexChanged, this,
 		[apply, trans](int) { apply([&](Mode &c) { c.transition = trans->currentData().toString(); }); });
-	form->addRow(mlbl("Transition", "formLabel"), trans);
+	form->addRow(mlbl(T("Transition"), "formLabel"), trans);
 
 	auto *durRow = new QHBoxLayout;
 	auto *dur = new QSlider(Qt::Horizontal);
@@ -179,7 +180,7 @@ void ModesDialog::buildEditor(int i)
 	});
 	durRow->addWidget(dur, 1);
 	durRow->addWidget(durLabel);
-	form->addRow(mlbl("Durée", "formLabel"), durRow);
+	form->addRow(mlbl(T("Durée"), "formLabel"), durRow);
 
 	auto *screens = new QComboBox;
 	for (const char *id : {"un", "deux", "multi"})
@@ -187,25 +188,25 @@ void ModesDialog::buildEditor(int i)
 	screens->setCurrentIndex(std::max(0, screens->findData(m.screens)));
 	connect(screens, &QComboBox::currentIndexChanged, this,
 		[apply, screens](int) { apply([&](Mode &c) { c.screens = screens->currentData().toString(); }); });
-	form->addRow(mlbl("Écrans", "formLabel"), screens);
+	form->addRow(mlbl(T("Écrans"), "formLabel"), screens);
 
 	auto *quality = new QComboBox;
-	const QVector<QPair<QString, int>> q = {{"Économe · 3 Mb/s", 3000},
-						 {"Standard · 6 Mb/s", 6000},
-						 {"Haute · 9 Mb/s", 9000},
-						 {"Très haute · 15 Mb/s", 15000}};
+	const QVector<QPair<QString, int>> q = {{T("Économe · 3 Mb/s"), 3000},
+						 {T("Standard · 6 Mb/s"), 6000},
+						 {T("Haute · 9 Mb/s"), 9000},
+						 {T("Très haute · 15 Mb/s"), 15000}};
 	for (const auto &p : q)
 		quality->addItem(p.first, p.second);
 	quality->setCurrentIndex(std::max(0, quality->findData(m.videoKbps)));
 	connect(quality, &QComboBox::currentIndexChanged, this,
 		[apply, quality](int) { apply([&](Mode &c) { c.videoKbps = quality->currentData().toInt(); }); });
-	form->addRow(mlbl("Qualité du direct", "formLabel"), quality);
+	form->addRow(mlbl(T("Qualité du direct"), "formLabel"), quality);
 
-	auto *logo = new QCheckBox("Logo StudioSpace toujours à l'antenne");
+	auto *logo = new QCheckBox(T("Logo StudioSpace toujours à l'antenne"));
 	logo->setChecked(m.logo);
 	connect(logo, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.logo = on; }); });
 	form->addRow(QString(), logo);
-	auto *tag = new QCheckBox("Étiquette « En direct » pendant le direct");
+	auto *tag = new QCheckBox(T("Étiquette « En direct » pendant le direct"));
 	tag->setChecked(m.liveTagWhenLive);
 	connect(tag, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.liveTagWhenLive = on; }); });
 	form->addRow(QString(), tag);
@@ -225,12 +226,12 @@ void ModesDialog::buildEditor(int i)
 		});
 		quickRow->addWidget(cb, k / 3, k % 3);
 	}
-	form->addRow(mlbl("Habillage en premier", "formLabel"), quickRow);
+	form->addRow(mlbl(T("Habillage en premier"), "formLabel"), quickRow);
 
 	outer->addStretch();
 	auto *actions = new QHBoxLayout;
 	actions->addStretch();
-	auto *act = new QPushButton(m.builtin ? "Rétablir les réglages d'origine" : "Supprimer ce mode");
+	auto *act = new QPushButton(m.builtin ? T("Rétablir les réglages d'origine") : T("Supprimer ce mode"));
 	act->setObjectName("remove");
 	connect(act, &QPushButton::clicked, this, [this, i, builtin = m.builtin] {
 		QTimer::singleShot(0, this, [this, i, builtin] {

@@ -1,4 +1,5 @@
 #include "addsourcedialog.h"
+#include "i18n.h"
 #include "core/appsettings.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
@@ -28,7 +29,7 @@ static QLabel *lbl(const QString &t, const char *name)
 
 AddSourceDialog::AddSourceDialog(Studio *studio, QWidget *parent) : QDialog(parent), m_studio(studio)
 {
-	setWindowTitle("Ajouter une source");
+	setWindowTitle(T("Ajouter une source"));
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QListWidget { background: transparent; border: none; outline: none; }
@@ -47,7 +48,7 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(22, 18, 22, 18);
 	root->setSpacing(14);
-	auto *title = new QLabel("Ajouter une <b>source</b>");
+	auto *title = new QLabel(T("Ajouter une <b>source</b>"));
 	title->setObjectName("h1");
 	root->addWidget(title);
 
@@ -81,7 +82,7 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	dv->setContentsMargins(0, 0, 0, 0);
 	m_devices = new QListWidget;
 	dv->addWidget(m_devices, 1);
-	auto *refresh = new QPushButton("Rechercher à nouveau");
+	auto *refresh = new QPushButton(T("Rechercher à nouveau"));
 	refresh->setObjectName("pill");
 	dv->addWidget(refresh, 0, Qt::AlignLeft);
 	m_middle->addWidget(devPage);
@@ -89,8 +90,8 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *filePage = new QWidget;
 	auto *fv = new QVBoxLayout(filePage);
 	fv->setContentsMargins(0, 0, 0, 0);
-	fv->addWidget(lbl("Choisissez une vidéo, une photo ou un fichier son. Il passera en boucle.", "muted"));
-	auto *pick = new QPushButton("Choisir un fichier…");
+	fv->addWidget(lbl(T("Choisissez une vidéo, une photo ou un fichier son. Il passera en boucle."), "muted"));
+	auto *pick = new QPushButton(T("Choisir un fichier…"));
 	pick->setObjectName("pill");
 	fv->addWidget(pick, 0, Qt::AlignLeft);
 	fv->addStretch();
@@ -99,13 +100,13 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *phonePage = new QWidget;
 	auto *pv = new QVBoxLayout(phonePage);
 	pv->setContentsMargins(0, 0, 0, 0);
-	pv->addWidget(lbl("Sur le téléphone, dans l'app StudioSpace Caméra (ou toute app qui envoie en SRT), "
-			  "entrez cette adresse. Le téléphone et la régie doivent être sur le même réseau.",
+	pv->addWidget(lbl(T("Sur le téléphone, dans l'app StudioSpace Caméra (ou toute app qui envoie en SRT), "
+			  "entrez cette adresse. Le téléphone et la régie doivent être sur le même réseau."),
 			  "muted"));
 	m_phoneUrl = lbl("", "code");
 	m_phoneUrl->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	pv->addWidget(m_phoneUrl);
-	pv->addWidget(lbl("L'image apparaît dans l'aperçu dès que le téléphone envoie.", "muted"));
+	pv->addWidget(lbl(T("L'image apparaît dans l'aperçu dès que le téléphone envoie."), "muted"));
 	pv->addStretch();
 	m_middle->addWidget(phonePage);
 
@@ -126,7 +127,7 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *rv = new QVBoxLayout(right);
 	rv->setContentsMargins(14, 14, 14, 14);
 	rv->setSpacing(10);
-	rv->addWidget(lbl("APERÇU", "eyebrow"));
+	rv->addWidget(lbl(T("APERÇU"), "eyebrow"));
 	auto *pf = new QFrame;
 	pf->setObjectName("previewFrame");
 	auto *pfl = new QVBoxLayout(pf);
@@ -135,16 +136,16 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	m_preview->setFixedHeight(170);
 	pfl->addWidget(m_preview);
 	rv->addWidget(pf);
-	rv->addWidget(lbl("Nom dans la régie", "muted"));
+	rv->addWidget(lbl(T("Nom dans la régie"), "muted"));
 	m_name = new QLineEdit;
 	rv->addWidget(m_name);
-	rv->addWidget(lbl("Onglet", "muted"));
+	rv->addWidget(lbl(T("Onglet"), "muted"));
 	m_group = new QComboBox;
 	m_group->setEditable(true);
-	m_group->addItems(QStringList{"Plans"} + studio->groups());
+	m_group->addItems(QStringList{T("Plans")} + studio->groups());
 	rv->addWidget(m_group);
 	rv->addStretch();
-	m_add = new QPushButton("Ajouter à la régie");
+	m_add = new QPushButton(T("Ajouter à la régie"));
 	m_add->setObjectName("primary");
 	m_add->setEnabled(false);
 	rv->addWidget(m_add);
@@ -159,8 +160,8 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	});
 	connect(pick, &QPushButton::clicked, this, [this] {
 		const QString f = QFileDialog::getOpenFileName(
-			this, "Choisir un média", QString(),
-			"Médias (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;Tous (*)");
+			this, T("Choisir un média"), QString(),
+			T("Médias (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;Tous (*)"));
 		if (!f.isEmpty())
 			selectDevice(f, QFileInfo(f).completeBaseName());
 	});
@@ -198,22 +199,22 @@ void AddSourceDialog::selectCategory(int row)
 	case SourceCategory::Devices:
 		m_devicesTitle->setText(c.key == "ndi" ? "CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU"
 					: c.key == "screen" ? "ÉCRANS DE CET ORDINATEUR"
-							    : "CAMÉRAS BRANCHÉES");
+							    : T("CAMÉRAS BRANCHÉES"));
 		m_middle->setCurrentIndex(0);
 		refreshDevices();
 		break;
 	case SourceCategory::File:
-		m_devicesTitle->setText("FICHIER");
+		m_devicesTitle->setText(T("FICHIER"));
 		m_middle->setCurrentIndex(1);
 		break;
 	case SourceCategory::Network:
-		m_devicesTitle->setText("ADRESSE À ENTRER SUR LE TÉLÉPHONE");
+		m_devicesTitle->setText(T("ADRESSE À ENTRER SUR LE TÉLÉPHONE"));
 		m_phoneUrl->setText(catalog::phoneUrl(phonePort()));
 		m_middle->setCurrentIndex(2);
-		selectDevice(QString::number(phonePort()), "Téléphone");
+		selectDevice(QString::number(phonePort()), T("Téléphone"));
 		break;
 	case SourceCategory::Unavailable:
-		m_devicesTitle->setText("BIENTÔT");
+		m_devicesTitle->setText(T("BIENTÔT"));
 		m_info->setText(c.missing);
 		m_middle->setCurrentIndex(3);
 		break;
@@ -232,7 +233,7 @@ void AddSourceDialog::refreshDevices()
 		m_devices->addItem(it);
 	}
 	if (list.isEmpty()) {
-		auto *it = new QListWidgetItem("Rien de trouvé pour l'instant. Vérifiez le câble ou le réseau.");
+		auto *it = new QListWidgetItem(T("Rien de trouvé pour l'instant. Vérifiez le câble ou le réseau."));
 		it->setFlags(Qt::NoItemFlags);
 		m_devices->addItem(it);
 	}
@@ -264,7 +265,7 @@ void AddSourceDialog::selectDevice(const QString &value, const QString &label)
 	if (m_name->text().isEmpty()) {
 		QString nice = label;
 		if (c.key == "screen")
-			nice = QString("Écran %1").arg(m_devices->currentRow() + 1);
+			nice = QString(T("Écran %1")).arg(m_devices->currentRow() + 1);
 		m_name->setText(nice);
 	}
 	m_add->setEnabled(true);

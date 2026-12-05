@@ -1,4 +1,5 @@
 #include "habillage.h"
+#include "ui/i18n.h"
 #include "overlaysource.h"
 #include <QFile>
 #include <QFileInfo>
@@ -185,12 +186,12 @@ Habillage::~Habillage()
 QString Habillage::kindLabel(GraphicKind k)
 {
 	switch (k) {
-	case GraphicKind::NameBar: return "Bandeau nom";
-	case GraphicKind::Verse: return "Verset";
-	case GraphicKind::Subtitle: return "Sous-titre";
-	case GraphicKind::Logo: return "Logo";
-	case GraphicKind::LiveTag: return "Étiquette direct";
-	case GraphicKind::Ticker: return "Bandeau défilant";
+	case GraphicKind::NameBar: return T("Bandeau nom");
+	case GraphicKind::Verse: return T("Verset");
+	case GraphicKind::Subtitle: return T("Sous-titre");
+	case GraphicKind::Logo: return T("Logo");
+	case GraphicKind::LiveTag: return T("Étiquette direct");
+	case GraphicKind::Ticker: return T("Bandeau défilant");
 	}
 	return {};
 }

@@ -8,6 +8,7 @@
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
+#include "ui/i18n.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -38,8 +39,10 @@ int main(int argc, char **argv)
 	QCommandLineOption shot("screenshot", "Enregistre une capture de la fenêtre (PNG) et quitte.", "fichier");
 	QCommandLineOption onAir("antenne", "Graphiques d'habillage à afficher au démarrage, ex. nom,logo,direct.",
 				 "types");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir});
+	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, langOpt});
 	cli.process(app);
+	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
 	EngineSettings s;
 	const QStringList wh = cli.value(res).split('x');
