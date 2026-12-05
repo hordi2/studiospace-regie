@@ -18,6 +18,10 @@
 	<key>NSCameraUsageDescription</key><string>StudioSpace affiche vos caméras dans la régie.</string>
 	<key>NSMicrophoneUsageDescription</key><string>StudioSpace mixe vos micros pour le direct et l'enregistrement.</string>
 	<key>NSScreenCaptureUsageDescription</key><string>StudioSpace peut montrer l'écran de l'ordinateur à l'antenne.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_ndi._tcp</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key><string>StudioSpace reçoit l'image des téléphones et des caméras réseau.</string>
 </dict>
 </plist>

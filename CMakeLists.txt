@@ -24,6 +24,7 @@ set(SOURCES
   src/core/habillage.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
   src/core/modes.cpp src/core/modes.h
   src/core/deskinput.cpp src/core/deskinput.h src/core/miniaudio_impl.c
+  src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/appsettings.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
@@ -39,7 +40,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 
@@ -53,7 +54,7 @@ else()
 endif()
 
 add_executable(studiospace ${SOURCES})
-target_include_directories(studiospace PRIVATE src third_party/miniaudio)
+target_include_directories(studiospace PRIVATE src third_party/miniaudio third_party/ndi)
 find_package(Threads REQUIRED)
 target_link_libraries(studiospace PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)

@@ -1,4 +1,5 @@
 #include "sourcecatalog.h"
+#include "ndi.h"
 #include "ui/i18n.h"
 #include <QDir>
 #include <QHostAddress>
@@ -29,10 +30,9 @@ QVector<SourceCategory> categories()
 	list << cam;
 
 	SourceCategory ndi{"ndi", T("Caméra réseau NDI"), T("Détection automatique sur le réseau")};
-	ndi.sourceId = firstAvailable({"ndi_source"});
+	ndi.sourceId = ndi::available() ? "studiospace_ndi" : "";
 	ndi.deviceKey = "ndi_source_name";
-	ndi.missing = T("Le module NDI n'est pas encore installé avec l'application. "
-		      "Il arrive avec les caméras PTZ.");
+	ndi.missing = ndi::missingText();
 	list << ndi;
 
 	SourceCategory phone{"phone", T("Téléphone"), T("App StudioSpace Caméra ou tout encodeur SRT")};

@@ -1630,5 +1630,133 @@
  "Entrées %1-%2": {
   "en": "Inputs %1-%2",
   "es": "Entradas %1-%2"
+ },
+ "Caméras PTZ": {
+  "en": "PTZ cameras",
+  "es": "Cámaras PTZ"
+ },
+ "Caméras <b>PTZ</b>": {
+  "en": "<b>PTZ</b> cameras",
+  "es": "Cámaras <b>PTZ</b>"
+ },
+ "Caméra": {
+  "en": "Camera",
+  "es": "Cámara"
+ },
+ "DÉPLACER": {
+  "en": "MOVE",
+  "es": "MOVER"
+ },
+ "MAP\nauto": {
+  "en": "AF\nauto",
+  "es": "AF\nauto"
+ },
+ "Mise au point automatique": {
+  "en": "Autofocus",
+  "es": "Enfoque automático"
+ },
+ "＋": {
+  "en": "＋",
+  "es": "＋"
+ },
+ "－": {
+  "en": "－",
+  "es": "－"
+ },
+ "Zoom avant (maintenir)": {
+  "en": "Zoom in (hold)",
+  "es": "Acercar (mantener)"
+ },
+ "Zoom arrière (maintenir)": {
+  "en": "Zoom out (hold)",
+  "es": "Alejar (mantener)"
+ },
+ "Lent": {
+  "en": "Slow",
+  "es": "Lento"
+ },
+ "Rapide": {
+  "en": "Fast",
+  "es": "Rápido"
+ },
+ "POSITIONS MÉMORISÉES": {
+  "en": "SAVED POSITIONS",
+  "es": "POSICIONES GUARDADAS"
+ },
+ "Mémoriser": {
+  "en": "Save",
+  "es": "Guardar"
+ },
+ "Cadrez, appuyez sur « Mémoriser », puis sur un numéro.": {
+  "en": "Frame the shot, press “Save”, then a number.",
+  "es": "Encuadre, pulse «Guardar» y luego un número."
+ },
+ "Position %1 mémorisée.": {
+  "en": "Position %1 saved.",
+  "es": "Posición %1 guardada."
+ },
+ "Position %1 rappelée.": {
+  "en": "Position %1 recalled.",
+  "es": "Posición %1 recuperada."
+ },
+ "COMMANDE DE LA CAMÉRA": {
+  "en": "CAMERA CONTROL",
+  "es": "CONTROL DE LA CÁMARA"
+ },
+ "Aucune (caméra fixe)": {
+  "en": "None (fixed camera)",
+  "es": "Ninguno (cámara fija)"
+ },
+ "NDI (par l'image, rien à régler)": {
+  "en": "NDI (with the picture, nothing to set)",
+  "es": "NDI (con la imagen, nada que ajustar)"
+ },
+ "VISCA sur IP (Sony, BirdDog, Panasonic…)": {
+  "en": "VISCA over IP (Sony, BirdDog, Panasonic…)",
+  "es": "VISCA sobre IP (Sony, BirdDog, Panasonic…)"
+ },
+ "VISCA UDP (PTZOptics, Lumens…)": {
+  "en": "VISCA UDP (PTZOptics, Lumens…)",
+  "es": "VISCA UDP (PTZOptics, Lumens…)"
+ },
+ "Adresse IP de la caméra, ex. 192.168.1.50": {
+  "en": "Camera's IP address, e.g. 192.168.1.50",
+  "es": "Dirección IP de la cámara, p. ej. 192.168.1.50"
+ },
+ "Astuce : les flèches du pavé se maintiennent, la caméra s'arrête quand vous lâchez.": {
+  "en": "Tip: hold the pad arrows, the camera stops when you let go.",
+  "es": "Consejo: mantenga las flechas, la cámara se detiene al soltar."
+ },
+ "Ajoutez d'abord une caméra (touche A).": {
+  "en": "Add a camera first (A key).",
+  "es": "Añada primero una cámara (tecla A)."
+ },
+ "Caméra NDI : les commandes passent par le réseau NDI.": {
+  "en": "NDI camera: commands go through the NDI network.",
+  "es": "Cámara NDI: los comandos pasan por la red NDI."
+ },
+ "Indiquez l'adresse IP de la caméra.": {
+  "en": "Enter the camera's IP address.",
+  "es": "Indique la dirección IP de la cámara."
+ },
+ "Commandes VISCA envoyées à %1:%2.": {
+  "en": "VISCA commands sent to %1:%2.",
+  "es": "Comandos VISCA enviados a %1:%2."
+ },
+ "Cette caméra ne bouge pas. Si c'est une PTZ, choisissez comment la commander.": {
+  "en": "This camera doesn't move. If it is a PTZ, choose how to control it.",
+  "es": "Esta cámara no se mueve. Si es PTZ, elija cómo controlarla."
+ },
+ "PTZ": {
+  "en": "PTZ",
+  "es": "PTZ"
+ },
+ "Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P).": {
+  "en": "Move and zoom motorised cameras, saved positions (P key).",
+  "es": "Mover y hacer zoom con las cámaras motorizadas, posiciones guardadas (tecla P)."
+ },
+ "Installez « NDI Tools » (gratuit, ndi.video/tools), puis relancez StudioSpace.": {
+  "en": "Install “NDI Tools” (free, ndi.video/tools), then restart StudioSpace.",
+  "es": "Instale «NDI Tools» (gratis, ndi.video/tools) y vuelva a abrir StudioSpace."
  }
 }

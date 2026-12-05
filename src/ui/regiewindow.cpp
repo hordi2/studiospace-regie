@@ -8,6 +8,7 @@
 #include "diffusiondialog.h"
 #include "verticaldialog.h"
 #include "momentsdialog.h"
+#include "ptzdialog.h"
 #include "core/moments.h"
 #include "habillagedialog.h"
 #include "modesdialog.h"
@@ -221,6 +222,12 @@ QWidget *RegieWindow::buildTopBar()
 	vertical->setToolTip(T("Format vertical pour TikTok, Reels et Shorts, en même temps que le 16:9."));
 	connect(vertical, &QPushButton::clicked, this, &RegieWindow::openVertical);
 	h->addWidget(vertical);
+	auto *ptz = new QPushButton(T("PTZ"));
+	ptz->setObjectName("topChip");
+	ptz->setCursor(Qt::PointingHandCursor);
+	ptz->setToolTip(T("Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P)."));
+	connect(ptz, &QPushButton::clicked, this, &RegieWindow::openPtz);
+	h->addWidget(ptz);
 	h->addStretch();
 
 	m_engineChip = label("", "chip");
@@ -687,6 +694,12 @@ void RegieWindow::highlight()
 	}
 }
 
+void RegieWindow::openPtz()
+{
+	PtzDialog dlg(m_studio, this);
+	dlg.exec();
+}
+
 void RegieWindow::openMoments()
 {
 	MomentsDialog dlg(m_moments, m_broadcaster, this);
@@ -726,6 +739,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		highlight();
 	} else if (k == Qt::Key_E) {
 		openMoments();
+	} else if (k == Qt::Key_P) {
+		openPtz();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
 	} else if (k == Qt::Key_A) {

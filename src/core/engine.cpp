@@ -3,6 +3,7 @@
 #include "overlaysource.h"
 #include "vertical.h"
 #include "deskinput.h"
+#include "ndi.h"
 #include "platform.h"
 #include "appsettings.h"
 #include <QCoreApplication>
@@ -118,6 +119,8 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	overlay_source::registerSource();
 	Vertical::registerSource();
 	desk::registerSource();
+	ndi::load();
+	ndi::registerSource();
 
 	return true;
 }
@@ -129,6 +132,7 @@ void Engine::stop()
 	for (uint32_t ch = 0; ch < MAX_CHANNELS; ++ch)
 		obs_set_output_source(ch, nullptr);
 	desk::shutdown();
+	ndi::shutdown();
 	obs_shutdown();
 	m_started = false;
 }

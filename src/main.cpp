@@ -8,6 +8,7 @@
 #include "core/vertical.h"
 #include "core/moments.h"
 #include "core/deskinput.h"
+#include "core/ptz.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -47,8 +48,9 @@ int main(int argc, char **argv)
 	QCommandLineOption habFile("habillage", "Fichier d'habillage à charger (tests).", "fichier");
 	QCommandLineOption vertOn("vertical", "Allume l'image verticale 9:16 au démarrage (tests).");
 	QCommandLineOption deskTest("console-test", "Branche la console de test : 4 entrées, dont 2 sur des pistes séparées (tests).");
+	QCommandLineOption ptzTest("ptz-test", "Envoie des commandes VISCA sur IP à 127.0.0.1:port puis quitte (tests).", "port");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -82,7 +84,7 @@ int main(int argc, char **argv)
 	}
 
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -160,7 +162,27 @@ int main(int argc, char **argv)
 	}
 
 	int code = 0;
-	if (cli.isSet(snap)) {
+	if (cli.isSet(ptzTest)) {
+		// The first camera, driven by VISCA over IP to a local listener.
+		obs_source_t *cam = studio->shots().isEmpty() ? nullptr : studio->shots().first().input;
+		if (cam) {
+			Ptz::setSettings(cam, {PtzSettings::ViscaIp, "127.0.0.1", cli.value(ptzTest).toInt()});
+			Ptz ptz;
+			ptz.setCamera(cam);
+			ptz.move(-1.0f, 0.5f);
+			ptz.move(0, 0);
+			ptz.zoom(1.0f);
+			ptz.zoom(0);
+			ptz.preset(2, false);
+			ptz.preset(2, true);
+			ptz.autoFocus();
+			QElapsedTimer t;
+			t.start();
+			while (t.elapsed() < 300)
+				QCoreApplication::processEvents();
+		}
+		code = cam ? 0 : 1;
+	} else if (cli.isSet(snap)) {
 		QElapsedTimer t;
 		t.start();
 		while (t.elapsed() < 1500)

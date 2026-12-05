@@ -51,6 +51,7 @@ private:
 	void openSettings();
 	void openVertical();
 	void openMoments();
+	void openPtz();
 	void highlight();
 	void toggleMultiview();
 	void applyScreens();
