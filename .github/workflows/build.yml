@@ -44,7 +44,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: obs-install
-          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v1
+          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v2
 
       - name: Build libobs ${{ env.OBS_VERSION }}
         if: steps.obs-cache.outputs.cache-hit != 'true'
@@ -57,9 +57,11 @@ jobs:
             -DENABLE_WEBSOCKET=OFF -DENABLE_VLC=OFF -DENABLE_AJA=OFF \
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
           cmake --build obs-src/build --config RelWithDebInfo --parallel
-          cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -40
+          # "Development" = headers, import libraries and the CMake package of libobs.
+          cmake --install obs-src/build --config RelWithDebInfo --component Development --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
+          cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
           echo "---- build tree"
-          find obs-src/build -maxdepth 5 \( -name "libobs*" -o -name "obs.dll" -o -name "obs.lib" -o -name "*.plugin" -o -name "*Config.cmake" -o -name "obsconfig.h" \) | grep -v CMakeFiles | head -80
+          find obs-src/build -maxdepth 7 \( -name "libobs*" -o -name "obs.dll" -o -name "obs.lib" -o -name "*.plugin" -o -name "*Config.cmake" -o -name "obsconfig.h" \) | grep -v CMakeFiles | head -80
 
       - name: Show libobs install layout
         shell: bash
