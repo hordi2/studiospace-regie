@@ -1,0 +1,64 @@
+#pragma once
+#include <obs.h>
+#include <QObject>
+#include <QString>
+#include <QVector>
+#include <atomic>
+
+class Studio;
+
+// The sound side of the régie.
+//
+// Microphones are "live" inputs: each one sits on its own libobs output
+// channel (1, 2, 3…) so it is always in the mix, whatever shot is on air.
+// The sound of a shot (camera, phone, media) follows the picture: it is heard
+// only while that shot is on air, through the program transition.
+class AudioMixer : public QObject {
+	Q_OBJECT
+public:
+	enum Effect { Denoise, Compressor, Gate, EffectCount };
+
+	explicit AudioMixer(Studio *studio, QObject *parent = nullptr);
+	~AudioMixer() override;
+
+	// Microphones ---------------------------------------------------------
+	bool addMic(const QString &name, const QString &deviceId);
+	void removeMic(int i);
+	const QVector<obs_source_t *> &mics() const { return m_mics; }
+
+	// Every strip of the console: microphones first, then shots with sound.
+	struct Strip {
+		obs_source_t *source;
+		QString name;
+		QString kind; // "Micro", "Suit l'image"
+		int micIndex; // -1 for a shot
+	};
+	QVector<Strip> strips() const;
+
+	// Per-strip controls (they act on the libobs source, so they are saved with it).
+	static float volumeDb(obs_source_t *s);
+	static void setVolumeDb(obs_source_t *s, float db);
+	static bool listening(obs_source_t *s);
+	static void setListening(obs_source_t *s, bool on);
+	static bool hasEffect(obs_source_t *s, Effect e);
+	static void setEffect(obs_source_t *s, Effect e, bool on);
+	static QString effectLabel(Effect e);
+
+	// Level of the final mix, in dBFS (updated from the audio thread).
+	float masterPeakDb() const { return m_masterDb.load(); }
+
+	bool save(const QString &path) const;
+	bool load(const QString &path);
+
+signals:
+	void changed();
+
+private:
+	void attachMic(obs_source_t *src);
+	void reassignChannels();
+	static void onMix(void *param, size_t mixIdx, struct audio_data *data);
+
+	Studio *m_studio;
+	QVector<obs_source_t *> m_mics; // owned references
+	std::atomic<float> m_masterDb{-100.0f};
+};

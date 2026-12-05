@@ -1,0 +1,210 @@
+#include "audiomixer.h"
+#include "sourcecatalog.h"
+#include "studio.h"
+#include <QDir>
+#include <QFileInfo>
+#include <algorithm>
+#include <cmath>
+
+// Channel 0 is the program; microphones use 1..kMaxMics.
+static constexpr int kFirstMicChannel = 1;
+static constexpr int kMaxMics = 40;
+
+static const char *kEffectIds[] = {"noise_suppress_filter_v2", "compressor_filter", "noise_gate_filter"};
+static const char *kEffectNames[] = {"StudioSpace · Débruiteur", "StudioSpace · Compresseur",
+				     "StudioSpace · Porte de bruit"};
+
+AudioMixer::AudioMixer(Studio *studio, QObject *parent) : QObject(parent), m_studio(studio)
+{
+	connect(studio, &Studio::shotsChanged, this, &AudioMixer::changed);
+	obs_add_raw_audio_callback(0, nullptr, &AudioMixer::onMix, this);
+}
+
+AudioMixer::~AudioMixer()
+{
+	obs_remove_raw_audio_callback(0, &AudioMixer::onMix, this);
+	for (int i = 0; i < m_mics.size(); ++i) {
+		obs_set_output_source(kFirstMicChannel + i, nullptr);
+		obs_source_release(m_mics[i]);
+	}
+}
+
+void AudioMixer::onMix(void *param, size_t, struct audio_data *data)
+{
+	// Planar float, stereo: the loudest sample of this block, in dB.
+	auto *self = static_cast<AudioMixer *>(param);
+	float peak = 0.0f;
+	for (int ch = 0; ch < 2; ++ch) {
+		const float *s = reinterpret_cast<const float *>(data->data[ch]);
+		if (!s)
+			continue;
+		for (uint32_t i = 0; i < data->frames; ++i)
+			peak = std::max(peak, std::fabs(s[i]));
+	}
+	self->m_masterDb = peak > 0.0f ? 20.0f * std::log10(peak) : -100.0f;
+}
+
+bool AudioMixer::addMic(const QString &name, const QString &deviceId)
+{
+	if (m_mics.size() >= kMaxMics)
+		return false;
+	const SourceCategory c = catalog::micCategory();
+	if (c.sourceId.isEmpty())
+		return false;
+	obs_data_t *d = obs_data_create();
+	obs_data_set_string(d, "device_id", deviceId.toUtf8().constData());
+	obs_source_t *src = obs_source_create(c.sourceId.toUtf8().constData(), name.toUtf8().constData(), d, nullptr);
+	obs_data_release(d);
+	if (!src)
+		return false;
+	// A voice usually wants the noise removed: on by default, one click to remove.
+	setEffect(src, Denoise, true);
+	attachMic(src);
+	emit changed();
+	return true;
+}
+
+void AudioMixer::attachMic(obs_source_t *src)
+{
+	m_mics.push_back(src);
+	reassignChannels();
+}
+
+void AudioMixer::removeMic(int i)
+{
+	if (i < 0 || i >= m_mics.size())
+		return;
+	obs_set_output_source(kFirstMicChannel + int(m_mics.size()) - 1, nullptr);
+	obs_source_t *src = m_mics.takeAt(i);
+	reassignChannels();
+	obs_source_remove(src);
+	obs_source_release(src);
+	emit changed();
+}
+
+void AudioMixer::reassignChannels()
+{
+	for (int i = 0; i < m_mics.size(); ++i)
+		obs_set_output_source(kFirstMicChannel + i, m_mics[i]);
+}
+
+QVector<AudioMixer::Strip> AudioMixer::strips() const
+{
+	QVector<Strip> out;
+	for (int i = 0; i < m_mics.size(); ++i)
+		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])), "Micro", i};
+	for (const Shot &s : m_studio->shots())
+		if (s.input && (obs_source_get_output_flags(s.input) & OBS_SOURCE_AUDIO))
+			out << Strip{s.input, s.name, "Suit l'image", -1};
+	return out;
+}
+
+float AudioMixer::volumeDb(obs_source_t *s)
+{
+	const float mul = obs_source_get_volume(s);
+	return mul > 0.0f ? obs_mul_to_db(mul) : -100.0f;
+}
+
+void AudioMixer::setVolumeDb(obs_source_t *s, float db)
+{
+	obs_source_set_volume(s, db <= -60.0f ? 0.0f : obs_db_to_mul(db));
+}
+
+bool AudioMixer::listening(obs_source_t *s)
+{
+	return obs_source_get_monitoring_type(s) != OBS_MONITORING_TYPE_NONE;
+}
+
+void AudioMixer::setListening(obs_source_t *s, bool on)
+{
+	obs_source_set_monitoring_type(s, on ? OBS_MONITORING_TYPE_MONITOR_AND_OUTPUT : OBS_MONITORING_TYPE_NONE);
+}
+
+bool AudioMixer::hasEffect(obs_source_t *s, Effect e)
+{
+	obs_source_t *f = obs_source_get_filter_by_name(s, kEffectNames[e]);
+	const bool on = f && obs_source_enabled(f);
+	obs_source_release(f);
+	return on;
+}
+
+void AudioMixer::setEffect(obs_source_t *s, Effect e, bool on)
+{
+	obs_source_t *f = obs_source_get_filter_by_name(s, kEffectNames[e]);
+	if (!f && on) {
+		obs_data_t *d = obs_data_create();
+		switch (e) {
+		case Denoise:
+			obs_data_set_string(d, "method", "rnnoise");
+			break;
+		case Compressor:
+			obs_data_set_double(d, "ratio", 4.0);
+			obs_data_set_double(d, "threshold", -20.0);
+			obs_data_set_double(d, "output_gain", 4.0);
+			break;
+		case Gate:
+			obs_data_set_double(d, "open_threshold", -32.0);
+			obs_data_set_double(d, "close_threshold", -40.0);
+			break;
+		default:
+			break;
+		}
+		f = obs_source_create_private(kEffectIds[e], kEffectNames[e], d);
+		obs_data_release(d);
+		if (!f)
+			return;
+		obs_source_filter_add(s, f);
+	}
+	if (f)
+		obs_source_set_enabled(f, on);
+	obs_source_release(f);
+}
+
+QString AudioMixer::effectLabel(Effect e)
+{
+	switch (e) {
+	case Denoise:
+		return "Débruiteur";
+	case Compressor:
+		return "Compresseur";
+	case Gate:
+		return "Porte";
+	default:
+		return {};
+	}
+}
+
+bool AudioMixer::save(const QString &path) const
+{
+	obs_data_t *root = obs_data_create();
+	obs_data_array_t *arr = obs_data_array_create();
+	for (obs_source_t *m : m_mics) {
+		obs_data_t *d = obs_save_source(m);
+		obs_data_array_push_back(arr, d);
+		obs_data_release(d);
+	}
+	obs_data_set_array(root, "mics", arr);
+	obs_data_array_release(arr);
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
+	obs_data_release(root);
+	return ok;
+}
+
+bool AudioMixer::load(const QString &path)
+{
+	obs_data_t *root = obs_data_create_from_json_file_safe(path.toUtf8().constData(), "bak");
+	if (!root)
+		return false;
+	obs_data_array_t *arr = obs_data_get_array(root, "mics");
+	for (size_t i = 0; i < obs_data_array_count(arr); ++i) {
+		obs_data_t *d = obs_data_array_item(arr, i);
+		if (obs_source_t *src = obs_load_source(d))
+			attachMic(src);
+		obs_data_release(d);
+	}
+	obs_data_array_release(arr);
+	obs_data_release(root);
+	emit changed();
+	return true;
+}

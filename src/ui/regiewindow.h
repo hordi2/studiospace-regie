@@ -4,6 +4,8 @@
 
 class Engine;
 class Studio;
+class AudioMixer;
+class VuMeter;
 class SourceDisplay;
 class QLabel;
 class QSlider;
@@ -14,7 +16,7 @@ class QPushButton;
 class RegieWindow : public QMainWindow {
 	Q_OBJECT
 public:
-	RegieWindow(Engine *engine, Studio *studio, QWidget *parent = nullptr);
+	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -30,10 +32,13 @@ private:
 	void refreshTitles();
 	void rebuildAudio();
 	void openAddSource();
+	void openAudioConsole();
 	void refreshStatus();
 
 	Engine *m_engine;
 	Studio *m_studio;
+	AudioMixer *m_mixer;
+	VuMeter *m_masterMeter = nullptr;
 	SourceDisplay *m_previewDisplay = nullptr;
 	QLabel *m_programName = nullptr, *m_programSub = nullptr;
 	QLabel *m_previewName = nullptr, *m_previewSub = nullptr;

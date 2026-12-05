@@ -17,6 +17,7 @@ set(SOURCES
   src/core/studio.cpp src/core/studio.h
   src/core/bench.cpp src/core/bench.h
   src/core/sourcecatalog.cpp src/core/sourcecatalog.h
+  src/core/audiomixer.cpp src/core/audiomixer.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
@@ -24,6 +25,7 @@ set(SOURCES
   src/ui/shotbar.cpp src/ui/shotbar.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h
+  src/ui/audioconsole.cpp src/ui/audioconsole.h
   resources/resources.qrc)
 
 if(APPLE)

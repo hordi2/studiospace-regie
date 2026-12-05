@@ -67,6 +67,18 @@ QVector<SourceCategory> categories()
 	return list;
 }
 
+SourceCategory micCategory()
+{
+	SourceCategory mic{"mic", "Micro", "Micro USB, carte son, console"};
+	mic.sourceId = firstAvailable({"coreaudio_input_capture", "wasapi_input_capture", "pulse_input_capture",
+				       "alsa_input_capture"});
+	mic.deviceKey = "device_id";
+	mic.missing = "Aucun module audio sur cette machine.";
+	if (mic.sourceId.isEmpty())
+		mic.kind = SourceCategory::Unavailable;
+	return mic;
+}
+
 QVector<SourceDevice> devices(const SourceCategory &c)
 {
 	QVector<SourceDevice> out;

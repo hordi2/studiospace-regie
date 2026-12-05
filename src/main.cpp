@@ -1,6 +1,7 @@
 #include "core/bench.h"
 #include "core/engine.h"
 #include "core/studio.h"
+#include "core/audiomixer.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include <QApplication>
@@ -8,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QMessageBox>
 #include <QTimer>
+#include <QFileInfo>
 #include <QStandardPaths>
 
 int main(int argc, char **argv)
@@ -61,9 +63,15 @@ int main(int argc, char **argv)
 		studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
 	else
 		studio->load(projectPath);
-	// The project is saved after every change and when the app closes.
+	auto *mixer = new AudioMixer(studio);
+	const QString audioPath = QFileInfo(projectPath).absolutePath() + "/audio.json";
 	if (!useDemo)
+		mixer->load(audioPath);
+	// The project is saved after every change and when the app closes.
+	if (!useDemo) {
 		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
+		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
+	}
 
 	int code = 0;
 	if (cli.isSet(snap)) {
@@ -75,7 +83,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio);
+		RegieWindow w(&engine, studio, mixer);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -86,8 +94,11 @@ int main(int argc, char **argv)
 		}
 		code = app.exec();
 	}
-	if (!useDemo)
+	if (!useDemo) {
 		studio->save(projectPath);
+		mixer->save(audioPath);
+	}
+	delete mixer;
 	delete studio;
 	return code;
 }

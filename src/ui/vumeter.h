@@ -11,6 +11,7 @@ public:
 	explicit VuMeter(QWidget *parent = nullptr);
 	~VuMeter() override;
 	void attach(obs_source_t *source); // listens to a source's audio; nullptr = silent
+	void setLevelDb(float db) { m_peakDb = db; } // for levels computed elsewhere (master)
 	QSize sizeHint() const override { return {14, 200}; }
 
 protected:

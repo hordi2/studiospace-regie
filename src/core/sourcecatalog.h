@@ -23,6 +23,8 @@ struct SourceDevice {
 
 namespace catalog {
 QVector<SourceCategory> categories();
+// Microphones and line inputs (sound cards, USB mics, consoles).
+SourceCategory micCategory();
 // Devices the input type reports right now (cameras, NDI senders, screens).
 QVector<SourceDevice> devices(const SourceCategory &c);
 // Settings for a new input of this category using the chosen device / file / port.

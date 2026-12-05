@@ -2,6 +2,8 @@
 #include "core/engine.h"
 #include "core/studio.h"
 #include "addsourcedialog.h"
+#include "audioconsole.h"
+#include "core/audiomixer.h"
 #include "shotbar.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -36,8 +38,8 @@ static QFrame *panel()
 	return f;
 }
 
-RegieWindow::RegieWindow(Engine *engine, Studio *studio, QWidget *parent)
-	: QMainWindow(parent), m_engine(engine), m_studio(studio)
+RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, QWidget *parent)
+	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer)
 {
 	setWindowTitle("StudioSpace · Régie");
 	setStyleSheet(theme::styleSheet());
@@ -322,11 +324,20 @@ QWidget *RegieWindow::buildAudioPanel()
 	m_meters->setSpacing(6);
 	v->addLayout(m_meters, 1);
 	rebuildAudio();
-	auto *out = new QHBoxLayout;
-	out->addWidget(label("Sortie direct", "muted"));
-	out->addStretch();
-	out->addWidget(label("console complète : étape 3", "muted"));
-	v->addLayout(out);
+	connect(m_mixer, &AudioMixer::changed, this, &RegieWindow::rebuildAudio);
+	auto *open = new QPushButton("Ouvrir la console  ·  C");
+	open->setObjectName("pill");
+	open->setCursor(Qt::PointingHandCursor);
+	connect(open, &QPushButton::clicked, this, &RegieWindow::openAudioConsole);
+	v->addWidget(open);
+
+	// Master level, refreshed from the mix.
+	auto *timer = new QTimer(p);
+	connect(timer, &QTimer::timeout, this, [this] {
+		if (m_masterMeter)
+			m_masterMeter->setLevelDb(m_mixer->masterPeakDb());
+	});
+	timer->start(50);
 	return p;
 }
 
@@ -339,30 +350,49 @@ void RegieWindow::rebuildAudio()
 			delete it->widget();
 		delete it;
 	}
-	const auto &shots = m_studio->shots();
-	int shown = 0;
-	for (int i = 0; i < shots.size() && shown < 6; ++i, ++shown) {
+	m_masterMeter = nullptr;
+	auto column = [this](VuMeter *m, const QString &text, bool strong) {
 		auto *col = new QWidget;
 		auto *cl = new QVBoxLayout(col);
 		cl->setContentsMargins(0, 0, 0, 0);
 		cl->setSpacing(6);
-		auto *m = new VuMeter;
-		m->attach(shots[i].input);
 		cl->addWidget(m, 1, Qt::AlignHCenter);
-		auto *name = label(shots[i].name, "muted");
+		auto *name = label(text, strong ? "eyebrow" : "muted");
 		name->setAlignment(Qt::AlignHCenter);
-		name->setStyleSheet("font-size:10px;");
+		name->setStyleSheet(strong ? "font-size:9px;" : "font-size:10px;");
 		cl->addWidget(name);
 		m_meters->addWidget(col);
+	};
+	const auto strips = m_mixer->strips();
+	int shown = 0;
+	for (const AudioMixer::Strip &s : strips) {
+		if (shown++ >= 5)
+			break;
+		auto *m = new VuMeter;
+		m->attach(s.source);
+		QString n = s.name;
+		if (n.size() > 9)
+			n = n.left(8) + "…";
+		column(m, n, false);
 	}
 	if (!shown)
-		m_meters->addWidget(label("Aucune source pour l'instant", "muted"));
+		m_meters->addWidget(label("Aucun son pour l'instant", "muted"));
+	m_meters->addStretch();
+	m_masterMeter = new VuMeter;
+	column(m_masterMeter, "SORTIE", true);
 }
 
 void RegieWindow::openAddSource()
 {
 	AddSourceDialog dlg(m_studio, this);
 	dlg.exec();
+}
+
+void RegieWindow::openAudioConsole()
+{
+	AudioConsole dlg(m_mixer, this);
+	dlg.exec();
+	emit m_mixer->changed(); // faders and buttons moved: refresh and save
 }
 
 void RegieWindow::refreshTitles()
@@ -402,6 +432,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		m_studio->addMarker(Marker::Cut);
 	} else if (k == Qt::Key_A) {
 		openAddSource();
+	} else if (k == Qt::Key_C) {
+		openAudioConsole();
 	} else {
 		QMainWindow::keyPressEvent(e);
 	}
