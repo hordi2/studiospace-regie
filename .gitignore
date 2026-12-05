@@ -1,0 +1,6 @@
+build/
+obs-src/
+obs-install/
+*.json.tmp
+rapport_*.json
+.DS_Store

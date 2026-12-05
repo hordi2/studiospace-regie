@@ -1,0 +1,44 @@
+cmake_minimum_required(VERSION 3.22)
+project(StudioSpace VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_AUTOMOC ON)
+
+# libobs: either installed on the system (Linux) or the install prefix of the
+# obs-studio build made by CI (macOS / Windows), passed with CMAKE_PREFIX_PATH.
+find_package(libobs REQUIRED)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+
+set(SOURCES
+  src/main.cpp
+  src/engine.cpp src/engine.h
+  src/previewwidget.cpp src/previewwidget.h
+  src/mainwindow.cpp src/mainwindow.h
+  src/bench.cpp src/bench.h
+  src/platform.h)
+
+if(APPLE)
+  enable_language(OBJCXX)
+  list(APPEND SOURCES src/platform_mac.mm)
+elseif(WIN32)
+  list(APPEND SOURCES src/platform_win.cpp)
+else()
+  list(APPEND SOURCES src/platform_linux.cpp)
+endif()
+
+add_executable(studiospace ${SOURCES})
+target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets)
+
+if(APPLE)
+  set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace")
+  target_link_libraries(studiospace PRIVATE "-framework AppKit")
+  set_source_files_properties(src/platform_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+elseif(WIN32)
+  set_target_properties(studiospace PROPERTIES WIN32_EXECUTABLE ON OUTPUT_NAME "StudioSpace")
+else()
+  find_package(X11 REQUIRED)
+  target_link_libraries(studiospace PRIVATE X11::X11)
+endif()
+
+install(TARGETS studiospace BUNDLE DESTINATION . RUNTIME DESTINATION bin)

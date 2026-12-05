@@ -1,0 +1,78 @@
+name: Compilation Mac + Windows
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  OBS_VERSION: "33.0.1"
+  QT_VERSION: "6.8.3"
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS (Apple Silicon)
+            os: macos-15
+            obs_preset: macos
+            obs_generator: Xcode
+          - name: Windows x64
+            os: windows-2025
+            obs_preset: windows-x64
+            obs_generator: Visual Studio 17 2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          cache: true
+
+      # libobs is built once per OBS version and kept in the cache (~30 min the first time).
+      - name: Cache libobs
+        id: obs-cache
+        uses: actions/cache@v4
+        with:
+          path: obs-install
+          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v1
+
+      - name: Build libobs ${{ env.OBS_VERSION }}
+        if: steps.obs-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$OBS_VERSION" --recurse-submodules --shallow-submodules \
+            https://github.com/obsproject/obs-studio.git obs-src
+          cmake -S obs-src --preset "${{ matrix.obs_preset }}" -G "${{ matrix.obs_generator }}" \
+            -B obs-src/build \
+            -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF \
+            -DENABLE_WEBSOCKET=OFF -DENABLE_VLC=OFF -DENABLE_AJA=OFF \
+            -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
+          cmake --build obs-src/build --config RelWithDebInfo --parallel
+          cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install"
+
+      - name: Show libobs install layout
+        shell: bash
+        run: find obs-install -maxdepth 3 | head -80
+
+      - name: Build StudioSpace
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/obs-install;$QT_ROOT_DIR"
+          cmake --build build --config Release --parallel
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudioSpace-${{ runner.os }}
+          path: |
+            build/**/StudioSpace*
+            build/**/studiospace*
+          if-no-files-found: warn
