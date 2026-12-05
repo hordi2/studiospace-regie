@@ -49,6 +49,8 @@ public:
 	void setOnAir(int i, bool on);
 	void toggle(int i) { setOnAir(i, !(i >= 0 && i < m_graphics.size() && m_graphics[i].onAir)); }
 	void hideAll();
+	// Next (+1) or previous (-1) verse of the list goes on air.
+	void stepVerse(int direction);
 	int onAirOfKind(GraphicKind k) const;
 
 	// Message shown on the speaker's return screen only.

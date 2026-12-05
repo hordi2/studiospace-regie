@@ -6,6 +6,13 @@
 #include "scenedialogs.h"
 #include "diffusiondialog.h"
 #include "habillagedialog.h"
+#include "modesdialog.h"
+#include "multiview.h"
+#include "settingsdialog.h"
+#include "core/modes.h"
+#include <QGuiApplication>
+#include <QMenu>
+#include <QScreen>
 #include "core/habillage.h"
 #include "core/broadcaster.h"
 #include <QMessageBox>
@@ -46,9 +53,9 @@ static QFrame *panel()
 }
 
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-			 Habillage *habillage, QWidget *parent)
+			 Habillage *habillage, Modes *modes, QWidget *parent)
 	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
-	  m_habillage(habillage)
+	  m_habillage(habillage), m_modes(modes)
 {
 	setWindowTitle("StudioSpace · Régie");
 	setStyleSheet(theme::styleSheet());
@@ -104,6 +111,22 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	});
 	refreshTitles();
 
+	connect(studio, &Studio::transitionChanged, this, [this] {
+		for (const auto &kb : m_kindButtons)
+			kb.second->setChecked(kb.first == m_studio->transitionId());
+		m_durSlider->blockSignals(true);
+		m_durSlider->setValue(m_studio->durationMs() / 100);
+		m_durSlider->blockSignals(false);
+		m_durLabel->setText(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1));
+	});
+	connect(m_modes, &Modes::currentChanged, this, [this] {
+		refreshMode();
+		applyScreens();
+	});
+	connect(m_modes, &Modes::changed, this, &RegieWindow::refreshMode);
+	refreshMode();
+	QTimer::singleShot(0, this, &RegieWindow::applyScreens);
+
 	auto *timer = new QTimer(this);
 	connect(timer, &QTimer::timeout, this, &RegieWindow::refreshStatus);
 	timer->start(1000);
@@ -138,10 +161,29 @@ QWidget *RegieWindow::buildTopBar()
 	h->addWidget(logo);
 	h->addSpacing(8);
 	h->addWidget(label("Nouvelle émission", "chip"));
-	auto *mode = new QPushButton("Mode Studio ▾");
-	mode->setObjectName("modeChip");
-	mode->setToolTip("Les modes Studio, Église, Événement, Live et Panel arrivent à l'étape 7.");
-	h->addWidget(mode);
+	m_modeButton = new QPushButton;
+	m_modeButton->setObjectName("modeChip");
+	m_modeButton->setCursor(Qt::PointingHandCursor);
+	connect(m_modeButton, &QPushButton::clicked, this, [this] {
+		QMenu menu(this);
+		const auto &list = m_modes->list();
+		for (int i = 0; i < list.size(); ++i) {
+			QAction *a = menu.addAction(list[i].name, this, [this, i] { m_modes->apply(i); });
+			a->setCheckable(true);
+			a->setChecked(i == m_modes->currentIndex());
+			a->setToolTip(list[i].description);
+		}
+		menu.addSeparator();
+		menu.addAction("Gérer les modes…  (O)", this, &RegieWindow::openModes);
+		menu.exec(m_modeButton->mapToGlobal(QPoint(0, m_modeButton->height() + 4)));
+	});
+	h->addWidget(m_modeButton);
+	auto *mv = new QPushButton("Multiview");
+	mv->setObjectName("modeChip");
+	mv->setCursor(Qt::PointingHandCursor);
+	mv->setToolTip("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W).");
+	connect(mv, &QPushButton::clicked, this, &RegieWindow::toggleMultiview);
+	h->addWidget(mv);
 	h->addStretch();
 
 	m_recChip = new QPushButton("●  REC  00:00:00");
@@ -166,7 +208,12 @@ QWidget *RegieWindow::buildTopBar()
 	m_clockChip = label("", "chip");
 	h->addWidget(m_engineChip);
 	h->addWidget(m_diskChip);
-	h->addWidget(label("FR · EN · ES", "chip"));
+	auto *settings = new QPushButton("Réglages");
+	settings->setObjectName("topChip");
+	settings->setCursor(Qt::PointingHandCursor);
+	settings->setToolTip("Langue, format de l'image, téléphones, raccourcis (touche ,).");
+	connect(settings, &QPushButton::clicked, this, &RegieWindow::openSettings);
+	h->addWidget(settings);
 	h->addWidget(m_clockChip);
 	return top;
 }
@@ -303,6 +350,7 @@ QWidget *RegieWindow::buildTransitionPanel()
 		const QString id = list[i].id;
 		connect(b, &QPushButton::clicked, m_studio, [this, id] { m_studio->setTransition(id); });
 		group->addButton(b);
+		m_kindButtons.append({id, b});
 		kinds->addWidget(b, i / 3, i % 3);
 	}
 	v->addLayout(kinds);
@@ -310,6 +358,7 @@ QWidget *RegieWindow::buildTransitionPanel()
 	auto *dur = new QHBoxLayout;
 	dur->addWidget(label("Durée", "muted"));
 	auto *durSlider = new QSlider(Qt::Horizontal);
+	m_durSlider = durSlider;
 	durSlider->setRange(2, 30); // tenths of a second
 	durSlider->setValue(m_studio->durationMs() / 100);
 	auto *durLabel = label(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1), "muted");
@@ -317,6 +366,7 @@ QWidget *RegieWindow::buildTransitionPanel()
 		m_studio->setDurationMs(d * 100);
 		durLabel->setText(QString("%1 s").arg(d / 10.0, 0, 'f', 1));
 	});
+	m_durLabel = durLabel;
 	dur->addWidget(durSlider, 1);
 	dur->addWidget(durLabel);
 	v->addLayout(dur);
@@ -481,8 +531,35 @@ void RegieWindow::rebuildGraphics()
 		delete it;
 	}
 	const auto &list = m_habillage->graphics();
-	const int shown = std::min<int>(int(list.size()), 6);
-	for (int i = 0; i < shown; ++i) {
+	// The mode decides which graphics come first.
+	const QStringList quick = m_modes->current().quick;
+	QVector<int> order;
+	for (const QString &kind : quick)
+		for (int i = 0; i < list.size(); ++i)
+			if (Habillage::kindId(list[i].kind) == kind && !order.contains(i))
+				order << i;
+	for (int i = 0; i < list.size(); ++i)
+		if (!order.contains(i))
+			order << i;
+	int row = 0;
+	if (!quick.isEmpty() && quick.first() == "verset") { // Église: step through the verses
+		auto *prev = new QPushButton("◀  Verset");
+		auto *next = new QPushButton("Verset  ▶");
+		for (QPushButton *b : {prev, next}) {
+			b->setObjectName("gfxStep");
+			b->setCursor(Qt::PointingHandCursor);
+		}
+		prev->setToolTip("Verset précédent à l'antenne (touche ←)");
+		next->setToolTip("Verset suivant à l'antenne (touche →)");
+		connect(prev, &QPushButton::clicked, this, [this] { m_habillage->stepVerse(-1); });
+		connect(next, &QPushButton::clicked, this, [this] { m_habillage->stepVerse(1); });
+		m_gfxGrid->addWidget(prev, 0, 0);
+		m_gfxGrid->addWidget(next, 0, 1);
+		row = 1;
+	}
+	const int shown = std::min<int>(int(order.size()), 6);
+	for (int n = 0; n < shown; ++n) {
+		const int i = order[n];
 		const Graphic &g = list[i];
 		QString text = g.kind == GraphicKind::Subtitle ? g.text : g.title;
 		if (g.kind == GraphicKind::Logo || text.isEmpty())
@@ -496,10 +573,64 @@ void RegieWindow::rebuildGraphics()
 		b->setCursor(Qt::PointingHandCursor);
 		b->setToolTip(Habillage::kindLabel(g.kind) + (g.onAir ? " · à l'antenne" : " · cliquez pour afficher"));
 		connect(b, &QPushButton::clicked, this, [this, i] { m_habillage->toggle(i); });
-		m_gfxGrid->addWidget(b, i / 2, i % 2);
+		m_gfxGrid->addWidget(b, row + n / 2, n % 2);
 	}
 	if (list.isEmpty())
-		m_gfxGrid->addWidget(label("Aucun graphique", "muted"), 0, 0);
+		m_gfxGrid->addWidget(label("Aucun graphique", "muted"), row, 0);
+}
+
+void RegieWindow::refreshMode()
+{
+	m_modeButton->setText("Mode " + m_modes->current().name + "  ▾");
+	m_modeButton->setToolTip(m_modes->current().description);
+	rebuildGraphics();
+}
+
+void RegieWindow::applyScreens()
+{
+	const QString screens = m_modes->current().screens;
+	if (screens == "un") {
+		if (m_multiview)
+			m_multiview->close();
+		return;
+	}
+	if (!m_multiview)
+		m_multiview = new MultiviewWindow(m_studio, this);
+	QScreen *mine = screen();
+	QScreen *other = nullptr;
+	for (QScreen *sc : QGuiApplication::screens())
+		if (sc != mine)
+			other = sc;
+	if (screens == "deux" && other)
+		m_multiview->placeOn(other, true);
+	else
+		m_multiview->placeOn(mine, false);
+}
+
+void RegieWindow::toggleMultiview()
+{
+	if (m_multiview) {
+		m_multiview->close();
+		return;
+	}
+	m_multiview = new MultiviewWindow(m_studio, this);
+	QScreen *other = nullptr;
+	for (QScreen *sc : QGuiApplication::screens())
+		if (sc != screen())
+			other = sc;
+	m_multiview->placeOn(other ? other : screen(), other != nullptr);
+}
+
+void RegieWindow::openModes()
+{
+	ModesDialog dlg(m_modes, this);
+	dlg.exec();
+}
+
+void RegieWindow::openSettings()
+{
+	SettingsDialog dlg(m_engine, this);
+	dlg.exec();
 }
 
 void RegieWindow::openHabillage()
@@ -553,6 +684,16 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openCompose();
 	} else if (k == Qt::Key_H) {
 		openHabillage();
+	} else if (k == Qt::Key_W) {
+		toggleMultiview();
+	} else if (k == Qt::Key_O) {
+		openModes();
+	} else if (k == Qt::Key_Comma) {
+		openSettings();
+	} else if (k == Qt::Key_Right) {
+		m_habillage->stepVerse(1);
+	} else if (k == Qt::Key_Left) {
+		m_habillage->stepVerse(-1);
 	} else if (k == Qt::Key_V) {
 		openViewEditor(m_studio->preview());
 	} else {

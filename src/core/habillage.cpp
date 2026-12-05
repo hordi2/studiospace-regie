@@ -303,6 +303,23 @@ void Habillage::hideAll()
 	emit onAirChanged();
 }
 
+void Habillage::stepVerse(int direction)
+{
+	QVector<int> verses;
+	for (int i = 0; i < m_graphics.size(); ++i)
+		if (m_graphics[i].kind == GraphicKind::Verse)
+			verses << i;
+	if (verses.isEmpty())
+		return;
+	const int cur = verses.indexOf(onAirOfKind(GraphicKind::Verse));
+	int next = cur < 0 ? (direction > 0 ? 0 : int(verses.size()) - 1) : cur + direction;
+	if (next < 0 || next >= verses.size()) { // past the end: take the verse off
+		setOnAir(verses[cur], false);
+		return;
+	}
+	setOnAir(verses[next], true);
+}
+
 int Habillage::onAirOfKind(GraphicKind k) const
 {
 	for (int i = 0; i < m_graphics.size(); ++i)

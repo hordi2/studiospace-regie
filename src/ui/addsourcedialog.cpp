@@ -1,4 +1,5 @@
 #include "addsourcedialog.h"
+#include "core/appsettings.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -14,7 +15,8 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-static const int kPhonePort = 9000;
+// Port the phones send to, chosen in the settings (9000 by default).
+static int phonePort() { return appsettings::get("telephone/port", 9000).toInt(); }
 
 static QLabel *lbl(const QString &t, const char *name)
 {
@@ -206,9 +208,9 @@ void AddSourceDialog::selectCategory(int row)
 		break;
 	case SourceCategory::Network:
 		m_devicesTitle->setText("ADRESSE À ENTRER SUR LE TÉLÉPHONE");
-		m_phoneUrl->setText(catalog::phoneUrl(kPhonePort));
+		m_phoneUrl->setText(catalog::phoneUrl(phonePort()));
 		m_middle->setCurrentIndex(2);
-		selectDevice(QString::number(kPhonePort), "Téléphone");
+		selectDevice(QString::number(phonePort()), "Téléphone");
 		break;
 	case SourceCategory::Unavailable:
 		m_devicesTitle->setText("BIENTÔT");

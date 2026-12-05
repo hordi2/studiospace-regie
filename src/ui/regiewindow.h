@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include <QPointer>
 #include <QVector>
 
 class Engine;
@@ -7,6 +8,8 @@ class Studio;
 class AudioMixer;
 class Broadcaster;
 class Habillage;
+class Modes;
+class MultiviewWindow;
 class VuMeter;
 class SourceDisplay;
 class QLabel;
@@ -19,7 +22,7 @@ class RegieWindow : public QMainWindow {
 	Q_OBJECT
 public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-		    Habillage *habillage, QWidget *parent = nullptr);
+		    Habillage *habillage, Modes *modes, QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -42,6 +45,11 @@ private:
 	void openViewEditor(int shot);
 	void refreshStatus();
 	void openHabillage();
+	void openModes();
+	void openSettings();
+	void toggleMultiview();
+	void applyScreens();
+	void refreshMode();
 	void rebuildGraphics();
 
 	Engine *m_engine;
@@ -49,6 +57,12 @@ private:
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
 	Habillage *m_habillage;
+	Modes *m_modes;
+	QPointer<MultiviewWindow> m_multiview;
+	QPushButton *m_modeButton = nullptr;
+	QSlider *m_durSlider = nullptr;
+	QLabel *m_durLabel = nullptr;
+	QVector<QPair<QString, QPushButton *>> m_kindButtons;
 	class QGridLayout *m_gfxGrid = nullptr;
 	QPushButton *m_recChip = nullptr, *m_liveChip = nullptr;
 	VuMeter *m_masterMeter = nullptr;

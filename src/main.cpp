@@ -4,6 +4,8 @@
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/habillage.h"
+#include "core/modes.h"
+#include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include <QApplication>
@@ -46,6 +48,16 @@ int main(int argc, char **argv)
 		s.height = wh[1].toUInt();
 	}
 	s.fps = cli.value(fps).toUInt();
+	// Without options, the format chosen in the settings is used.
+	if (!cli.isSet(res)) {
+		const QSize f = appsettings::get("video/format", QSize(1920, 1080)).toSize();
+		if (f.isValid()) {
+			s.width = uint32_t(f.width());
+			s.height = uint32_t(f.height());
+		}
+	}
+	if (!cli.isSet(fps))
+		s.fps = appsettings::get("video/fps", 60).toUInt();
 
 	Engine engine;
 	QString error;
@@ -80,6 +92,11 @@ int main(int argc, char **argv)
 	if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
 		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
 			habillage->add(Habillage::example(GraphicKind(k)));
+	auto *modes = new Modes(studio, broadcaster, habillage);
+	const QString modesPath = QFileInfo(projectPath).absolutePath() + "/modes.json";
+	if (!useDemo)
+		modes->load(modesPath);
+	modes->apply(modes->currentIndex());
 	if (cli.isSet(onAir))
 		for (const QString &id : cli.value(onAir).split(',', Qt::SkipEmptyParts))
 			for (int i = 0; i < habillage->graphics().size(); ++i)
@@ -94,6 +111,7 @@ int main(int argc, char **argv)
 		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
 		QObject::connect(broadcaster, &Broadcaster::stateChanged,
 				 [broadcaster, diffusionPath] { broadcaster->save(diffusionPath); });
+		QObject::connect(modes, &Modes::changed, [modes, modesPath] { modes->save(modesPath); });
 		QObject::connect(habillage, &Habillage::changed,
 				 [habillage, habillagePath] { habillage->save(habillagePath); });
 	}
@@ -108,7 +126,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer, broadcaster, habillage);
+		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -124,7 +142,9 @@ int main(int argc, char **argv)
 		mixer->save(audioPath);
 		broadcaster->save(diffusionPath);
 		habillage->save(habillagePath);
+		modes->save(modesPath);
 	}
+	delete modes;
 	delete habillage;
 	delete broadcaster;
 	delete mixer;

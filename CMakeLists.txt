@@ -22,6 +22,8 @@ set(SOURCES
   src/core/broadcaster.cpp src/core/broadcaster.h
   src/core/overlaysource.cpp src/core/overlaysource.h
   src/core/habillage.cpp src/core/habillage.h
+  src/core/modes.cpp src/core/modes.h
+  src/core/appsettings.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
@@ -34,6 +36,9 @@ set(SOURCES
   src/ui/diffusiondialog.cpp src/ui/diffusiondialog.h
   src/ui/habillagedialog.cpp src/ui/habillagedialog.h
   src/ui/projection.cpp src/ui/projection.h
+  src/ui/multiview.cpp src/ui/multiview.h
+  src/ui/modesdialog.cpp src/ui/modesdialog.h
+  src/ui/settingsdialog.cpp src/ui/settingsdialog.h
   resources/resources.qrc)
 
 if(APPLE)
