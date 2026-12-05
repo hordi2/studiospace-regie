@@ -1,4 +1,5 @@
 #include "audiomixer.h"
+#include "guests.h"
 #include "ui/i18n.h"
 #include "sourcecatalog.h"
 #include "deskinput.h"
@@ -67,6 +68,34 @@ bool AudioMixer::addMic(const QString &name, const QString &deviceId)
 	return true;
 }
 
+bool AudioMixer::addGuestAudio(const QString &name, const QString &room)
+{
+	if (m_mics.size() >= kMaxMics)
+		return false;
+	for (obs_source_t *m : m_mics)
+		if (isGuest(m)) {
+			obs_data_t *s = obs_source_get_settings(m);
+			const bool same = room == QString::fromUtf8(obs_data_get_string(s, "room"));
+			obs_data_release(s);
+			if (same)
+				return true;
+		}
+	obs_data_t *d = obs_data_create();
+	obs_data_set_string(d, "room", room.toUtf8().constData());
+	obs_source_t *src = obs_source_create(guests::kAudioId, name.toUtf8().constData(), d, nullptr);
+	obs_data_release(d);
+	if (!src)
+		return false;
+	attachMic(src);
+	emit changed();
+	return true;
+}
+
+bool AudioMixer::isGuest(obs_source_t *s)
+{
+	return s && QString(obs_source_get_id(s)) == guests::kAudioId;
+}
+
 int AudioMixer::addDeskInputs(const QString &device, const QVector<int> &channels, bool stereo)
 {
 	int added = 0;
@@ -116,7 +145,8 @@ void AudioMixer::applyTracks()
 	// Every strip is in the mix (track 1); a separate track gets that strip only.
 	for (const Strip &st : strips()) {
 		const int t = track(st.source);
-		obs_source_set_audio_mixers(st.source, 1u | (t ? 1u << (t - 1) : 0u));
+		const uint32_t retour = isGuest(st.source) ? 0u : 1u << guests::kReturnMix;
+		obs_source_set_audio_mixers(st.source, 1u | (t ? 1u << (t - 1) : 0u) | retour);
 	}
 }
 
@@ -150,6 +180,7 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 	for (int i = 0; i < m_mics.size(); ++i)
 		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])),
 			     QString(obs_source_get_id(m_mics[i])) == "studiospace_desk_input" ? T("Console numérique")
+			     : isGuest(m_mics[i])                                                ? T("Invité")
 												  : T("Micro"),
 			     i};
 	QVector<obs_source_t *> seen;

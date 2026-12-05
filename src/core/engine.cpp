@@ -4,6 +4,7 @@
 #include "vertical.h"
 #include "deskinput.h"
 #include "ndi.h"
+#include "guests.h"
 #include "platform.h"
 #include "appsettings.h"
 #include <QCoreApplication>
@@ -119,6 +120,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	overlay_source::registerSource();
 	Vertical::registerSource();
 	desk::registerSource();
+	guests::registerSources();
 	ndi::load();
 	ndi::registerSource();
 

@@ -1970,5 +1970,125 @@
  "Le modèle de reconnaissance n'a pas pu être chargé.": {
   "en": "The recognition model could not be loaded.",
   "es": "No se pudo cargar el modelo de reconocimiento."
+ },
+ "Invités à distance": {
+  "en": "Remote guests",
+  "es": "Invitados a distancia"
+ },
+ "Invités <b>à distance</b>": {
+  "en": "Remote <b>guests</b>",
+  "es": "Invitados <b>a distancia</b>"
+ },
+ "Un lien par invité · rien à installer pour lui": {
+  "en": "One link per guest · nothing to install",
+  "es": "Un enlace por invitado · nada que instalar"
+ },
+ "NOUVEL INVITÉ": {
+  "en": "NEW GUEST",
+  "es": "NUEVO INVITADO"
+ },
+ "Nom du plan, par exemple « Dr Amani »": {
+  "en": "Shot name, for example “Dr Amani”",
+  "es": "Nombre del plano, por ejemplo «Dr. Amani»"
+ },
+ "+ Créer le lien": {
+  "en": "+ Create the link",
+  "es": "+ Crear el enlace"
+ },
+ "OÙ LES INVITÉS SE CONNECTENT": {
+  "en": "WHERE GUESTS CONNECT",
+  "es": "DÓNDE SE CONECTAN LOS INVITADOS"
+ },
+ "Par Internet · studiospace.me": {
+  "en": "Over the Internet · studiospace.me",
+  "es": "Por Internet · studiospace.me"
+ },
+ "Cet ordinateur · même réseau": {
+  "en": "This computer · same network",
+  "es": "Este ordenador · misma red"
+ },
+ "Les invités ouvrent le lien de n'importe où. Les images vont directement de leur téléphone à la régie ; le relais ne sert qu'à se trouver.": {
+  "en": "Guests open the link from anywhere. Pictures go straight from their phone to the control room; the relay only helps them find each other.",
+  "es": "Los invitados abren el enlace desde cualquier lugar. Las imágenes van directamente de su teléfono a la régie; el relé solo sirve para encontrarse."
+ },
+ "La régie sert elle-même la page invité. Pratique pour un essai : ouvrez le lien dans le navigateur de cet ordinateur.": {
+  "en": "The control room serves the guest page itself. Handy for a test: open the link in this computer's browser.",
+  "es": "La régie sirve ella misma la página del invitado. Práctico para una prueba: abre el enlace en el navegador de este ordenador."
+ },
+ "Conseil : demandez à l'invité de mettre des écouteurs.": {
+  "en": "Tip: ask the guest to wear headphones.",
+  "es": "Consejo: pide al invitado que use auriculares."
+ },
+ "Invité": {
+  "en": "Guest",
+  "es": "Invitado"
+ },
+ "Avec invité": {
+  "en": "With guest",
+  "es": "Con invitado"
+ },
+ "Aucun invité pour l'instant. Écrivez un nom ci-dessus : le lien est créé et copié, il ne reste qu'à l'envoyer.": {
+  "en": "No guest yet. Type a name above: the link is created and copied, you just have to send it.",
+  "es": "Aún no hay invitados. Escribe un nombre arriba: el enlace se crea y se copia, solo queda enviarlo."
+ },
+ "S'est présenté comme « %1 »": {
+  "en": "Introduced as “%1”",
+  "es": "Se presentó como «%1»"
+ },
+ "Le lien n'a pas encore été ouvert.": {
+  "en": "The link has not been opened yet.",
+  "es": "El enlace aún no se ha abierto."
+ },
+ "Copier le lien": {
+  "en": "Copy the link",
+  "es": "Copiar el enlace"
+ },
+ "Ouvrir ici": {
+  "en": "Open here",
+  "es": "Abrir aquí"
+ },
+ "Raccrocher": {
+  "en": "Hang up",
+  "es": "Colgar"
+ },
+ "Envoyez ce lien à l'invité (WhatsApp, e-mail…). Il l'ouvre sur son téléphone ou son ordinateur, autorise la caméra et le micro, et apparaît ici. Rien à installer.": {
+  "en": "Send this link to the guest (WhatsApp, e-mail…). They open it on their phone or computer, allow camera and microphone, and appear here. Nothing to install.",
+  "es": "Envía este enlace al invitado (WhatsApp, correo…). Lo abre en su teléfono u ordenador, autoriza la cámara y el micrófono y aparece aquí. Nada que instalar."
+ },
+ "Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho.": {
+  "en": "Their voice arrives in the mixer, always in the mix. They hear the studio, without echo.",
+  "es": "Su voz llega a la consola, siempre en la mezcla. Escucha el estudio, sin eco."
+ },
+ "LIEN POUR L'INVITÉ": {
+  "en": "LINK FOR THE GUEST",
+  "es": "ENLACE PARA EL INVITADO"
+ },
+ "En attente": {
+  "en": "Waiting",
+  "es": "En espera"
+ },
+ "Connecté": {
+  "en": "Connected",
+  "es": "Conectado"
+ },
+ "Coupé": {
+  "en": "Dropped",
+  "es": "Cortado"
+ },
+ "Invités": {
+  "en": "Guests",
+  "es": "Invitados"
+ },
+ "Invités à distance : un lien, ils arrivent depuis leur navigateur (touche I).": {
+  "en": "Remote guests: one link, they join from their browser (key I).",
+  "es": "Invitados a distancia: un enlace, llegan desde su navegador (tecla I)."
+ },
+ "Invités · %1 en ligne": {
+  "en": "Guests · %1 online",
+  "es": "Invitados · %1 en línea"
+ },
+ "Le module invités manque.": {
+  "en": "The guests module is missing.",
+  "es": "Falta el módulo de invitados."
  }
 }

@@ -1,0 +1,115 @@
+#pragma once
+#include <obs.h>
+#include <QHash>
+#include <QJsonObject>
+#include <QObject>
+#include <QString>
+#include <QVector>
+#include <memory>
+#include <mutex>
+#include <vector>
+
+class QNetworkAccessManager;
+class QTcpServer;
+class QTimer;
+class GuestPeer;
+struct GuestSink;
+namespace rtc {
+struct IceServer;
+}
+
+// Remote guests ("invités à distance").
+//
+// Each guest is one link. The guest opens it in a browser (phone or computer),
+// the page and the régie meet through a small relay (two HTTP mailboxes per
+// link) and then talk directly with WebRTC. The guest's camera becomes a shot
+// ("studiospace_guest" source) and the guest's voice a strip of the console
+// ("studiospace_guest_audio"), always in the mix like a microphone. The guest
+// hears the studio through track 6, the "retour": every sound except guests.
+namespace guests {
+void registerSources();
+constexpr int kReturnMix = 5; // libobs mix index of the retour (track 6)
+constexpr const char *kVideoId = "studiospace_guest";
+constexpr const char *kAudioId = "studiospace_guest_audio";
+QString newRoom();
+}
+
+class GuestHub : public QObject {
+	Q_OBJECT
+public:
+	enum State { Waiting, Calling, Connected, Lost };
+	struct Info {
+		QString room;
+		QString name;      // shot name in the régie
+		QString guestName; // name typed by the guest
+		State state = Waiting;
+		int width = 0, height = 0;
+		bool hasAudio = false;
+	};
+
+	explicit GuestHub(QObject *parent = nullptr);
+	~GuestHub() override;
+	static GuestHub *instance();
+
+	QVector<Info> guests() const;
+	QString linkFor(const QString &room) const;
+	obs_source_t *videoSource(const QString &room) const; // new reference or null
+	static QString stateLabel(State s);
+
+	// Where guests meet the régie. "Cet ordinateur" runs the relay inside
+	// the app (port 8787): handy on the same network and for tests.
+	static QString defaultRelay();
+	static QString defaultPage();
+	QString relayUrl() const { return m_relay; }
+	QString pageUrl() const { return m_page; }
+	bool localRelay() const { return m_localRelay; }
+	void setRelay(const QString &relay, const QString &page);
+	bool useLocalRelay(int port = 8787);
+
+	void hangUp(const QString &room);
+	// A guest shot was added: its voice gets a strip of the console.
+	void requestAudio(const QString &room, const QString &name) { emit audioWanted(room, name); }
+
+	// Called by the sources (any thread).
+	void attachVideo(const QString &room, obs_source_t *src);
+	void detachVideo(const QString &room, obs_source_t *src);
+	void attachAudio(const QString &room, obs_source_t *src);
+	void detachAudio(const QString &room, obs_source_t *src);
+
+signals:
+	void changed();
+	void guestJoined(const QString &room, const QString &guestName);
+	void audioWanted(const QString &room, const QString &name);
+
+private:
+	struct Guest {
+		std::shared_ptr<GuestSink> sink;
+		std::shared_ptr<GuestPeer> peer;
+		obs_source_t *video = nullptr; // not owned, only compared
+		obs_source_t *audio = nullptr;
+		QString guestName;
+		State state = Waiting;
+		qint64 lastSeq = 0;
+		bool polling = false;
+		bool caughtUp = false; // first poll only skips old messages
+		QString sid;           // page load of the guest this call is for
+		int generation = 0;
+	};
+	void poll();
+	void handle(const QString &room, const QJsonObject &msg);
+	void call(const QString &room);
+	void post(const QString &room, const QJsonObject &msg);
+	void fetchIce();
+	std::vector<rtc::IceServer> iceServers() const;
+	static void onReturnAudio(void *param, size_t mix, struct audio_data *data);
+
+	mutable std::mutex m_lock;
+	QHash<QString, Guest> m_guests;
+	QNetworkAccessManager *m_net;
+	QTimer *m_timer;
+	QString m_relay, m_page;
+	bool m_localRelay = false;
+	QTcpServer *m_server = nullptr;
+	QJsonObject m_ice;
+	qint64 m_iceFetchedMs = 0;
+};

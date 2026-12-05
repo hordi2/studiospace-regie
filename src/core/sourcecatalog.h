@@ -6,7 +6,7 @@
 // What the "Ajouter une source" screen can offer, mapped to libobs input
 // types per operating system.
 struct SourceCategory {
-	enum Kind { Devices, File, Network, Unavailable };
+	enum Kind { Devices, File, Network, Guest, Unavailable };
 	QString key;         // "camera", "ndi", "phone", "guest", "media", "screen"
 	QString label;       // "Caméra par câble"
 	QString description; // one line under the label

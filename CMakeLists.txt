@@ -26,6 +26,7 @@ set(SOURCES
   src/core/deskinput.cpp src/core/deskinput.h src/core/miniaudio_impl.c
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
+  src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
   src/core/appsettings.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
@@ -41,7 +42,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 
@@ -90,6 +91,16 @@ target_include_directories(studiospace PRIVATE src third_party/miniaudio third_p
 find_package(Threads REQUIRED)
 target_link_libraries(studiospace PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)
+
+# Remote guests: WebRTC (libdatachannel, MPL 2.0) and FFmpeg (H.264 / Opus),
+# both shipped with obs-deps on macOS and Windows.
+find_package(LibDataChannel REQUIRED CONFIG)
+target_link_libraries(studiospace PRIVATE LibDataChannel::LibDataChannel)
+find_path(FFMPEG_INCLUDE_DIR libavcodec/avcodec.h REQUIRED)
+find_library(AVCODEC_LIBRARY avcodec REQUIRED)
+find_library(AVUTIL_LIBRARY avutil REQUIRED)
+target_include_directories(studiospace PRIVATE ${FFMPEG_INCLUDE_DIR})
+target_link_libraries(studiospace PRIVATE ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY})
 
 if(APPLE)
   set_source_files_properties(resources/StudioSpace.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

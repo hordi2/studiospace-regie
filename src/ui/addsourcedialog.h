@@ -33,7 +33,7 @@ private:
 	QListWidget *m_kinds;
 	QStackedWidget *m_middle;
 	QListWidget *m_devices;
-	QLabel *m_devicesTitle, *m_info, *m_phoneUrl;
+	QLabel *m_devicesTitle, *m_info, *m_phoneUrl, *m_guestLink;
 	QLineEdit *m_name;
 	QComboBox *m_group;
 	SourceDisplay *m_preview;

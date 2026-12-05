@@ -52,6 +52,7 @@ private:
 	void openVertical();
 	void openMoments();
 	void openPtz();
+	void openGuests();
 	void openSubtitles();
 	void showSubtitle(const QString &text, bool final);
 	void highlight();

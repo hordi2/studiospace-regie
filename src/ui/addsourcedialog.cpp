@@ -1,10 +1,13 @@
 #include "addsourcedialog.h"
 #include "i18n.h"
 #include "core/appsettings.h"
+#include "core/guests.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
+#include <QClipboard>
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHBoxLayout>
@@ -117,6 +120,24 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	nv->addWidget(m_info);
 	nv->addStretch();
 	m_middle->addWidget(naPage);
+
+	auto *guestPage = new QWidget;
+	auto *gv = new QVBoxLayout(guestPage);
+	gv->setContentsMargins(0, 0, 0, 0);
+	gv->addWidget(lbl(T("Envoyez ce lien à l'invité (WhatsApp, e-mail…). Il l'ouvre sur son téléphone ou son "
+			  "ordinateur, autorise la caméra et le micro, et apparaît ici. Rien à installer."),
+			  "muted"));
+	m_guestLink = lbl("", "code");
+	m_guestLink->setWordWrap(true);
+	m_guestLink->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	gv->addWidget(m_guestLink);
+	auto *copy = new QPushButton(T("Copier le lien"));
+	copy->setObjectName("pill");
+	connect(copy, &QPushButton::clicked, this, [this] { QGuiApplication::clipboard()->setText(m_guestLink->text()); });
+	gv->addWidget(copy, 0, Qt::AlignLeft);
+	gv->addWidget(lbl(T("Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho."), "muted"));
+	gv->addStretch();
+	m_middle->addWidget(guestPage);
 	mid->addWidget(m_middle, 1);
 	cols->addWidget(midPanel, 1);
 
@@ -213,6 +234,14 @@ void AddSourceDialog::selectCategory(int row)
 		m_middle->setCurrentIndex(2);
 		selectDevice(QString::number(phonePort()), T("Téléphone"));
 		break;
+	case SourceCategory::Guest: {
+		m_devicesTitle->setText(T("LIEN POUR L'INVITÉ"));
+		const QString room = guests::newRoom();
+		m_guestLink->setText(GuestHub::instance() ? GuestHub::instance()->linkFor(room) : room);
+		m_middle->setCurrentIndex(4);
+		selectDevice(room, T("Invité"));
+		break;
+	}
 	case SourceCategory::Unavailable:
 		m_devicesTitle->setText(T("BIENTÔT"));
 		m_info->setText(c.missing);
@@ -280,6 +309,8 @@ void AddSourceDialog::addToRegie()
 	obs_source_set_name(m_candidate, name.toUtf8().constData());
 	obs_source_dec_active(m_candidate);
 	m_studio->addShot(name, c.label, m_group->currentText().trimmed(), m_candidate);
+	if (c.kind == SourceCategory::Guest && GuestHub::instance())
+		GuestHub::instance()->requestAudio(m_candidateValue, name);
 	// The shot's scene now holds the input; drop our reference without removing it.
 	m_preview->setSource(nullptr);
 	obs_source_release(m_candidate);

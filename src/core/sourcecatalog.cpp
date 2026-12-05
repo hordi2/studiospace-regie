@@ -42,8 +42,10 @@ QVector<SourceCategory> categories()
 	list << phone;
 
 	SourceCategory guest{"guest", T("Invité à distance"), T("Un lien, il se connecte depuis son navigateur")};
-	guest.kind = SourceCategory::Unavailable;
-	guest.missing = T("Les invités à distance arrivent avec le relais StudioSpace (prototype 3).");
+	guest.kind = SourceCategory::Guest;
+	guest.sourceId = "studiospace_guest";
+	guest.deviceKey = "room";
+	guest.missing = T("Le module invités manque.");
 	list << guest;
 
 	SourceCategory media{"media", T("Média"), T("Vidéo, photo, musique")};

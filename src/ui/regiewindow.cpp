@@ -9,6 +9,8 @@
 #include "verticaldialog.h"
 #include "momentsdialog.h"
 #include "ptzdialog.h"
+#include "guestsdialog.h"
+#include "core/guests.h"
 #include "aidialogs.h"
 #include "core/autodirector.h"
 #include "core/transcriber.h"
@@ -253,6 +255,19 @@ QWidget *RegieWindow::buildTopBar()
 	ptz->setToolTip(T("Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P)."));
 	connect(ptz, &QPushButton::clicked, this, &RegieWindow::openPtz);
 	h->addWidget(ptz);
+	auto *guestsChip = new QPushButton(T("Invités"));
+	guestsChip->setObjectName("topChip");
+	guestsChip->setCursor(Qt::PointingHandCursor);
+	guestsChip->setToolTip(T("Invités à distance : un lien, ils arrivent depuis leur navigateur (touche I)."));
+	connect(guestsChip, &QPushButton::clicked, this, &RegieWindow::openGuests);
+	h->addWidget(guestsChip);
+	if (GuestHub *hub = GuestHub::instance())
+		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
+			int on = 0;
+			for (const auto &g : hub->guests())
+				on += g.state == GuestHub::Connected;
+			guestsChip->setText(on ? QString(T("Invités · %1 en ligne")).arg(on) : T("Invités"));
+		});
 	h->addStretch();
 
 	m_engineChip = label("", "chip");
@@ -783,6 +798,14 @@ void RegieWindow::showSubtitle(const QString &text, bool final)
 		m_habillage->setOnAir(i, true);
 }
 
+void RegieWindow::openGuests()
+{
+	if (!GuestHub::instance())
+		return;
+	GuestsDialog dlg(m_studio, GuestHub::instance(), this);
+	dlg.exec();
+}
+
 void RegieWindow::openPtz()
 {
 	PtzDialog dlg(m_studio, this);
@@ -834,6 +857,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openMoments();
 	} else if (k == Qt::Key_P) {
 		openPtz();
+	} else if (k == Qt::Key_I) {
+		openGuests();
 	} else if (k == Qt::Key_S) {
 		openSubtitles();
 	} else if (k == Qt::Key_X) {

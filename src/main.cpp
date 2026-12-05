@@ -11,6 +11,7 @@
 #include "core/ptz.h"
 #include "core/transcriber.h"
 #include "core/autodirector.h"
+#include "core/guests.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -54,8 +55,9 @@ int main(int argc, char **argv)
 	QCommandLineOption dirTest("realisateur-test", "Réalisateur auto sur la console de test pendant n secondes, puis quitte (tests).", "n");
 	QCommandLineOption sttTest("transcrire-test", "Transcrit un fichier WAV 16 kHz mono float avec le modèle donné par --modele, puis quitte (tests).", "wav");
 	QCommandLineOption sttModel("modele", "Fichier du modèle de reconnaissance (tests).", "fichier");
+	QCommandLineOption inviteTest("invite-test", "Ajoute l'invité « essai » sur le relais intégré (tests navigateur).");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -98,6 +100,8 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
+	// Before the project is loaded, so guest shots find their call.
+	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
 	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest);
 	const bool useDemo = cli.isSet(demo) || headless;
@@ -109,6 +113,20 @@ int main(int argc, char **argv)
 		studio->load(projectPath);
 	desk::setTestDevice(useDemo);
 	auto *mixer = new AudioMixer(studio);
+	QObject::connect(guestHub, &GuestHub::audioWanted, mixer,
+			 [mixer](const QString &room, const QString &name) { mixer->addGuestAudio(name, room); });
+	if (cli.isSet(inviteTest)) {
+		// Guest "essai" on the built-in relay, for a browser test.
+		guestHub->useLocalRelay();
+		obs_data_t *d = obs_data_create();
+		obs_data_set_string(d, "room", "essai");
+		obs_source_t *g = obs_source_create(guests::kVideoId, "Invité test", d, nullptr);
+		obs_data_release(d);
+		studio->addShot("Invité test", T("Invité à distance"), T("Avec invité"), g);
+		obs_source_release(g);
+		mixer->addGuestAudio("Invité test", "essai");
+		fprintf(stderr, "LIEN INVITÉ %s\n", guestHub->linkFor("essai").toUtf8().constData());
+	}
 	auto *broadcaster = new Broadcaster;
 	const QString audioPath = QFileInfo(projectPath).absolutePath() + "/audio.json";
 	const QString diffusionPath = QFileInfo(projectPath).absolutePath() + "/diffusion.json";
@@ -302,5 +320,6 @@ int main(int argc, char **argv)
 	delete moments;
 	delete mixer;
 	delete studio;
+	delete guestHub;
 	return code;
 }
