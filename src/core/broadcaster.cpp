@@ -57,6 +57,10 @@ Broadcaster::~Broadcaster()
 	obs_encoder_release(m_recAenc);
 	obs_output_release(m_recOutput);
 	obs_output_release(m_recVOutput);
+	for (obs_encoder_t *&e : m_trackAenc) {
+		obs_encoder_release(e);
+		e = nullptr;
+	}
 	releaseVerticalEncoders();
 }
 
@@ -366,6 +370,22 @@ bool Broadcaster::startRecording(QString *error)
 	}
 	obs_output_set_video_encoder(m_recOutput, m_recVenc);
 	obs_output_set_audio_encoder(m_recOutput, m_recAenc, 0);
+	// Separate tracks follow the mix, in order (the file has no gaps).
+	size_t slot = 1;
+	for (int k = 1; k < 6; ++k) {
+		if (!(m_recordTracks & (1u << k)))
+			continue;
+		if (!m_trackAenc[k]) {
+			obs_data_t *a = obs_data_create();
+			obs_data_set_int(a, "bitrate", 320);
+			m_trackAenc[k] = obs_audio_encoder_create("ffmpeg_aac",
+								  QString("StudioSpace piste %1").arg(k + 1).toUtf8().constData(),
+								  a, size_t(k), nullptr);
+			obs_data_release(a);
+			obs_encoder_set_audio(m_trackAenc[k], obs_get_audio());
+		}
+		obs_output_set_audio_encoder(m_recOutput, m_trackAenc[k], slot++);
+	}
 	if (!obs_output_start(m_recOutput)) {
 		if (error) {
 			const char *e = obs_output_get_last_error(m_recOutput);

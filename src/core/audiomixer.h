@@ -23,6 +23,9 @@ public:
 
 	// Microphones ---------------------------------------------------------
 	bool addMic(const QString &name, const QString &deviceId);
+	// Inputs of a digital desk on one USB cable, each on its own strip
+	// (channels counted from 0; stereo = pairs 1-2, 3-4…).
+	int addDeskInputs(const QString &device, const QVector<int> &channels, bool stereo);
 	void removeMic(int i);
 	const QVector<obs_source_t *> &mics() const { return m_mics; }
 
@@ -43,6 +46,14 @@ public:
 	static bool hasEffect(obs_source_t *s, Effect e);
 	static void setEffect(obs_source_t *s, Effect e, bool on);
 	static QString effectLabel(Effect e);
+
+	// Separate tracks in the recording: track 1 is always the full mix;
+	// a strip can also go alone on track 2 to 6, for editing.
+	static constexpr int kMaxTrack = 6;
+	static int track(obs_source_t *s); // 0 = only in the mix
+	void setTrack(obs_source_t *s, int track);
+	uint32_t usedTracks() const; // bit k = track k+1 used
+	void applyTracks();
 
 	// Level of the final mix, in dBFS (updated from the audio thread).
 	float masterPeakDb() const { return m_masterDb.load(); }

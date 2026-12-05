@@ -17,6 +17,7 @@ public:
 private:
 	void rebuild();
 	void addMicMenu();
+	void addDesk(const QString &device, int channels);
 	QWidget *makeStrip(obs_source_t *src, const QString &name, const QString &kind, int micIndex);
 
 	AudioMixer *m_mixer;

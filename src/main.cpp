@@ -7,6 +7,7 @@
 #include "core/modes.h"
 #include "core/vertical.h"
 #include "core/moments.h"
+#include "core/deskinput.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -45,8 +46,9 @@ int main(int argc, char **argv)
 	QCommandLineOption recTest("enregistrement-test", "Enregistre n secondes (16:9 et 9:16) dans le dossier donné par --report, puis quitte.", "n");
 	QCommandLineOption habFile("habillage", "Fichier d'habillage à charger (tests).", "fichier");
 	QCommandLineOption vertOn("vertical", "Allume l'image verticale 9:16 au démarrage (tests).");
+	QCommandLineOption deskTest("console-test", "Branche la console de test : 4 entrées, dont 2 sur des pistes séparées (tests).");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -88,6 +90,7 @@ int main(int argc, char **argv)
 		studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
 	else
 		studio->load(projectPath);
+	desk::setTestDevice(useDemo);
 	auto *mixer = new AudioMixer(studio);
 	auto *broadcaster = new Broadcaster;
 	const QString audioPath = QFileInfo(projectPath).absolutePath() + "/audio.json";
@@ -115,6 +118,19 @@ int main(int argc, char **argv)
 	if (cli.isSet(vertOn))
 		vertical->setEnabled(true);
 	broadcaster->setVertical(vertical);
+	if (cli.isSet(deskTest) || cli.isSet(recTest)) {
+		// Inputs 1 and 2 of the test desk also go alone on tracks 2 and 3.
+		const int first = int(mixer->mics().size());
+		if (mixer->addDeskInputs(desk::testDeviceName(), {0, 1, 2, 3}, false) == 4) {
+			mixer->setTrack(mixer->mics()[first], 2);
+			mixer->setTrack(mixer->mics()[first + 1], 3);
+			for (int i = 2; i < 4; ++i)
+				AudioMixer::setVolumeDb(mixer->mics()[first + i], -12.0f);
+		}
+	}
+	broadcaster->setRecordTracks(mixer->usedTracks());
+	QObject::connect(mixer, &AudioMixer::changed, broadcaster,
+			 [mixer, broadcaster] { broadcaster->setRecordTracks(mixer->usedTracks()); });
 	auto *moments = new Moments;
 	const QString momentsPath = QFileInfo(projectPath).absolutePath() + "/moments.json";
 	if (!useDemo)

@@ -65,6 +65,10 @@ public:
 	QString lastRecording() const { return m_lastRecording; }
 	// Also record the vertical 9:16 picture, in a second file.
 	bool recordVertical() const { return m_recordVertical; }
+	// Separate sound tracks in the recording (bit k = track k+1; track 1, the
+	// full mix, is always there).
+	void setRecordTracks(uint32_t mask) { m_recordTracks = mask | 1u; }
+	uint32_t recordTracks() const { return m_recordTracks; }
 	void setRecordVertical(bool on) { m_recordVertical = on; }
 
 	// Moments forts ----------------------------------------------------------
@@ -106,6 +110,8 @@ private:
 	obs_encoder_t *m_vvenc = nullptr, *m_recVVenc = nullptr;
 	obs_output_t *m_recVOutput = nullptr;
 	bool m_recordVertical = false;
+	uint32_t m_recordTracks = 1;
+	obs_encoder_t *m_trackAenc[6] = {};
 	obs_output_t *m_replay = nullptr, *m_replayV = nullptr;
 	int m_momentSec = 30;
 	QString m_videoEncoderId;

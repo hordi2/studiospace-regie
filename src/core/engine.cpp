@@ -2,6 +2,7 @@
 #include "transitions.h"
 #include "overlaysource.h"
 #include "vertical.h"
+#include "deskinput.h"
 #include "platform.h"
 #include "appsettings.h"
 #include <QCoreApplication>
@@ -116,6 +117,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	transitions::registerAll();
 	overlay_source::registerSource();
 	Vertical::registerSource();
+	desk::registerSource();
 
 	return true;
 }
@@ -126,6 +128,7 @@ void Engine::stop()
 		return;
 	for (uint32_t ch = 0; ch < MAX_CHANNELS; ++ch)
 		obs_set_output_source(ch, nullptr);
+	desk::shutdown();
 	obs_shutdown();
 	m_started = false;
 }

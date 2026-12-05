@@ -2,9 +2,12 @@
 #include "i18n.h"
 #include "core/audiomixer.h"
 #include "core/sourcecatalog.h"
+#include "core/deskinput.h"
 #include "theme.h"
 #include "vumeter.h"
+#include <QCheckBox>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
@@ -50,11 +53,14 @@ QPushButton#mute, QPushButton#listen, QPushButton#fx { background-color: transpa
 QPushButton#mute:checked { background-color: #FF3D57; border-color: #FF3D57; }
 QPushButton#listen:checked { background-color: #7EA6FF; border-color: #7EA6FF; color: #070B24; }
 QPushButton#fx:checked { background-color: #1A5BFF; border-color: #1A5BFF; }
+QPushButton#track { background-color: transparent; border: 1px dashed rgba(126,166,255,0.45); border-radius: 11px; padding: 4px 8px; font-weight: 600; font-size: 11px; color: #7EA6FF; }
+QPushButton#track[on="true"] { background-color: #7EA6FF; border: 1px solid #7EA6FF; color: #070B24; }
 QPushButton#remove { background: transparent; border: none; color: rgba(255,255,255,0.45); font-size: 11px; }
 QPushButton#remove:hover { color: #FF3D57; }
+QPushButton#pillPrimary { background: #1A5BFF; border: none; border-radius: 15px; padding: 7px 16px; font-weight: 700; }
 QScrollArea { background: transparent; border: none; }
 )");
-	resize(1240, 660);
+	resize(1240, 720);
 
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(22, 18, 22, 18);
@@ -62,7 +68,9 @@ QScrollArea { background: transparent; border: none; }
 	auto *head = new QHBoxLayout;
 	head->addWidget(lbl(T("Console <b>audio</b>"), "h1"));
 	head->addStretch();
-	head->addWidget(lbl(T("Les micros sont toujours dans le mix · le son d'un plan suit l'image"), "muted"));
+	head->addWidget(lbl(T("Les micros sont toujours dans le mix · le son d'un plan suit l'image · "
+			      "une piste séparée va aussi seule dans l'enregistrement"),
+			    "muted"));
 	root->addLayout(head);
 
 	auto *body = new QHBoxLayout;
@@ -181,6 +189,36 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 	btns->addWidget(listen);
 	v->addLayout(btns);
 
+	// Separate track in the recording, for editing.
+	const int t = AudioMixer::track(src);
+	auto *track = new QPushButton(t ? QString(T("Piste séparée %1")).arg(t) : T("Piste : mix seul"));
+	track->setObjectName("track");
+	track->setProperty("on", t != 0);
+	track->setCursor(Qt::PointingHandCursor);
+	track->setToolTip(T("Le mix complet est toujours la piste 1 de l'enregistrement. Une piste séparée garde "
+			    "aussi cette voix seule, pour le montage."));
+	connect(track, &QPushButton::clicked, this, [this, src, track] {
+		QMenu menu(this);
+		const int cur = AudioMixer::track(src);
+		auto *mixOnly = menu.addAction(T("Seulement dans le mix"));
+		mixOnly->setCheckable(true);
+		mixOnly->setChecked(cur == 0);
+		connect(mixOnly, &QAction::triggered, this, [this, src] {
+			QTimer::singleShot(0, m_mixer, [m = m_mixer, src] { m->setTrack(src, 0); });
+		});
+		menu.addSeparator();
+		for (int k = 2; k <= AudioMixer::kMaxTrack; ++k) {
+			auto *a = menu.addAction(QString(T("Piste séparée %1")).arg(k));
+			a->setCheckable(true);
+			a->setChecked(cur == k);
+			connect(a, &QAction::triggered, this, [this, src, k] {
+				QTimer::singleShot(0, m_mixer, [m = m_mixer, src, k] { m->setTrack(src, k); });
+			});
+		}
+		menu.exec(track->mapToGlobal(QPoint(0, track->height() + 2)));
+	});
+	v->addWidget(track);
+
 	for (int e = 0; e < AudioMixer::EffectCount; ++e) {
 		auto *fx = new QPushButton(AudioMixer::effectLabel(AudioMixer::Effect(e)));
 		fx->setObjectName("fx");
@@ -225,5 +263,68 @@ void AudioConsole::addMicMenu()
 		auto *a = menu.addAction(c.sourceId.isEmpty() ? c.missing : T("Aucun micro trouvé. Branchez-le puis réessayez."));
 		a->setEnabled(false);
 	}
+	// A digital desk: one USB cable, many separate inputs.
+	menu.addSeparator();
+	QMenu *deskMenu = menu.addMenu(T("Console numérique (plusieurs entrées sur un câble)"));
+	const auto desks = desk::devices();
+	for (const desk::Device &d : desks)
+		deskMenu->addAction(QString(T("%1 · %2 entrées")).arg(d.name).arg(d.channels), this,
+				    [this, d] { addDesk(d.name, d.channels); });
+	if (desks.isEmpty())
+		deskMenu->addAction(T("Aucune console trouvée. Branchez-la en USB puis réessayez."))->setEnabled(false);
 	menu.exec(QCursor::pos());
+}
+
+void AudioConsole::addDesk(const QString &device, int channels)
+{
+	QDialog dlg(this);
+	dlg.setWindowTitle(T("Console numérique"));
+	dlg.setStyleSheet(styleSheet());
+	auto *v = new QVBoxLayout(&dlg);
+	v->setContentsMargins(22, 18, 22, 18);
+	v->setSpacing(12);
+	v->addWidget(lbl(QString(T("<b>%1</b>")).arg(device.toHtmlEscaped()), "h1"));
+	auto *help = lbl(T("Cochez les entrées branchées. Chacune devient une tranche de la console, avec son "
+			   "volume, ses effets et sa piste séparée."),
+			 "muted");
+	help->setWordWrap(true);
+	v->addWidget(help);
+	auto *grid = new QGridLayout;
+	grid->setSpacing(8);
+	QVector<QCheckBox *> boxes;
+	for (int i = 0; i < channels; ++i) {
+		auto *b = new QCheckBox(QString(T("Entrée %1")).arg(i + 1));
+		b->setChecked(i < 8);
+		grid->addWidget(b, i / 4, i % 4);
+		boxes << b;
+	}
+	v->addLayout(grid);
+	auto *stereo = new QCheckBox(T("Par paires en stéréo (1-2, 3-4…), pour les instruments et la musique"));
+	v->addWidget(stereo);
+	auto *foot = new QHBoxLayout;
+	foot->addStretch();
+	auto *cancel = new QPushButton(T("Annuler"));
+	cancel->setObjectName("pill");
+	auto *ok = new QPushButton(T("Ajouter les entrées"));
+	ok->setObjectName("pillPrimary");
+	connect(cancel, &QPushButton::clicked, &dlg, &QDialog::reject);
+	connect(ok, &QPushButton::clicked, &dlg, &QDialog::accept);
+	foot->addWidget(cancel);
+	foot->addWidget(ok);
+	v->addLayout(foot);
+	if (dlg.exec() != QDialog::Accepted)
+		return;
+	QVector<int> chosen;
+	for (int i = 0; i < boxes.size(); ++i) {
+		if (!boxes[i]->isChecked())
+			continue;
+		if (stereo->isChecked()) {
+			const int first = i - i % 2;
+			if (!chosen.contains(first))
+				chosen << first;
+		} else {
+			chosen << i;
+		}
+	}
+	m_mixer->addDeskInputs(device, chosen, stereo->isChecked());
 }

@@ -1,6 +1,7 @@
 #include "audiomixer.h"
 #include "ui/i18n.h"
 #include "sourcecatalog.h"
+#include "deskinput.h"
 #include "studio.h"
 #include <QDir>
 #include <QFileInfo>
@@ -18,6 +19,7 @@ static const char *kEffectNames[] = {"StudioSpace · Débruiteur", "StudioSpace 
 AudioMixer::AudioMixer(Studio *studio, QObject *parent) : QObject(parent), m_studio(studio)
 {
 	connect(studio, &Studio::shotsChanged, this, &AudioMixer::changed);
+	connect(this, &AudioMixer::changed, this, &AudioMixer::applyTracks);
 	obs_add_raw_audio_callback(0, nullptr, &AudioMixer::onMix, this);
 }
 
@@ -65,6 +67,59 @@ bool AudioMixer::addMic(const QString &name, const QString &deviceId)
 	return true;
 }
 
+int AudioMixer::addDeskInputs(const QString &device, const QVector<int> &channels, bool stereo)
+{
+	int added = 0;
+	for (int ch : channels) {
+		if (m_mics.size() >= kMaxMics)
+			break;
+		const QString name = stereo ? QString(T("Entrées %1-%2")).arg(ch + 1).arg(ch + 2)
+					    : QString(T("Entrée %1")).arg(ch + 1);
+		if (obs_source_t *src = desk::createInput(name, device, ch, stereo)) {
+			attachMic(src);
+			++added;
+		}
+	}
+	if (added)
+		emit changed();
+	return added;
+}
+
+int AudioMixer::track(obs_source_t *s)
+{
+	obs_data_t *p = obs_source_get_private_settings(s);
+	const int t = int(obs_data_get_int(p, "studiospace_piste"));
+	obs_data_release(p);
+	return t >= 2 && t <= kMaxTrack ? t : 0;
+}
+
+void AudioMixer::setTrack(obs_source_t *s, int t)
+{
+	obs_data_t *p = obs_source_get_private_settings(s);
+	obs_data_set_int(p, "studiospace_piste", t);
+	obs_data_release(p);
+	applyTracks();
+	emit changed();
+}
+
+uint32_t AudioMixer::usedTracks() const
+{
+	uint32_t mask = 1;
+	for (const Strip &st : strips())
+		if (const int t = track(st.source))
+			mask |= 1u << (t - 1);
+	return mask;
+}
+
+void AudioMixer::applyTracks()
+{
+	// Every strip is in the mix (track 1); a separate track gets that strip only.
+	for (const Strip &st : strips()) {
+		const int t = track(st.source);
+		obs_source_set_audio_mixers(st.source, 1u | (t ? 1u << (t - 1) : 0u));
+	}
+}
+
 void AudioMixer::attachMic(obs_source_t *src)
 {
 	m_mics.push_back(src);
@@ -93,7 +148,10 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 {
 	QVector<Strip> out;
 	for (int i = 0; i < m_mics.size(); ++i)
-		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])), "Micro", i};
+		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])),
+			     QString(obs_source_get_id(m_mics[i])) == "studiospace_desk_input" ? T("Console numérique")
+												  : T("Micro"),
+			     i};
 	QVector<obs_source_t *> seen;
 	for (const Shot &s : m_studio->shots()) {
 		// One strip per input, even when several shots (views, compositions) use it.

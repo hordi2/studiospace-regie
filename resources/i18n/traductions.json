@@ -1562,5 +1562,73 @@
  "Moment fort %1": {
   "en": "Highlight %1",
   "es": "Momento destacado %1"
+ },
+ "Les micros sont toujours dans le mix · le son d'un plan suit l'image · une piste séparée va aussi seule dans l'enregistrement": {
+  "en": "Mics are always in the mix · a shot's sound follows the picture · a separate track also goes alone into the recording",
+  "es": "Los micros siempre están en la mezcla · el sonido de un plano sigue a la imagen · una pista separada también va sola a la grabación"
+ },
+ "Piste séparée %1": {
+  "en": "Separate track %1",
+  "es": "Pista separada %1"
+ },
+ "Piste : mix seul": {
+  "en": "Track: mix only",
+  "es": "Pista: solo mezcla"
+ },
+ "Le mix complet est toujours la piste 1 de l'enregistrement. Une piste séparée garde aussi cette voix seule, pour le montage.": {
+  "en": "The full mix is always track 1 of the recording. A separate track also keeps this voice alone, for editing.",
+  "es": "La mezcla completa es siempre la pista 1 de la grabación. Una pista separada guarda también esta voz sola, para la edición."
+ },
+ "Seulement dans le mix": {
+  "en": "Only in the mix",
+  "es": "Solo en la mezcla"
+ },
+ "Console numérique (plusieurs entrées sur un câble)": {
+  "en": "Digital mixer (several inputs on one cable)",
+  "es": "Mesa digital (varias entradas en un cable)"
+ },
+ "%1 · %2 entrées": {
+  "en": "%1 · %2 inputs",
+  "es": "%1 · %2 entradas"
+ },
+ "Aucune console trouvée. Branchez-la en USB puis réessayez.": {
+  "en": "No mixer found. Plug it in by USB and try again.",
+  "es": "No se encontró ninguna mesa. Conéctela por USB e inténtelo de nuevo."
+ },
+ "Console numérique": {
+  "en": "Digital mixer",
+  "es": "Mesa digital"
+ },
+ "<b>%1</b>": {
+  "en": "<b>%1</b>",
+  "es": "<b>%1</b>"
+ },
+ "Cochez les entrées branchées. Chacune devient une tranche de la console, avec son volume, ses effets et sa piste séparée.": {
+  "en": "Tick the connected inputs. Each becomes a console strip, with its own volume, effects and separate track.",
+  "es": "Marque las entradas conectadas. Cada una se convierte en un canal de la consola, con su volumen, sus efectos y su pista separada."
+ },
+ "Entrée %1": {
+  "en": "Input %1",
+  "es": "Entrada %1"
+ },
+ "Par paires en stéréo (1-2, 3-4…), pour les instruments et la musique": {
+  "en": "Stereo pairs (1-2, 3-4…), for instruments and music",
+  "es": "En pares estéreo (1-2, 3-4…), para instrumentos y música"
+ },
+ "Annuler": {
+  "en": "Cancel",
+  "es": "Cancelar"
+ },
+ "Ajouter les entrées": {
+  "en": "Add the inputs",
+  "es": "Añadir las entradas"
+ },
+ "Console de test (8 entrées)": {
+  "en": "Test mixer (8 inputs)",
+  "es": "Mesa de prueba (8 entradas)"
+ },
+ "Entrées %1-%2": {
+  "en": "Inputs %1-%2",
+  "es": "Entradas %1-%2"
  }
 }
