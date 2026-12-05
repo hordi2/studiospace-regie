@@ -61,6 +61,12 @@ QLabel#tileNumber { background: rgba(7,11,36,0.75); border-radius: 9px; padding:
 QPushButton#tab { background: transparent; border: 1px solid rgba(126,166,255,0.35); border-radius: 13px; padding: 4px 16px; min-height: 18px; font-weight: 600; }
 QPushButton#tab:checked { background: #1A5BFF; border-color: #1A5BFF; }
 
+QPushButton#addTile { background: transparent; border: 2px dashed rgba(126,166,255,0.45); border-radius: 14px; font-weight: 700; color: #7EA6FF; }
+QPushButton#addTile:hover { border-color: #7EA6FF; background: rgba(26,91,255,0.12); }
+QMenu { background: #0D1846; border: 1px solid #1A5BFF; padding: 6px; }
+QMenu::item { padding: 6px 18px; border-radius: 8px; }
+QMenu::item:selected { background: #1A5BFF; }
+
 /* Toggle */
 QCheckBox::indicator { width: 34px; height: 18px; border-radius: 9px; background: rgba(126,166,255,0.3); }
 QCheckBox::indicator:checked { background: #7EA6FF; }

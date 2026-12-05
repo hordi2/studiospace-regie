@@ -40,6 +40,12 @@ public:
 	int addShot(const QString &name, const QString &subtitle, const QString &group,
 		    obs_source_t *input);
 	void addTestShots(int count, const QString &media = {});
+	void removeShot(int i);
+	void renameShot(int i, const QString &name);
+
+	// Project file: shots and their inputs, saved between sessions.
+	bool save(const QString &path) const;
+	bool load(const QString &path);
 	const QVector<Shot> &shots() const { return m_shots; }
 	QStringList groups() const;
 	obs_source_t *shotSource(int i) const;

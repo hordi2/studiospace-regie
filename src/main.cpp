@@ -8,6 +8,7 @@
 #include <QElapsedTimer>
 #include <QMessageBox>
 #include <QTimer>
+#include <QStandardPaths>
 
 int main(int argc, char **argv)
 {
@@ -22,13 +23,14 @@ int main(int argc, char **argv)
 	cli.addVersionOption();
 	QCommandLineOption res("resolution", "Format du programme, ex. 1920x1080 ou 3840x2160.", "LxH", "1920x1080");
 	QCommandLineOption fps("fps", "Images par seconde.", "n", "60");
-	QCommandLineOption sources("sources", "Nombre de plans de test.", "n", "8");
+	QCommandLineOption sources("sources", "Nombre de plans de test (avec --demo).", "n", "8");
+	QCommandLineOption demo("demo", "Démarre avec des plans de test au lieu du projet enregistré.");
 	QCommandLineOption media("media", "Fichier vidéo lu en boucle par chaque plan de test.", "fichier");
 	QCommandLineOption bench("bench", "Mesure sans fenêtre pendant n secondes, puis quitte.", "n");
 	QCommandLineOption report("report", "Chemin du rapport JSON de mesure.", "fichier", "rapport_p1.json");
 	QCommandLineOption snap("snapshot", "Enregistre une image du programme (PNG) et quitte.", "fichier");
 	QCommandLineOption shot("screenshot", "Enregistre une capture de la fenêtre (PNG) et quitte.", "fichier");
-	cli.addOptions({res, fps, sources, media, bench, report, snap, shot});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot});
 	cli.process(app);
 
 	EngineSettings s;
@@ -50,9 +52,18 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	// Until the sources screen exists (step 2), the régie starts with test shots.
 	auto *studio = new Studio(s.width, s.height);
-	studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
+	const bool headless = cli.isSet(bench) || cli.isSet(snap);
+	const bool useDemo = cli.isSet(demo) || headless;
+	const QString projectPath =
+		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
+	if (useDemo)
+		studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
+	else
+		studio->load(projectPath);
+	// The project is saved after every change and when the app closes.
+	if (!useDemo)
+		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
 
 	int code = 0;
 	if (cli.isSet(snap)) {
@@ -75,6 +86,8 @@ int main(int argc, char **argv)
 		}
 		code = app.exec();
 	}
+	if (!useDemo)
+		studio->save(projectPath);
 	delete studio;
 	return code;
 }

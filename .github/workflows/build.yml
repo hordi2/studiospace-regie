@@ -44,7 +44,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: obs-install
-          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v2
+          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v3
 
       - name: Build libobs ${{ env.OBS_VERSION }}
         if: steps.obs-cache.outputs.cache-hit != 'true'
@@ -60,8 +60,19 @@ jobs:
           # "Development" = headers, import libraries and the CMake package of libobs.
           cmake --install obs-src/build --config RelWithDebInfo --component Development --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
           cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
-          echo "---- build tree"
-          find obs-src/build -maxdepth 7 \( -name "libobs*" -o -name "obs.dll" -o -name "obs.lib" -o -name "*.plugin" -o -name "*Config.cmake" -o -name "obsconfig.h" \) | grep -v CMakeFiles | head -80
+          # libobs' CMake package needs obs-deps (SIMDe, FFmpeg...) next to it.
+          mkdir -p obs-install/deps obs-install/runtime
+          for d in obs-src/.deps/obs-deps-*; do
+            case "$d" in *qt*) ;; *) cp -R "$d" obs-install/deps/ ;; esac
+          done
+          # Runtime files for the downloadable app: plugins, graphics modules, data.
+          if [ -d obs-src/build/rundir/RelWithDebInfo ]; then
+            cp -R obs-src/build/rundir/RelWithDebInfo/. obs-install/runtime/
+          fi
+          find obs-src/build -path '*RelWithDebInfo/*.plugin' -maxdepth 5 -prune -exec cp -R {} obs-install/runtime/ \; 2>/dev/null || true
+          find obs-src/build -name 'libobs-*.dylib' -path '*RelWithDebInfo*' -exec cp {} obs-install/runtime/ \; 2>/dev/null || true
+          echo "---- deps"; ls obs-install/deps
+          echo "---- runtime"; find obs-install/runtime -maxdepth 2 | head -60
 
       - name: Show libobs install layout
         shell: bash
@@ -74,8 +85,10 @@ jobs:
           # macOS: libobs ships as a framework, its CMake package sits inside it.
           FW="$GITHUB_WORKSPACE/obs-install/Frameworks/libobs.framework/Resources/cmake"
           [ -d "$FW" ] && EXTRA+=("-Dlibobs_DIR=$FW")
+          PREFIX="$GITHUB_WORKSPACE/obs-install;$QT_ROOT_DIR"
+          for d in "$GITHUB_WORKSPACE"/obs-install/deps/*; do PREFIX="$PREFIX;$d"; done
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${EXTRA[@]}" \
-            -DCMAKE_PREFIX_PATH="$GITHUB_WORKSPACE/obs-install;$QT_ROOT_DIR"
+            -DCMAKE_PREFIX_PATH="$PREFIX"
           cmake --build build --config Release --parallel
 
       - name: Upload

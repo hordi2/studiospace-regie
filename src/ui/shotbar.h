@@ -18,7 +18,10 @@ public:
 signals:
 	void clicked(int index);
 	void doubleClicked(int index);
+	void renameRequested(int index);
+	void removeRequested(int index);
 protected:
+	void contextMenuEvent(class QContextMenuEvent *e) override;
 	void mousePressEvent(class QMouseEvent *e) override;
 	void mouseDoubleClickEvent(class QMouseEvent *e) override;
 private:
@@ -32,6 +35,8 @@ class ShotBar : public QFrame {
 	Q_OBJECT
 public:
 	explicit ShotBar(Studio *studio, QWidget *parent = nullptr);
+signals:
+	void addRequested();
 private:
 	void rebuild();
 	void refreshStates();

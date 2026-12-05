@@ -1,5 +1,7 @@
 #include "studio.h"
 #include <QMetaObject>
+#include <QDir>
+#include <QFileInfo>
 #include <algorithm>
 
 // Charter colours for the simulated cameras (ABGR as libobs expects).
@@ -28,8 +30,10 @@ Studio::~Studio()
 	signal_handler_disconnect(obs_source_get_signal_handler(m_transition), "transition_stop",
 				  &Studio::onTransitionStop, this);
 	obs_source_release(m_transition);
-	for (Shot &s : m_shots)
+	for (Shot &s : m_shots) {
+		obs_source_dec_active(obs_scene_get_source(s.scene));
 		obs_scene_release(s.scene);
+	}
 }
 
 int Studio::addShot(const QString &name, const QString &subtitle, const QString &group,
@@ -42,6 +46,9 @@ int Studio::addShot(const QString &name, const QString &subtitle, const QString 
 		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
 		obs_sceneitem_set_bounds(item, &bounds);
 	}
+	// In a régie every input stays live, not only the one on air: cameras,
+	// phones and media keep playing so their tiles and the preview move.
+	obs_source_inc_active(obs_scene_get_source(s.scene));
 	m_shots.push_back(s);
 	const int index = int(m_shots.size()) - 1;
 	emit shotsChanged();
@@ -206,4 +213,100 @@ void Studio::addMarker(Marker::Kind kind)
 		 m_program >= 0 ? m_shots[m_program].name : QString()};
 	m_markers.push_back(m);
 	emit markerAdded(m);
+}
+
+void Studio::removeShot(int i)
+{
+	if (i < 0 || i >= m_shots.size() || inTransition())
+		return;
+	const bool wasProgram = i == m_program;
+	obs_source_dec_active(obs_scene_get_source(m_shots[i].scene));
+	obs_scene_release(m_shots[i].scene);
+	m_shots.removeAt(i);
+	auto shift = [i](int v) { return v > i ? v - 1 : (v == i ? -1 : v); };
+	m_program = shift(m_program);
+	m_preview = shift(m_preview);
+	if (m_shots.isEmpty()) {
+		obs_transition_set(m_transition, nullptr);
+		m_program = m_preview = -1;
+	} else if (wasProgram || m_program < 0) {
+		m_program = -1;
+		takeProgram(m_preview >= 0 ? m_preview : 0);
+	}
+	if (m_preview < 0 && !m_shots.isEmpty())
+		m_preview = m_program;
+	emit shotsChanged();
+	emit programChanged(m_program);
+	emit previewChanged(m_preview);
+}
+
+void Studio::renameShot(int i, const QString &name)
+{
+	if (i < 0 || i >= m_shots.size() || name.trimmed().isEmpty())
+		return;
+	m_shots[i].name = name.trimmed();
+	emit shotsChanged();
+}
+
+bool Studio::save(const QString &path) const
+{
+	obs_data_t *root = obs_data_create();
+	obs_data_array_t *arr = obs_data_array_create();
+	for (const Shot &s : m_shots) {
+		obs_data_t *item = obs_data_create();
+		obs_data_set_string(item, "name", s.name.toUtf8().constData());
+		obs_data_set_string(item, "subtitle", s.subtitle.toUtf8().constData());
+		obs_data_set_string(item, "group", s.group.toUtf8().constData());
+		if (s.input) {
+			obs_data_t *src = obs_save_source(s.input);
+			obs_data_set_obj(item, "input", src);
+			obs_data_release(src);
+		}
+		obs_data_array_push_back(arr, item);
+		obs_data_release(item);
+	}
+	obs_data_set_array(root, "shots", arr);
+	obs_data_set_int(root, "program", m_program);
+	obs_data_set_int(root, "preview", m_preview);
+	obs_data_set_string(root, "transition", m_transitionId.toUtf8().constData());
+	obs_data_set_int(root, "duration_ms", m_durationMs);
+	obs_data_array_release(arr);
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
+	obs_data_release(root);
+	return ok;
+}
+
+bool Studio::load(const QString &path)
+{
+	obs_data_t *root = obs_data_create_from_json_file_safe(path.toUtf8().constData(), "bak");
+	if (!root)
+		return false;
+	obs_data_array_t *arr = obs_data_get_array(root, "shots");
+	const size_t n = obs_data_array_count(arr);
+	for (size_t i = 0; i < n; ++i) {
+		obs_data_t *item = obs_data_array_item(arr, i);
+		obs_data_t *srcData = obs_data_get_obj(item, "input");
+		obs_source_t *src = srcData ? obs_load_source(srcData) : nullptr;
+		addShot(QString::fromUtf8(obs_data_get_string(item, "name")),
+			QString::fromUtf8(obs_data_get_string(item, "subtitle")),
+			QString::fromUtf8(obs_data_get_string(item, "group")), src);
+		obs_source_release(src);
+		obs_data_release(srcData);
+		obs_data_release(item);
+	}
+	obs_data_array_release(arr);
+	setTransition(QString::fromUtf8(obs_data_get_string(root, "transition")));
+	if (const int d = int(obs_data_get_int(root, "duration_ms")))
+		m_durationMs = d;
+	const int pg = int(obs_data_get_int(root, "program"));
+	const int pv = int(obs_data_get_int(root, "preview"));
+	if (pg >= 0 && pg < m_shots.size() && pg != m_program) {
+		setPreview(pg);
+		cut();
+	}
+	if (pv >= 0 && pv < m_shots.size())
+		setPreview(pv);
+	obs_data_release(root);
+	return true;
 }

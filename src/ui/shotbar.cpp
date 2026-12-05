@@ -5,7 +5,11 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMouseEvent>
+#include <QContextMenuEvent>
+#include <QInputDialog>
+#include <QMenu>
 #include <QPushButton>
+#include <QLineEdit>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -57,6 +61,14 @@ void ShotTile::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	if (e->button() == Qt::LeftButton)
 		emit doubleClicked(m_index);
+}
+
+void ShotTile::contextMenuEvent(QContextMenuEvent *e)
+{
+	QMenu menu(this);
+	menu.addAction("Renommer…", this, [this] { emit renameRequested(m_index); });
+	menu.addAction("Retirer de la régie", this, [this] { emit removeRequested(m_index); });
+	menu.exec(e->globalPos());
 }
 
 ShotBar::ShotBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio(studio)
@@ -115,9 +127,29 @@ void ShotBar::rebuild()
 			m_studio->setPreview(idx);
 			m_studio->cut();
 		});
+		connect(t, &ShotTile::renameRequested, this, [this](int idx) {
+			bool ok = false;
+			const QString n = QInputDialog::getText(this, "Renommer", "Nom du plan",
+								QLineEdit::Normal, m_studio->shots()[idx].name, &ok);
+			if (ok)
+				m_studio->renameShot(idx, n);
+		});
+		connect(t, &ShotTile::removeRequested, m_studio, &Studio::removeShot);
+		t->setMaximumWidth(300);
 		m_tiles->addWidget(t, 1);
 		m_tileWidgets.push_back(t);
 	}
+	auto *add = new QPushButton("+\nAjouter\nune source");
+	add->setObjectName("addTile");
+	add->setCursor(Qt::PointingHandCursor);
+	add->setMinimumWidth(120);
+	add->setMaximumWidth(m_tileWidgets.isEmpty() ? 16777215 : 150);
+	add->setMinimumHeight(110);
+	add->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+	connect(add, &QPushButton::clicked, this, &ShotBar::addRequested);
+	m_tiles->addWidget(add, m_tileWidgets.isEmpty() ? 1 : 0);
+	if (!m_tileWidgets.isEmpty())
+		m_tiles->addStretch(1);
 	filter(m_group);
 	refreshStates();
 }

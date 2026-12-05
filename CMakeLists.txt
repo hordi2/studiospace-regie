@@ -9,19 +9,21 @@ set(CMAKE_AUTORCC ON)
 # libobs: either installed on the system (Linux) or the install prefix of the
 # obs-studio build made by CI (macOS / Windows), passed with CMAKE_PREFIX_PATH.
 find_package(libobs REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Widgets)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
 
 set(SOURCES
   src/main.cpp
   src/core/engine.cpp src/core/engine.h
   src/core/studio.cpp src/core/studio.h
   src/core/bench.cpp src/core/bench.h
+  src/core/sourcecatalog.cpp src/core/sourcecatalog.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
   src/ui/vumeter.cpp src/ui/vumeter.h
   src/ui/shotbar.cpp src/ui/shotbar.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
+  src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h
   resources/resources.qrc)
 
 if(APPLE)
@@ -35,7 +37,7 @@ endif()
 
 add_executable(studiospace ${SOURCES})
 target_include_directories(studiospace PRIVATE src)
-target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets)
+target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)
 
 if(APPLE)
   set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace")

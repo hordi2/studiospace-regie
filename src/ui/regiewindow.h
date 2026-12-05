@@ -28,6 +28,8 @@ private:
 	QWidget *buildTransitionPanel();
 	QWidget *buildAudioPanel();
 	void refreshTitles();
+	void rebuildAudio();
+	void openAddSource();
 	void refreshStatus();
 
 	Engine *m_engine;
@@ -40,4 +42,5 @@ private:
 	QSlider *m_tbar = nullptr;
 	QVector<QPushButton *> m_transitionButtons;
 	QPixmap m_ribbon;
+	class QHBoxLayout *m_meters = nullptr;
 };

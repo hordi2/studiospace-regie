@@ -1,0 +1,43 @@
+#pragma once
+#include "core/sourcecatalog.h"
+#include <QDialog>
+#include <obs.h>
+
+class Studio;
+class SourceDisplay;
+class QListWidget;
+class QLabel;
+class QLineEdit;
+class QComboBox;
+class QPushButton;
+class QStackedWidget;
+
+// "Ajouter une source" (interface v5, screen 8): choose a kind on the left,
+// a device in the middle, check the live preview on the right, add it.
+class AddSourceDialog : public QDialog {
+	Q_OBJECT
+public:
+	AddSourceDialog(Studio *studio, QWidget *parent = nullptr);
+	~AddSourceDialog() override;
+
+private:
+	void selectCategory(int row);
+	void selectDevice(const QString &value, const QString &label);
+	void refreshDevices();
+	void addToRegie();
+	void clearCandidate();
+
+	Studio *m_studio;
+	QVector<SourceCategory> m_categories;
+	int m_category = -1;
+	QListWidget *m_kinds;
+	QStackedWidget *m_middle;
+	QListWidget *m_devices;
+	QLabel *m_devicesTitle, *m_info, *m_phoneUrl;
+	QLineEdit *m_name;
+	QComboBox *m_group;
+	SourceDisplay *m_preview;
+	QPushButton *m_add;
+	obs_source_t *m_candidate = nullptr; // input being previewed, not yet in the régie
+	QString m_candidateValue;
+};

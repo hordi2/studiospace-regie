@@ -1,6 +1,7 @@
 #include "regiewindow.h"
 #include "core/engine.h"
 #include "core/studio.h"
+#include "addsourcedialog.h"
 #include "shotbar.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -65,6 +66,11 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, QWidget *parent)
 	v->addLayout(grid, 1);
 
 	auto *bar = new ShotBar(studio);
+	connect(bar, &ShotBar::addRequested, this, &RegieWindow::openAddSource);
+	connect(studio, &Studio::shotsChanged, this, [this] {
+		rebuildAudio();
+		refreshTitles();
+	});
 	bar->setMinimumHeight(170);
 	bar->setMaximumHeight(200);
 	v->addWidget(bar);
@@ -312,28 +318,51 @@ QWidget *RegieWindow::buildAudioPanel()
 	v->setSpacing(10);
 	v->addWidget(label("AUDIO", "eyebrow"));
 
-	auto *meters = new QHBoxLayout;
-	meters->setSpacing(6);
-	const auto &shots = m_studio->shots();
-	for (int i = 0; i < std::min<int>(int(shots.size()), 6); ++i) {
-		auto *col = new QVBoxLayout;
-		col->setSpacing(6);
-		auto *m = new VuMeter;
-		m->attach(shots[i].input);
-		col->addWidget(m, 1, Qt::AlignHCenter);
-		auto *name = label(shots[i].name, "muted");
-		name->setAlignment(Qt::AlignHCenter);
-		name->setStyleSheet("font-size:10px;");
-		col->addWidget(name);
-		meters->addLayout(col);
-	}
-	v->addLayout(meters, 1);
+	m_meters = new QHBoxLayout;
+	m_meters->setSpacing(6);
+	v->addLayout(m_meters, 1);
+	rebuildAudio();
 	auto *out = new QHBoxLayout;
 	out->addWidget(label("Sortie direct", "muted"));
 	out->addStretch();
 	out->addWidget(label("console complète : étape 3", "muted"));
 	v->addLayout(out);
 	return p;
+}
+
+void RegieWindow::rebuildAudio()
+{
+	if (!m_meters)
+		return;
+	while (QLayoutItem *it = m_meters->takeAt(0)) {
+		if (it->widget())
+			delete it->widget();
+		delete it;
+	}
+	const auto &shots = m_studio->shots();
+	int shown = 0;
+	for (int i = 0; i < shots.size() && shown < 6; ++i, ++shown) {
+		auto *col = new QWidget;
+		auto *cl = new QVBoxLayout(col);
+		cl->setContentsMargins(0, 0, 0, 0);
+		cl->setSpacing(6);
+		auto *m = new VuMeter;
+		m->attach(shots[i].input);
+		cl->addWidget(m, 1, Qt::AlignHCenter);
+		auto *name = label(shots[i].name, "muted");
+		name->setAlignment(Qt::AlignHCenter);
+		name->setStyleSheet("font-size:10px;");
+		cl->addWidget(name);
+		m_meters->addWidget(col);
+	}
+	if (!shown)
+		m_meters->addWidget(label("Aucune source pour l'instant", "muted"));
+}
+
+void RegieWindow::openAddSource()
+{
+	AddSourceDialog dlg(m_studio, this);
+	dlg.exec();
 }
 
 void RegieWindow::refreshTitles()
@@ -371,6 +400,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		m_studio->addMarker(Marker::Highlight);
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
+	} else if (k == Qt::Key_A) {
+		openAddSource();
 	} else {
 		QMainWindow::keyPressEvent(e);
 	}

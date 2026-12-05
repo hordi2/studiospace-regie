@@ -1,0 +1,32 @@
+#pragma once
+#include <obs.h>
+#include <QString>
+#include <QVector>
+
+// What the "Ajouter une source" screen can offer, mapped to libobs input
+// types per operating system.
+struct SourceCategory {
+	enum Kind { Devices, File, Network, Unavailable };
+	QString key;         // "camera", "ndi", "phone", "guest", "media", "screen"
+	QString label;       // "Caméra par câble"
+	QString description; // one line under the label
+	Kind kind = Devices;
+	QString sourceId;    // libobs input id available on this machine ("" = none)
+	QString deviceKey;   // settings key holding the device choice
+	QString missing;     // why it is unavailable, shown to the user
+};
+
+struct SourceDevice {
+	QString name; // shown to the user
+	QString value; // stored in the settings (string)
+};
+
+namespace catalog {
+QVector<SourceCategory> categories();
+// Devices the input type reports right now (cameras, NDI senders, screens).
+QVector<SourceDevice> devices(const SourceCategory &c);
+// Settings for a new input of this category using the chosen device / file / port.
+obs_data_t *settingsFor(const SourceCategory &c, const QString &value);
+// Address phones and encoders push to for the "phone" category.
+QString phoneUrl(int port);
+}
