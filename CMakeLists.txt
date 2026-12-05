@@ -20,6 +20,8 @@ set(SOURCES
   src/core/audiomixer.cpp src/core/audiomixer.h
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
+  src/core/overlaysource.cpp src/core/overlaysource.h
+  src/core/habillage.cpp src/core/habillage.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
@@ -30,6 +32,8 @@ set(SOURCES
   src/ui/audioconsole.cpp src/ui/audioconsole.h
   src/ui/scenedialogs.cpp src/ui/scenedialogs.h
   src/ui/diffusiondialog.cpp src/ui/diffusiondialog.h
+  src/ui/habillagedialog.cpp src/ui/habillagedialog.h
+  src/ui/projection.cpp src/ui/projection.h
   resources/resources.qrc)
 
 if(APPLE)

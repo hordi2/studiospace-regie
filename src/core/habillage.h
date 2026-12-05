@@ -1,0 +1,89 @@
+#pragma once
+#include <obs.h>
+#include <QElapsedTimer>
+#include <QImage>
+#include <QObject>
+#include <QPixmap>
+#include <QString>
+#include <QTimer>
+#include <QVector>
+
+class QPainter;
+
+// One graphic of the habillage. Every kind has a fixed place on the picture,
+// so only one graphic of each kind is on air at a time.
+enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker };
+
+struct Graphic {
+	GraphicKind kind = GraphicKind::NameBar;
+	QString title; // name, verse reference, ticker label, live tag text
+	QString text;  // role, verse text, subtitle line, ticker text
+	QString tag;   // small sticker (« Invité », « Verset »), subtitle language, logo file
+
+	// Live state (not saved).
+	bool onAir = false;
+	float anim = 0; // 0 hidden … 1 fully shown
+};
+
+// The habillage of the program: name bars, verses, subtitles, logo, live tag
+// and ticker. It is drawn by the app with QPainter in the charter style and
+// placed above the program on its own output channel, so the stream, the
+// recording and the program monitor all carry it, while the preview stays
+// clean. Graphics slide or fade in and out.
+class Habillage : public QObject {
+	Q_OBJECT
+public:
+	static constexpr uint32_t kChannel = 63; // above everything else
+
+	Habillage(uint32_t width, uint32_t height, QObject *parent = nullptr);
+	~Habillage() override;
+
+	static QString kindLabel(GraphicKind k);
+	static QString kindId(GraphicKind k);
+	static Graphic example(GraphicKind k);
+
+	const QVector<Graphic> &graphics() const { return m_graphics; }
+	int add(const Graphic &g);
+	void update(int i, const Graphic &g); // keeps the live state
+	void remove(int i);
+	void setOnAir(int i, bool on);
+	void toggle(int i) { setOnAir(i, !(i >= 0 && i < m_graphics.size() && m_graphics[i].onAir)); }
+	void hideAll();
+	int onAirOfKind(GraphicKind k) const;
+
+	// Message shown on the speaker's return screen only.
+	QString speakerNote() const { return m_note; }
+	void setSpeakerNote(const QString &n);
+
+	QSize canvasSize() const { return QSize(int(m_w), int(m_h)); }
+	QImage frame() const { return m_frame; }
+
+	// Draws the whole habillage, or one graphic fully shown (for the editor).
+	void paint(QPainter &p, const QSize &size) const;
+	void paintOne(QPainter &p, const QSize &size, const Graphic &g, float anim = 1) const;
+	// The verse alone, full screen, for the projection in the room.
+	void paintVerseFull(QPainter &p, const QSize &size, const Graphic *verse) const;
+
+	bool save(const QString &path) const;
+	bool load(const QString &path);
+
+signals:
+	void changed();      // list or texts changed: save
+	void onAirChanged(); // something went on or off air
+
+private:
+	void tick();
+	void render();
+	void ensureRunning();
+	float bottomInset(const QSize &size) const;
+
+	uint32_t m_w, m_h;
+	obs_source_t *m_source = nullptr;
+	QVector<Graphic> m_graphics;
+	QString m_note;
+	QImage m_frame;
+	QTimer m_timer;
+	QElapsedTimer m_clock;
+	qint64 m_lastTick = 0;
+	QPixmap m_logo, m_ribbon;
+};

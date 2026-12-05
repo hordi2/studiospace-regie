@@ -5,6 +5,8 @@
 #include "audioconsole.h"
 #include "scenedialogs.h"
 #include "diffusiondialog.h"
+#include "habillagedialog.h"
+#include "core/habillage.h"
 #include "core/broadcaster.h"
 #include <QMessageBox>
 #include <QStyle>
@@ -44,8 +46,9 @@ static QFrame *panel()
 }
 
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-			 QWidget *parent)
-	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster)
+			 Habillage *habillage, QWidget *parent)
+	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
+	  m_habillage(habillage)
 {
 	setWindowTitle("StudioSpace · Régie");
 	setStyleSheet(theme::styleSheet());
@@ -317,6 +320,25 @@ QWidget *RegieWindow::buildTransitionPanel()
 	dur->addWidget(durSlider, 1);
 	dur->addWidget(durLabel);
 	v->addLayout(dur);
+
+	// Habillage: one click puts a graphic on air or takes it off.
+	v->addSpacing(6);
+	auto *gh = new QHBoxLayout;
+	gh->addWidget(label("HABILLAGE", "eyebrow"));
+	gh->addStretch();
+	auto *studioBtn = new QPushButton("Studio · H");
+	studioBtn->setObjectName("pill");
+	studioBtn->setCursor(Qt::PointingHandCursor);
+	studioBtn->setToolTip("Ouvre le studio d'habillage (raccourci : H).");
+	connect(studioBtn, &QPushButton::clicked, this, &RegieWindow::openHabillage);
+	gh->addWidget(studioBtn);
+	v->addLayout(gh);
+	m_gfxGrid = new QGridLayout;
+	m_gfxGrid->setSpacing(8);
+	v->addLayout(m_gfxGrid);
+	connect(m_habillage, &Habillage::onAirChanged, this, &RegieWindow::rebuildGraphics);
+	connect(m_habillage, &Habillage::changed, this, &RegieWindow::rebuildGraphics);
+	rebuildGraphics();
 	v->addStretch();
 	return p;
 }
@@ -452,6 +474,40 @@ void RegieWindow::refreshStatus()
 	chip(m_liveChip, "●  EN DIRECT  " + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
 }
 
+void RegieWindow::rebuildGraphics()
+{
+	while (QLayoutItem *it = m_gfxGrid->takeAt(0)) {
+		delete it->widget();
+		delete it;
+	}
+	const auto &list = m_habillage->graphics();
+	const int shown = std::min<int>(int(list.size()), 6);
+	for (int i = 0; i < shown; ++i) {
+		const Graphic &g = list[i];
+		QString text = g.kind == GraphicKind::Subtitle ? g.text : g.title;
+		if (g.kind == GraphicKind::Logo || text.isEmpty())
+			text = Habillage::kindLabel(g.kind);
+		if (text.length() > 16)
+			text = text.left(15) + "…";
+		auto *b = new QPushButton(text);
+		b->setObjectName("gfxPill");
+		b->setCheckable(true);
+		b->setChecked(g.onAir);
+		b->setCursor(Qt::PointingHandCursor);
+		b->setToolTip(Habillage::kindLabel(g.kind) + (g.onAir ? " · à l'antenne" : " · cliquez pour afficher"));
+		connect(b, &QPushButton::clicked, this, [this, i] { m_habillage->toggle(i); });
+		m_gfxGrid->addWidget(b, i / 2, i % 2);
+	}
+	if (list.isEmpty())
+		m_gfxGrid->addWidget(label("Aucun graphique", "muted"), 0, 0);
+}
+
+void RegieWindow::openHabillage()
+{
+	HabillageDialog dlg(m_habillage, m_engine, m_broadcaster, this);
+	dlg.exec();
+}
+
 void RegieWindow::openDiffusion()
 {
 	DiffusionDialog dlg(m_broadcaster, this);
@@ -495,6 +551,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		toggleRecording();
 	} else if (k == Qt::Key_K) {
 		openCompose();
+	} else if (k == Qt::Key_H) {
+		openHabillage();
 	} else if (k == Qt::Key_V) {
 		openViewEditor(m_studio->preview());
 	} else {

@@ -6,6 +6,7 @@ class Engine;
 class Studio;
 class AudioMixer;
 class Broadcaster;
+class Habillage;
 class VuMeter;
 class SourceDisplay;
 class QLabel;
@@ -18,7 +19,7 @@ class RegieWindow : public QMainWindow {
 	Q_OBJECT
 public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-		    QWidget *parent = nullptr);
+		    Habillage *habillage, QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -40,11 +41,15 @@ private:
 	void toggleRecording();
 	void openViewEditor(int shot);
 	void refreshStatus();
+	void openHabillage();
+	void rebuildGraphics();
 
 	Engine *m_engine;
 	Studio *m_studio;
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
+	Habillage *m_habillage;
+	class QGridLayout *m_gfxGrid = nullptr;
 	QPushButton *m_recChip = nullptr, *m_liveChip = nullptr;
 	VuMeter *m_masterMeter = nullptr;
 	SourceDisplay *m_previewDisplay = nullptr;

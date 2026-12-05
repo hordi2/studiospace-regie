@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "transitions.h"
+#include "overlaysource.h"
 #include "platform.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -84,6 +85,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	obs_find_modules2(&loadModule, nullptr);
 	obs_post_load_modules();
 	transitions::registerAll();
+	overlay_source::registerSource();
 
 	return true;
 }
@@ -122,11 +124,12 @@ QString Engine::graphicsName() const
 	return n;
 }
 
-bool Engine::snapshot(const QString &path)
+QImage Engine::grabProgram(bool clean)
 {
 	const uint32_t w = m_settings.width, h = m_settings.height;
 	QImage img(int(w), int(h), QImage::Format_RGBA8888);
 	bool ok = false;
+	obs_source_t *program = clean ? obs_get_output_source(0) : nullptr;
 	obs_enter_graphics();
 	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
 	gs_stagesurf_t *stage = gs_stagesurface_create(w, h, GS_RGBA);
@@ -135,7 +138,12 @@ bool Engine::snapshot(const QString &path)
 		vec4_zero(&clear);
 		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
 		gs_ortho(0.0f, float(w), 0.0f, float(h), -100.0f, 100.0f);
-		obs_render_main_texture();
+		if (clean) {
+			if (program)
+				obs_source_video_render(program);
+		} else {
+			obs_render_main_texture();
+		}
 		gs_texrender_end(tr);
 		gs_stage_texture(stage, gs_texrender_get_texture(tr));
 		uint8_t *data;
@@ -150,5 +158,12 @@ bool Engine::snapshot(const QString &path)
 	gs_stagesurface_destroy(stage);
 	gs_texrender_destroy(tr);
 	obs_leave_graphics();
-	return ok && img.save(path);
+	obs_source_release(program);
+	return ok ? img : QImage();
+}
+
+bool Engine::snapshot(const QString &path)
+{
+	const QImage img = grabProgram(false);
+	return !img.isNull() && img.save(path);
 }

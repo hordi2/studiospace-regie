@@ -45,6 +45,8 @@ QPushButton#autoButton:pressed { background: #0E46D6; }
 QPushButton#pill { background: transparent; border: 1px solid rgba(126,166,255,0.45); border-radius: 15px; padding: 6px 14px; font-weight: 600; }
 QPushButton#pill:checked { background: #1A5BFF; border-color: #1A5BFF; }
 QPushButton#pill:disabled { color: rgba(255,255,255,0.35); border-color: rgba(126,166,255,0.18); }
+QPushButton#gfxPill { background: transparent; border: 1px solid rgba(126,166,255,0.45); border-radius: 13px; padding: 5px 10px; font-weight: 600; font-size: 12px; }
+QPushButton#gfxPill:checked { background: #FF3D57; border-color: #FF3D57; }
 QPushButton#marker { background: #7EA6FF; color: #070B24; border: none; border-radius: 14px; padding: 12px; font-weight: 700; font-size: 14px; }
 QPushButton#markerAlt { background: transparent; border: 1px solid rgba(126,166,255,0.45); border-radius: 14px; padding: 12px; font-weight: 700; font-size: 14px; }
 

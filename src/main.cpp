@@ -3,6 +3,7 @@
 #include "core/studio.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
+#include "core/habillage.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include <QApplication>
@@ -33,7 +34,9 @@ int main(int argc, char **argv)
 	QCommandLineOption report("report", "Chemin du rapport JSON de mesure.", "fichier", "rapport_p1.json");
 	QCommandLineOption snap("snapshot", "Enregistre une image du programme (PNG) et quitte.", "fichier");
 	QCommandLineOption shot("screenshot", "Enregistre une capture de la fenêtre (PNG) et quitte.", "fichier");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot});
+	QCommandLineOption onAir("antenne", "Graphiques d'habillage à afficher au démarrage, ex. nom,logo,direct.",
+				 "types");
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir});
 	cli.process(app);
 
 	EngineSettings s;
@@ -68,10 +71,22 @@ int main(int argc, char **argv)
 	auto *broadcaster = new Broadcaster;
 	const QString audioPath = QFileInfo(projectPath).absolutePath() + "/audio.json";
 	const QString diffusionPath = QFileInfo(projectPath).absolutePath() + "/diffusion.json";
+	const QString habillagePath = QFileInfo(projectPath).absolutePath() + "/habillage.json";
+	auto *habillage = new Habillage(s.width, s.height);
 	if (!useDemo) {
 		mixer->load(audioPath);
 		broadcaster->load(diffusionPath);
 	}
+	if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
+		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
+			habillage->add(Habillage::example(GraphicKind(k)));
+	if (cli.isSet(onAir))
+		for (const QString &id : cli.value(onAir).split(',', Qt::SkipEmptyParts))
+			for (int i = 0; i < habillage->graphics().size(); ++i)
+				if (Habillage::kindId(habillage->graphics()[i].kind) == id.trimmed()) {
+					habillage->setOnAir(i, true);
+					break;
+				}
 	// The project is saved after every change and when the app closes.
 	if (!useDemo) {
 		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
@@ -79,6 +94,8 @@ int main(int argc, char **argv)
 		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
 		QObject::connect(broadcaster, &Broadcaster::stateChanged,
 				 [broadcaster, diffusionPath] { broadcaster->save(diffusionPath); });
+		QObject::connect(habillage, &Habillage::changed,
+				 [habillage, habillagePath] { habillage->save(habillagePath); });
 	}
 
 	int code = 0;
@@ -91,7 +108,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer, broadcaster);
+		RegieWindow w(&engine, studio, mixer, broadcaster, habillage);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -106,7 +123,9 @@ int main(int argc, char **argv)
 		studio->save(projectPath);
 		mixer->save(audioPath);
 		broadcaster->save(diffusionPath);
+		habillage->save(habillagePath);
 	}
+	delete habillage;
 	delete broadcaster;
 	delete mixer;
 	delete studio;

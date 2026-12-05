@@ -1,5 +1,6 @@
 #pragma once
 #include <obs.h>
+#include <QImage>
 #include <QString>
 
 struct EngineSettings {
@@ -27,6 +28,8 @@ public:
 	QString graphicsName() const;
 	// Renders the current program into an image file (PNG), outside any window.
 	bool snapshot(const QString &path);
+	// The program as an image. clean = without the habillage on top.
+	QImage grabProgram(bool clean = false);
 
 private:
 	EngineSettings m_settings;
