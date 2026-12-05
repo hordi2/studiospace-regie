@@ -8,7 +8,7 @@ on:
 
 env:
   OBS_VERSION: "33.0.1"
-  QT_VERSION: "6.8.3"
+  QT_VERSION: "6.10.1"
 
 jobs:
   build:
@@ -32,6 +32,7 @@ jobs:
         if: runner.os == 'macOS'
         run: sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
 
+      # Qt 6.10: the macOS 26 SDK no longer has the AGL framework older Qt linked.
       - name: Qt
         uses: jurplel/install-qt-action@v4
         with:
