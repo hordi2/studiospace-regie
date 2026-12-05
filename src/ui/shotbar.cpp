@@ -27,6 +27,7 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 	v->addWidget(m_display, 1);
 
 	const Shot &s = studio->shots()[index];
+	m_single = s.layout.kind == "single" && s.input;
 	auto *row = new QHBoxLayout;
 	row->setContentsMargins(6, 0, 4, 0);
 	auto *texts = new QVBoxLayout;
@@ -66,6 +67,11 @@ void ShotTile::mouseDoubleClickEvent(QMouseEvent *e)
 void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 {
 	QMenu menu(this);
+	if (m_single) {
+		menu.addAction("Cadrer : zoom dans l'image…", this, [this] { emit frameRequested(m_index); });
+		menu.addAction("Dupliquer en nouvelle vue", this, [this] { emit viewRequested(m_index); });
+		menu.addSeparator();
+	}
 	menu.addAction("Renommer…", this, [this] { emit renameRequested(m_index); });
 	menu.addAction("Retirer de la régie", this, [this] { emit removeRequested(m_index); });
 	menu.exec(e->globalPos());
@@ -116,6 +122,13 @@ void ShotBar::rebuild()
 		m_tabs->addWidget(b);
 	}
 	m_tabs->addStretch();
+	auto *compose = new QPushButton("+ Composer un plan");
+	compose->setObjectName("pill");
+	compose->setCursor(Qt::PointingHandCursor);
+	compose->setToolTip("Duo, incrustation ou trio à partir de vos sources (touche K)");
+	connect(compose, &QPushButton::clicked, this, &ShotBar::composeRequested);
+	m_tabs->addWidget(compose);
+	m_tabs->addSpacing(12);
 	auto *hint = new QLabel("1-9 aperçu · Espace couper · Entrée auto");
 	hint->setObjectName("muted");
 	m_tabs->addWidget(hint);
@@ -134,7 +147,19 @@ void ShotBar::rebuild()
 			if (ok)
 				m_studio->renameShot(idx, n);
 		});
-		connect(t, &ShotTile::removeRequested, m_studio, &Studio::removeShot);
+		connect(t, &ShotTile::removeRequested, this, [this](int idx) {
+			// Queued: the tile that asked is destroyed by the rebuild.
+			QMetaObject::invokeMethod(m_studio, [s = m_studio, idx] { s->removeShot(idx); },
+						  Qt::QueuedConnection);
+		});
+		connect(t, &ShotTile::frameRequested, this, &ShotBar::frameRequested);
+		connect(t, &ShotTile::viewRequested, this, [this](int idx) {
+			QMetaObject::invokeMethod(this, [this, idx] {
+				const int n = m_studio->duplicateAsView(idx);
+				if (n >= 0)
+					emit frameRequested(n);
+			}, Qt::QueuedConnection);
+		});
 		t->setMaximumWidth(300);
 		m_tiles->addWidget(t, 1);
 		m_tileWidgets.push_back(t);

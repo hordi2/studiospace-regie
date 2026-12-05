@@ -20,12 +20,15 @@ signals:
 	void doubleClicked(int index);
 	void renameRequested(int index);
 	void removeRequested(int index);
+	void frameRequested(int index);
+	void viewRequested(int index);
 protected:
 	void contextMenuEvent(class QContextMenuEvent *e) override;
 	void mousePressEvent(class QMouseEvent *e) override;
 	void mouseDoubleClickEvent(class QMouseEvent *e) override;
 private:
 	int m_index;
+	bool m_single;
 	SourceDisplay *m_display;
 };
 
@@ -37,6 +40,8 @@ public:
 	explicit ShotBar(Studio *studio, QWidget *parent = nullptr);
 signals:
 	void addRequested();
+	void composeRequested();
+	void frameRequested(int index);
 private:
 	void rebuild();
 	void refreshStates();

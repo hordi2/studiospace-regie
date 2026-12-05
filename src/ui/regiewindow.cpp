@@ -3,6 +3,7 @@
 #include "core/studio.h"
 #include "addsourcedialog.h"
 #include "audioconsole.h"
+#include "scenedialogs.h"
 #include "core/audiomixer.h"
 #include "shotbar.h"
 #include "sourcedisplay.h"
@@ -69,6 +70,8 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, QWid
 
 	auto *bar = new ShotBar(studio);
 	connect(bar, &ShotBar::addRequested, this, &RegieWindow::openAddSource);
+	connect(bar, &ShotBar::composeRequested, this, &RegieWindow::openCompose);
+	connect(bar, &ShotBar::frameRequested, this, &RegieWindow::openViewEditor);
 	connect(studio, &Studio::shotsChanged, this, [this] {
 		rebuildAudio();
 		refreshTitles();
@@ -383,6 +386,20 @@ void RegieWindow::openAddSource()
 	dlg.exec();
 }
 
+void RegieWindow::openCompose()
+{
+	ComposeDialog dlg(m_studio, this);
+	dlg.exec();
+}
+
+void RegieWindow::openViewEditor(int shot)
+{
+	if (shot < 0 || shot >= m_studio->shots().size())
+		return;
+	ViewEditor dlg(m_studio, shot, this);
+	dlg.exec();
+}
+
 void RegieWindow::openAudioConsole()
 {
 	AudioConsole dlg(m_mixer, this);
@@ -429,6 +446,10 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openAddSource();
 	} else if (k == Qt::Key_C) {
 		openAudioConsole();
+	} else if (k == Qt::Key_K) {
+		openCompose();
+	} else if (k == Qt::Key_V) {
+		openViewEditor(m_studio->preview());
 	} else {
 		QMainWindow::keyPressEvent(e);
 	}

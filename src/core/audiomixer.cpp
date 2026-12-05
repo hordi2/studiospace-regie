@@ -93,9 +93,14 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 	QVector<Strip> out;
 	for (int i = 0; i < m_mics.size(); ++i)
 		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])), "Micro", i};
-	for (const Shot &s : m_studio->shots())
-		if (s.input && (obs_source_get_output_flags(s.input) & OBS_SOURCE_AUDIO))
-			out << Strip{s.input, s.name, "Suit l'image", -1};
+	QVector<obs_source_t *> seen;
+	for (const Shot &s : m_studio->shots()) {
+		// One strip per input, even when several shots (views, compositions) use it.
+		if (!s.input || seen.contains(s.input) || !(obs_source_get_output_flags(s.input) & OBS_SOURCE_AUDIO))
+			continue;
+		seen << s.input;
+		out << Strip{s.input, s.name, "Suit l'image", -1};
+	}
 	return out;
 }
 

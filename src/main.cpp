@@ -70,6 +70,7 @@ int main(int argc, char **argv)
 	// The project is saved after every change and when the app closes.
 	if (!useDemo) {
 		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
+		QObject::connect(studio, &Studio::layoutChanged, [studio, projectPath] { studio->save(projectPath); });
 		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
 	}
 

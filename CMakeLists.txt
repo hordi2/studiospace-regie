@@ -27,6 +27,7 @@ set(SOURCES
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h
   src/ui/audioconsole.cpp src/ui/audioconsole.h
+  src/ui/scenedialogs.cpp src/ui/scenedialogs.h
   resources/resources.qrc)
 
 if(APPLE)

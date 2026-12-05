@@ -33,6 +33,8 @@ private:
 	void rebuildAudio();
 	void openAddSource();
 	void openAudioConsole();
+	void openCompose();
+	void openViewEditor(int shot);
 	void refreshStatus();
 
 	Engine *m_engine;

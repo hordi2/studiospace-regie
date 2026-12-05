@@ -2,18 +2,32 @@
 #include <obs.h>
 #include <QElapsedTimer>
 #include <QObject>
+#include <QSize>
+#include <QTimer>
 #include <QString>
 #include <QStringList>
 #include <QVector>
 
 // A "plan": one shot the director can put on air (a camera, a phone, a media…).
 // Each shot is a libobs scene, so it can later hold several layers (habillage).
+// How a shot frames its input(s).
+//  - "single": one input; zoom / centre make a "view" (a zoom inside the
+//    picture, lossless as long as the input has the pixels).
+//  - "duo", "pip" (picture in picture), "trio": several inputs composed.
+struct ShotLayout {
+	QString kind = "single";
+	double zoom = 1.0;           // single only, 1 = whole picture
+	double cx = 0.5, cy = 0.5;   // single only, centre of the view in the input (0..1)
+};
+
 struct Shot {
 	QString name;     // "Plan large"
 	QString subtitle; // "CAM 1"
 	QString group;    // tab it belongs to: "Duo", "Gros plans"…
 	obs_scene_t *scene = nullptr;
 	obs_source_t *input = nullptr; // main input of the shot (not owned)
+	ShotLayout layout;
+	QSize applied;                 // input size the layout was last computed for
 };
 
 struct TransitionKind {
@@ -42,6 +56,18 @@ public:
 	void addTestShots(int count, const QString &media = {});
 	void removeShot(int i);
 	void renameShot(int i, const QString &name);
+
+	// Views and compositions (step 4) ------------------------------------
+	// New shot showing the same input as shot i, zoomed in: a second "camera"
+	// cut out of the first one.
+	int duplicateAsView(int i);
+	void setView(int i, double zoom, double cx, double cy);
+	// Largest zoom that still uses only real pixels of the input (>= 1).
+	double losslessZoom(int i) const;
+	// New shot composing several inputs: "duo", "pip" or "trio".
+	int addComposition(const QString &name, const QString &kind, const QVector<obs_source_t *> &inputs,
+			   const QString &group = "Compositions");
+	static int slotsFor(const QString &kind);
 
 	// Project file: shots and their inputs, saved between sessions.
 	bool save(const QString &path) const;
@@ -73,12 +99,16 @@ public:
 
 signals:
 	void shotsChanged();
+	void layoutChanged(); // a view was re-framed (saved, no need to rebuild tiles)
 	void previewChanged(int index);
 	void programChanged(int index);
 	void transitionChanged();
 	void markerAdded(const Marker &m);
 
 private:
+	int insertShot(const Shot &s);
+	void applyLayout(Shot &s, bool force);
+	void applyLayouts();
 	void takeProgram(int index);
 	static void onTransitionStop(void *data, calldata_t *cd);
 
@@ -92,4 +122,5 @@ private:
 	int m_pendingProgram = -1;
 	QVector<Marker> m_markers;
 	QElapsedTimer m_session;
+	QTimer m_layoutTimer; // re-frames shots whose input size changed (cameras start late)
 };
