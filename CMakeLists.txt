@@ -47,6 +47,7 @@ set(SOURCES
   resources/resources.qrc)
 
 if(APPLE)
+  enable_language(OBJC) # .m files of ggml (Metal) are Objective-C, not Objective-C++
   enable_language(OBJCXX)
   list(APPEND SOURCES src/core/platform_mac.mm)
 elseif(WIN32)
