@@ -171,3 +171,35 @@ jobs:
           name: StudioSpace-${{ runner.os }}
           path: dist/*.zip
           if-no-files-found: warn
+
+  # Every push on main refreshes the "Dernière version" download page.
+  publish:
+    name: Page de téléchargement
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release « derniere-version »
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -la dist
+          NOTES="Version de test construite automatiquement depuis main (${GITHUB_SHA::7}).
+
+          Mac (Apple Silicon) : StudioSpace-Mac.zip. Décompressez, glissez StudioSpace dans Applications. Au premier lancement : Réglages Système › Confidentialité et sécurité › Ouvrir quand même.
+          Windows 10/11 : StudioSpace-Windows.zip. Décompressez, lancez StudioSpace.exe. Si Windows affiche un avertissement : Informations complémentaires › Exécuter quand même."
+          if gh release view derniere-version >/dev/null 2>&1; then
+            gh release edit derniere-version --title "StudioSpace · dernière version" --notes "$NOTES" --prerelease
+
+            gh api -X PATCH repos/$GH_REPO/git/refs/tags/derniere-version -f sha=$GITHUB_SHA -F force=true >/dev/null || true
+          else
+            gh release create derniere-version --target "$GITHUB_SHA" --title "StudioSpace · dernière version" --notes "$NOTES" --prerelease
+          fi
+          gh release upload derniere-version dist/*.zip --clobber
