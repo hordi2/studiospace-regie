@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "transitions.h"
 #include "platform.h"
 #include <QCoreApplication>
 #include <QDir>
@@ -82,6 +83,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 
 	obs_find_modules2(&loadModule, nullptr);
 	obs_post_load_modules();
+	transitions::registerAll();
 
 	return true;
 }

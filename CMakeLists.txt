@@ -18,6 +18,7 @@ set(SOURCES
   src/core/bench.cpp src/core/bench.h
   src/core/sourcecatalog.cpp src/core/sourcecatalog.h
   src/core/audiomixer.cpp src/core/audiomixer.h
+  src/core/transitions.cpp src/core/transitions.h
   src/core/platform.h
   src/ui/theme.cpp src/ui/theme.h
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h

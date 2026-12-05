@@ -177,12 +177,12 @@ void Studio::onTransitionStop(void *data, calldata_t *)
 
 QVector<TransitionKind> Studio::transitionKinds()
 {
-	// "Ruban" (the StudioSpace ribbon stinger) and "Zoom" arrive with the
-	// transitions editor; until then Ruban uses a wipe.
-	return {{"wipe_transition", "Ruban"},
+	// Ruban and Zoom are StudioSpace's own transitions (core/transitions.cpp).
+	return {{"studiospace_ruban", "Ruban"},
 		{"fade_transition", "Fondu"},
 		{"slide_transition", "Glissé"},
-		{"swipe_transition", "Balayage"}};
+		{"swipe_transition", "Balayage"},
+		{"studiospace_zoom", "Zoom"}};
 }
 
 void Studio::setTransition(const QString &id)

@@ -288,11 +288,6 @@ QWidget *RegieWindow::buildTransitionPanel()
 		group->addButton(b);
 		kinds->addWidget(b, i / 3, i % 3);
 	}
-	auto *zoom = new QPushButton("Zoom");
-	zoom->setObjectName("pill");
-	zoom->setEnabled(false);
-	zoom->setToolTip("Arrive avec l'éditeur de transitions (étape 4).");
-	kinds->addWidget(zoom, list.size() / 3, list.size() % 3);
 	v->addLayout(kinds);
 
 	auto *dur = new QHBoxLayout;
