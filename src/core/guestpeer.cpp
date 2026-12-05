@@ -89,8 +89,9 @@ obs_source_t *GuestSink::getAudio()
 
 // ---------------------------------------------------------------------------
 
-GuestPeer::GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<GuestSink> sink, Events events)
-	: m_sink(std::move(sink)), m_events(std::move(events))
+GuestPeer::GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<GuestSink> sink, Events events,
+		     unsigned maxBitrate)
+	: m_sink(std::move(sink)), m_events(std::move(events)), m_maxBitrate(maxBitrate)
 {
 	std::random_device rd;
 	m_retSsrc = rd() | 1u;
@@ -103,7 +104,8 @@ GuestPeer::GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<Gue
 	m_pc = std::make_shared<rtc::PeerConnection>(cfg);
 
 	rtc::Description::Video v("video", rtc::Description::Direction::RecvOnly);
-	v.addH264Codec(kVideoPt);
+	// Level 5.2 so phones may send 1080p and 4K (the default 3.1 caps at 720p).
+	v.addH264Codec(kVideoPt, std::string("level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e034"));
 	m_video = m_pc->addTrack(v);
 	m_video->setMediaHandler(std::make_shared<rtc::RtcpReceivingSession>());
 	m_video->onMessage(
@@ -146,7 +148,7 @@ GuestPeer::GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<Gue
 		}
 		if (st == Connected) {
 			try {
-				m_video->requestBitrate(4000000);
+				m_video->requestBitrate(m_maxBitrate);
 			} catch (...) {
 			}
 			requestKeyframe();
@@ -173,7 +175,7 @@ void GuestPeer::openCodecs()
 	if (const AVCodec *c = avcodec_find_decoder(AV_CODEC_ID_H264)) {
 		m_vdec = avcodec_alloc_context3(c);
 		m_vdec->flags |= AV_CODEC_FLAG_LOW_DELAY;
-		m_vdec->thread_count = 2;
+		m_vdec->thread_count = 4;
 		m_vdec->thread_type = FF_THREAD_SLICE;
 		if (avcodec_open2(m_vdec, c, nullptr) < 0)
 			avcodec_free_context(&m_vdec);

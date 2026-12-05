@@ -125,6 +125,14 @@ int main(int argc, char **argv)
 		studio->addShot("Invité test", T("Invité à distance"), T("Avec invité"), g);
 		obs_source_release(g);
 		mixer->addGuestAudio("Invité test", "essai");
+		obs_data_t *dc = obs_data_create();
+		obs_data_set_string(dc, "room", "camera");
+		obs_data_set_string(dc, "mode", "camera");
+		obs_source_t *c = obs_source_create(guests::kVideoId, "Téléphone test", dc, nullptr);
+		obs_data_release(dc);
+		studio->addShot("Téléphone test", T("Caméra téléphone"), "", c);
+		obs_source_release(c);
+		fprintf(stderr, "LIEN CAMÉRA %s\n", guestHub->linkFor("camera", true).toUtf8().constData());
 		fprintf(stderr, "LIEN INVITÉ %s\n", guestHub->linkFor("essai").toUtf8().constData());
 	}
 	auto *broadcaster = new Broadcaster;

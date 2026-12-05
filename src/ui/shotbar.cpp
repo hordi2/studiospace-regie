@@ -4,6 +4,7 @@
 #include "sourcedisplay.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
+#include <algorithm>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QContextMenuEvent>
@@ -123,6 +124,22 @@ void ShotBar::rebuild()
 		m_tabs->addWidget(b);
 	}
 	m_tabs->addStretch();
+	// More shots than the width can hold: pages, so 20 cameras never widen the window.
+	m_prev = new QPushButton("◀");
+	m_next = new QPushButton("▶");
+	for (QPushButton *b : {m_prev, m_next}) {
+		b->setObjectName("pill");
+		b->setCursor(Qt::PointingHandCursor);
+		b->setFixedWidth(40);
+	}
+	m_pageLabel = new QLabel;
+	m_pageLabel->setObjectName("muted");
+	connect(m_prev, &QPushButton::clicked, this, [this] { --m_page; filter(m_group); });
+	connect(m_next, &QPushButton::clicked, this, [this] { ++m_page; filter(m_group); });
+	m_tabs->addWidget(m_prev);
+	m_tabs->addWidget(m_pageLabel);
+	m_tabs->addWidget(m_next);
+	m_tabs->addSpacing(12);
 	auto *compose = new QPushButton(T("+ Composer un plan"));
 	compose->setObjectName("pill");
 	compose->setCursor(Qt::PointingHandCursor);
@@ -182,11 +199,42 @@ void ShotBar::rebuild()
 
 void ShotBar::filter(const QString &group)
 {
+	if (group != m_group)
+		m_page = 0;
 	m_group = group;
+	QVector<ShotTile *> shown;
 	for (ShotTile *t : m_tileWidgets) {
 		const Shot &s = m_studio->shots()[t->index()];
-		t->setVisible(group.isEmpty() || s.group == group);
+		if (group.isEmpty() || s.group == group)
+			shown << t;
+		else
+			t->setVisible(false);
 	}
+	const int per = perPage();
+	const int pages = std::max(1, int((shown.size() + per - 1) / per));
+	m_page = std::clamp(m_page, 0, pages - 1);
+	for (int i = 0; i < shown.size(); ++i)
+		shown[i]->setVisible(i / per == m_page);
+	if (m_prev) {
+		m_prev->setVisible(pages > 1);
+		m_next->setVisible(pages > 1);
+		m_pageLabel->setVisible(pages > 1);
+		m_prev->setEnabled(m_page > 0);
+		m_next->setEnabled(m_page < pages - 1);
+		m_pageLabel->setText(QString("%1 / %2").arg(m_page + 1).arg(pages));
+	}
+}
+
+int ShotBar::perPage() const
+{
+	// Tiles are 150 to 300 px wide, 10 px apart, plus the "Ajouter" tile.
+	return std::max(1, (width() - 150) / 160);
+}
+
+void ShotBar::resizeEvent(QResizeEvent *e)
+{
+	QFrame::resizeEvent(e);
+	filter(m_group);
 }
 
 void ShotBar::refreshStates()

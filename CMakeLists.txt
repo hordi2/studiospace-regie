@@ -42,7 +42,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 
@@ -88,7 +88,7 @@ if(STUDIOSPACE_WHISPER)
   target_link_libraries(studiospace PRIVATE whisper)
   target_compile_definitions(studiospace PRIVATE STUDIOSPACE_WHISPER=1)
 endif()
-target_include_directories(studiospace PRIVATE src third_party/miniaudio third_party/ndi)
+target_include_directories(studiospace PRIVATE src third_party/miniaudio third_party/ndi third_party/qrcodegen)
 find_package(Threads REQUIRED)
 target_link_libraries(studiospace PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
 target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)

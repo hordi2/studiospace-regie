@@ -2090,5 +2090,49 @@
  "Le module invités manque.": {
   "en": "The guests module is missing.",
   "es": "Falta el módulo de invitados."
+ },
+ "La régie sert elle-même la page invité, pour un essai dans le navigateur de cet ordinateur. Les téléphones refusent la caméra sur cette page non sécurisée : pour eux, gardez « Par Internet ».": {
+  "en": "The control room serves the guest page itself, for a test in this computer's browser. Phones refuse the camera on this unsecured page: for them, keep “Over the Internet”.",
+  "es": "La régie sirve ella misma la página del invitado, para una prueba en el navegador de este ordenador. Los teléfonos rechazan la cámara en esta página no segura: para ellos, deja «Por Internet»."
+ },
+ "Caméra téléphone": {
+  "en": "Phone camera",
+  "es": "Cámara de teléfono"
+ },
+ "À scanner avec le téléphone": {
+  "en": "Scan with the phone",
+  "es": "Escanear con el teléfono"
+ },
+ "Dans l'appli Larix Broadcaster (gratuite), un boîtier ou un logiciel qui envoie en SRT, entrez cette adresse. L'appareil et la régie doivent être sur le même réseau.": {
+  "en": "In the Larix Broadcaster app (free), a box or software that sends SRT, enter this address. The device and the control room must be on the same network.",
+  "es": "En la app Larix Broadcaster (gratuita), un equipo o un programa que envíe SRT, introduce esta dirección. El dispositivo y la régie deben estar en la misma red."
+ },
+ "ADRESSE À ENTRER DANS L'ENCODEUR": {
+  "en": "ADDRESS TO ENTER IN THE ENCODER",
+  "es": "DIRECCIÓN PARA EL CODIFICADOR"
+ },
+ "Encodeur SRT": {
+  "en": "SRT encoder",
+  "es": "Codificador SRT"
+ },
+ "SCANNEZ AVEC LE TÉLÉPHONE": {
+  "en": "SCAN WITH THE PHONE",
+  "es": "ESCANEA CON EL TELÉFONO"
+ },
+ "Sur le téléphone, ouvrez l'appareil photo et visez ce code. La page s'ouvre : choisissez 720p, 1080p ou 4K et touchez « Connecter la caméra ». Rien à installer.": {
+  "en": "On the phone, open the camera app and aim at this code. The page opens: choose 720p, 1080p or 4K and tap “Connect the camera”. Nothing to install.",
+  "es": "En el teléfono, abre la cámara y apunta a este código. Se abre la página: elige 720p, 1080p o 4K y toca «Conectar la cámara». Nada que instalar."
+ },
+ "Sur le même Wi-Fi, l'image va directement du téléphone à la régie. Branchez le téléphone et posez-le sur un pied.": {
+  "en": "On the same Wi-Fi, the picture goes straight from the phone to the control room. Plug the phone in and put it on a stand.",
+  "es": "En la misma Wi-Fi, la imagen va directamente del teléfono a la régie. Enchufa el teléfono y ponlo en un trípode."
+ },
+ "Scannez le QR code, rien à installer, jusqu'en 4K": {
+  "en": "Scan the QR code, nothing to install, up to 4K",
+  "es": "Escanea el código QR, nada que instalar, hasta 4K"
+ },
+ "Appli Larix, boîtier ou logiciel qui envoie en SRT": {
+  "en": "Larix app, box or software sending SRT",
+  "es": "App Larix, equipo o programa que envía SRT"
  }
 }

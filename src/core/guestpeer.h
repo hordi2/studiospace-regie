@@ -44,7 +44,8 @@ public:
 		std::function<void(State)> stateChanged;                // idem
 	};
 
-	GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<GuestSink> sink, Events events);
+	GuestPeer(const std::vector<rtc::IceServer> &ice, std::shared_ptr<GuestSink> sink, Events events,
+		  unsigned maxBitrate = 4000000);
 	~GuestPeer();
 
 	void start();                               // creates the offer
@@ -102,4 +103,5 @@ private:
 	uint32_t m_retTs = 0;
 	uint32_t m_retSsrc = 0;
 	bool m_connected = false;
+	unsigned m_maxBitrate;
 };

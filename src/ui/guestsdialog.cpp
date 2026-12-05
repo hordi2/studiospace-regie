@@ -2,6 +2,7 @@
 #include "i18n.h"
 #include "sourcedisplay.h"
 #include "theme.h"
+#include "qr.h"
 #include "core/guests.h"
 #include "core/studio.h"
 #include <QClipboard>
@@ -101,8 +102,9 @@ QComboBox QAbstractItemView { background: #0D1846; color: #fff; selection-backgr
 		m_whereInfo->setText(m_where->currentIndex() == 0
 					     ? T("Les invités ouvrent le lien de n'importe où. Les images vont directement de "
 						 "leur téléphone à la régie ; le relais ne sert qu'à se trouver.")
-					     : T("La régie sert elle-même la page invité. Pratique pour un essai : ouvrez le "
-						 "lien dans le navigateur de cet ordinateur."));
+					     : T("La régie sert elle-même la page invité, pour un essai dans le navigateur de "
+						 "cet ordinateur. Les téléphones refusent la caméra sur cette page non "
+						 "sécurisée : pour eux, gardez « Par Internet »."));
 	};
 	explain();
 	connect(m_where, &QComboBox::currentIndexChanged, this, [this, explain](int i) {
@@ -197,6 +199,8 @@ void GuestsDialog::rebuild()
 		mid->setSpacing(6);
 		auto *top = new QHBoxLayout;
 		top->addWidget(glbl(g.name, "gname"));
+		if (g.camera)
+			top->addWidget(glbl(T("Caméra téléphone"), "muted"));
 		auto *state = glbl(GuestHub::stateLabel(g.state), "state");
 		state->setProperty("s", g.state == GuestHub::Connected ? "ok" : g.state == GuestHub::Lost ? "lost" : "");
 		top->addWidget(state);
@@ -209,6 +213,8 @@ void GuestsDialog::rebuild()
 			detail += (detail.isEmpty() ? "" : " · ") + QString("%1×%2").arg(g.width).arg(g.height);
 		if (detail.isEmpty())
 			detail = T("Le lien n'a pas encore été ouvert.");
+		else if (g.camera && g.width > 0)
+			detail = QString("%1×%2").arg(g.width).arg(g.height);
 		mid->addWidget(glbl(detail, "muted"));
 		const QString link = m_hub->linkFor(g.room);
 		auto *l = glbl(link, "link");
@@ -235,6 +241,10 @@ void GuestsDialog::rebuild()
 		btns->addStretch();
 		mid->addLayout(btns);
 		cl->addLayout(mid, 1);
+		auto *qr = new QLabel;
+		qr->setPixmap(QPixmap::fromImage(qrImage(link, 117)));
+		qr->setToolTip(T("À scanner avec le téléphone"));
+		cl->addWidget(qr, 0, Qt::AlignTop);
 		m_list->addWidget(card);
 	}
 	m_list->addStretch();

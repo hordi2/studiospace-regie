@@ -46,7 +46,12 @@ private:
 	void rebuild();
 	void refreshStates();
 	void filter(const QString &group);
+	void resizeEvent(QResizeEvent *e) override;
+	int perPage() const;
 	Studio *m_studio;
+	int m_page = 0;
+	class QPushButton *m_prev = nullptr, *m_next = nullptr;
+	class QLabel *m_pageLabel = nullptr;
 	QHBoxLayout *m_tabs;
 	QHBoxLayout *m_tiles;
 	QButtonGroup *m_tabGroup;

@@ -276,12 +276,27 @@ bool GuestHub::useLocalRelay(int port)
 	return true;
 }
 
+QString GuestHub::linkFor(const QString &room, bool camera) const
+{
+	QUrlQuery q;
+	if (camera)
+		q.addQueryItem("mode", "camera");
+	if (!m_localRelay && m_relay != defaultRelay())
+		q.addQueryItem("relais", QString::fromUtf8(QUrl::toPercentEncoding(m_relay)));
+	QString link = m_page;
+	if (!q.isEmpty())
+		link += "?" + q.toString(QUrl::FullyEncoded);
+	return link + "#" + room;
+}
+
 QString GuestHub::linkFor(const QString &room) const
 {
-	QString link = m_page;
-	if (!m_localRelay && m_relay != defaultRelay())
-		link += "?relais=" + QString::fromUtf8(QUrl::toPercentEncoding(m_relay));
-	return link + "#" + room;
+	bool camera = false;
+	{
+		std::lock_guard<std::mutex> g(m_lock);
+		camera = m_guests.value(room).camera;
+	}
+	return linkFor(room, camera);
 }
 
 obs_source_t *GuestHub::videoSource(const QString &room) const
@@ -320,6 +335,7 @@ QVector<GuestHub::Info> GuestHub::guests() const
 		i.guestName = gs.guestName;
 		i.state = gs.state;
 		i.hasAudio = gs.audio;
+		i.camera = gs.camera;
 		if (gs.peer) {
 			i.width = gs.peer->videoWidth();
 			i.height = gs.peer->videoHeight();
@@ -338,6 +354,9 @@ void GuestHub::attachVideo(const QString &room, obs_source_t *src)
 		if (!gs.sink)
 			gs.sink = std::make_shared<GuestSink>();
 		gs.video = src;
+		obs_data_t *st = obs_source_get_settings(src);
+		gs.camera = QString::fromUtf8(obs_data_get_string(st, "mode")) == "camera";
+		obs_data_release(st);
 		gs.sink->setVideo(src);
 	}
 	QMetaObject::invokeMethod(this, &GuestHub::changed, Qt::QueuedConnection);
@@ -535,12 +554,14 @@ void GuestHub::call(const QString &room)
 {
 	std::shared_ptr<GuestSink> sink;
 	int gen = 0;
+	bool camera = false;
 	std::shared_ptr<GuestPeer> old;
 	{
 		std::lock_guard<std::mutex> g(m_lock);
 		Guest &gs = m_guests[room];
 		old = std::move(gs.peer);
 		sink = gs.sink;
+		camera = gs.camera;
 		gen = ++gs.generation;
 		gs.state = Calling;
 	}
@@ -585,7 +606,7 @@ void GuestHub::call(const QString &room)
 			},
 			Qt::QueuedConnection);
 	};
-	auto peer = std::make_shared<GuestPeer>(iceServers(), sink, ev);
+	auto peer = std::make_shared<GuestPeer>(iceServers(), sink, ev, camera ? 25000000u : 4000000u);
 	{
 		std::lock_guard<std::mutex> g(m_lock);
 		m_guests[room].peer = peer;
@@ -629,7 +650,7 @@ void GuestHub::onReturnAudio(void *param, size_t, struct audio_data *data)
 	{
 		std::lock_guard<std::mutex> g(self->m_lock);
 		for (const Guest &gs : self->m_guests)
-			if (gs.peer && gs.state == Connected)
+			if (gs.peer && gs.state == Connected && !gs.camera)
 				peers.push_back(gs.peer);
 	}
 	for (auto &p : peers)

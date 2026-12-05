@@ -45,6 +45,7 @@ public:
 		State state = Waiting;
 		int width = 0, height = 0;
 		bool hasAudio = false;
+		bool camera = false; // phone used as a camera (rear lens, no return sound)
 	};
 
 	explicit GuestHub(QObject *parent = nullptr);
@@ -53,6 +54,7 @@ public:
 
 	QVector<Info> guests() const;
 	QString linkFor(const QString &room) const;
+	QString linkFor(const QString &room, bool camera) const;
 	obs_source_t *videoSource(const QString &room) const; // new reference or null
 	static QString stateLabel(State s);
 
@@ -87,6 +89,7 @@ private:
 		std::shared_ptr<GuestPeer> peer;
 		obs_source_t *video = nullptr; // not owned, only compared
 		obs_source_t *audio = nullptr;
+		bool camera = false;
 		QString guestName;
 		State state = Waiting;
 		qint64 lastSeq = 0;

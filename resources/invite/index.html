@@ -24,6 +24,10 @@
   p.muted { color:#AFC3FF; margin:0 0 16px; line-height:1.45; }
   .video { position:relative; border-radius:22px; overflow:hidden; background:#000; aspect-ratio:16/9; border:3px solid var(--blue); }
   .video video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
+  body.camera .video video { transform:none; object-fit:contain; }
+  .seg { display:flex; gap:8px; }
+  .seg button { flex:1; background:var(--night); border:1px solid rgba(126,166,255,.45); padding:12px 0; }
+  .seg button.on { background:var(--blue); border-color:var(--blue); }
   .video .tag { position:absolute; left:12px; bottom:12px; }
   .card { background:var(--card); border-radius:18px; padding:16px; margin-top:16px; }
   label { display:block; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--sky); font-weight:700; margin-bottom:8px; }
@@ -53,13 +57,16 @@
   <div class="video"><video id="me" autoplay playsinline muted></video><div class="tag pill" id="meName">Vous</div></div>
   <div class="meter"><div id="level"></div></div>
   <div class="card" id="joinCard">
-    <label for="name">Votre nom à l'écran</label>
-    <input id="name" maxlength="40" autocomplete="name" placeholder="Prénom Nom">
+    <div id="nameBox"><label for="name">Votre nom à l'écran</label>
+    <input id="name" maxlength="40" autocomplete="name" placeholder="Prénom Nom"></div>
+    <div id="qualityBox" class="hidden"><label>Qualité de l'image</label>
+    <div class="seg"><button data-h="720">720p</button><button data-h="1080" class="on">1080p</button><button data-h="2160">4K</button></div></div>
     <div class="row"><button id="join">Rejoindre la régie</button></div>
   </div>
   <div class="card hidden" id="liveCard">
     <div class="row">
       <button id="mic" class="ghost">Couper le micro</button>
+      <button id="flip" class="ghost hidden">Changer d'objectif</button>
       <button id="cam" class="ghost">Couper la caméra</button>
     </div>
     <div class="row"><button id="leave" class="off">Quitter</button></div>
@@ -76,6 +83,8 @@
   const base = params.get('relais') || (location.hostname.endsWith('studiospace.me') ? API : location.origin);
   const $ = (id) => document.getElementById(id);
   const en = !(navigator.language || 'fr').startsWith('fr');
+  const camera = params.get('mode') === 'camera';
+  let height = 1080, facing = camera ? 'environment' : 'user', wake = null;
   const tr = (fr, enText) => (en ? enText : fr);
   if (en) {
     $('title').innerHTML = 'You are a <b>live</b> guest';
@@ -86,6 +95,21 @@
     $('mic').textContent = 'Mute'; $('cam').textContent = 'Camera off'; $('leave').textContent = 'Leave';
     $('foot').textContent = 'StudioSpace · picture and sound go straight to the control room.';
   }
+  if (camera) {
+    document.body.classList.add('camera');
+    $('nameBox').classList.add('hidden'); $('qualityBox').classList.remove('hidden');
+    $('mic').classList.add('hidden'); $('flip').classList.remove('hidden');
+    $('title').innerHTML = en ? 'Phone <b>camera</b>' : 'Caméra <b>téléphone</b>';
+    $('intro').textContent = en ? 'Put the phone on a stand, choose the quality, then connect it to the control room. Keep the screen on and the phone plugged in.'
+      : "Posez le téléphone sur un pied, choisissez la qualité, puis connectez-le à la régie. Gardez l'écran allumé et le téléphone branché.";
+    $('join').textContent = en ? 'Connect the camera' : 'Connecter la caméra';
+    $('flip').textContent = en ? 'Switch lens' : "Changer d'objectif";
+    document.querySelector('#qualityBox label').textContent = en ? 'Picture quality' : "Qualité de l'image";
+    for (const b of document.querySelectorAll('.seg button')) b.onclick = async () => {
+      for (const o of document.querySelectorAll('.seg button')) o.classList.toggle('on', o === b);
+      height = +b.dataset.h; await reopen();
+    };
+  }
   let stream = null, pc = null, sid = '', last = 0, helloTimer = 0, pollTimer = 0, joined = false;
   const status = (t, err) => { $('status').textContent = t; $('status').className = 'status' + (err ? ' err' : ''); };
   const setState = (t, cls) => { $('stateText').textContent = t; $('state').className = 'pill ' + (cls || ''); };
@@ -93,15 +117,18 @@
   if (!room) { status(tr("Ce lien est incomplet. Demandez un nouveau lien à la régie.", 'This link is incomplete. Ask the control room for a new one.'), true); $('join').disabled = true; }
   $('name').value = localStorage.getItem('studiospace-nom') || '';
   $('name').addEventListener('input', () => { $('meName').textContent = $('name').value || tr('Vous', 'You'); });
-  $('meName').textContent = $('name').value || tr('Vous', 'You');
+  if (!camera) $('meName').textContent = $('name').value || tr('Vous', 'You');
 
   async function openMedia() {
     try {
+      const h = camera ? height : 720;
       stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' },
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 }, facingMode: facing },
+        audio: camera ? false : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       });
       $('me').srcObject = stream;
+      $('meName').textContent = camera ? (stream.getVideoTracks()[0].getSettings().height || '') + 'p' : ($('name').value || tr('Vous', 'You'));
+      if (camera) return;
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       const an = ctx.createAnalyser(); an.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(an);
@@ -113,6 +140,16 @@
     } catch (e) {
       status(tr("La caméra ou le micro n'est pas autorisé. Autorisez-les dans le navigateur puis rechargez la page.", 'Camera or microphone not allowed. Allow them in your browser and reload.'), true);
     }
+  }
+
+  async function reopen() {
+    const old = stream; stream = null;
+    if (old) old.getTracks().forEach((t) => t.stop());
+    await openMedia();
+    if (pc && stream) for (const sd of pc.getSenders()) if (sd.track === null || sd.track.kind === 'video') {
+      const v = stream.getVideoTracks()[0]; if (v && (!sd.track || sd.track.kind === 'video')) await sd.replaceTrack(v);
+    }
+    if (pc) tuneBitrate();
   }
 
   const send = (msg) => fetch(`${base}/rtc/${room}/regie`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
@@ -157,7 +194,7 @@
     for (const t of pc.getTransceivers()) {
       const kind = t.receiver.track.kind;
       if (kind === 'video') { t.direction = 'sendonly'; if (v) await t.sender.replaceTrack(v); }
-      if (kind === 'audio') { t.direction = 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
+      if (kind === 'audio') { t.direction = camera ? 'inactive' : 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
     }
     await pc.setLocalDescription(await pc.createAnswer());
     await new Promise((res) => {
@@ -175,7 +212,7 @@
       if (!s.track || s.track.kind !== 'video') continue;
       const p = s.getParameters();
       p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
-      p.encodings[0].maxBitrate = 2500000;
+      p.encodings[0].maxBitrate = camera ? (height >= 2160 ? 20000000 : height >= 1080 ? 8000000 : 4000000) : 2500000;
       p.degradationPreference = 'maintain-resolution';
       try { await s.setParameters(p); } catch (e) {}
     }
@@ -183,7 +220,7 @@
 
   function hello(fresh) {
     if (fresh || !sid) sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    const msg = { type: 'hello', name: $('name').value.trim(), sid };
+    const msg = { type: 'hello', name: camera ? tr('Caméra téléphone', 'Phone camera') : $('name').value.trim(), sid };
     clearInterval(helloTimer);
     send(msg).catch(() => {});
     helloTimer = setInterval(() => send(msg).catch(() => {}), 4000);
@@ -201,7 +238,8 @@
     if (!stream) return;
     if (window._ctx) window._ctx.resume();
     $('retour').play().catch(() => {});
-    localStorage.setItem('studiospace-nom', $('name').value.trim());
+    if (!camera) localStorage.setItem('studiospace-nom', $('name').value.trim());
+    try { if (navigator.wakeLock) wake = await navigator.wakeLock.request('screen'); } catch (e) {}
     joined = true;
     $('joinCard').classList.add('hidden'); $('liveCard').classList.remove('hidden');
     setState(tr('Appel…', 'Calling…'), 'ok');
@@ -212,6 +250,7 @@
     poll();
   };
   $('leave').onclick = () => { send({ type: 'bye', sid }).catch(() => {}); endCall(tr('Vous avez quitté la régie.', 'You left the control room.')); };
+  $('flip').onclick = async () => { facing = facing === 'environment' ? 'user' : 'environment'; await reopen(); };
   $('mic').onclick = () => { const a = stream.getAudioTracks()[0]; a.enabled = !a.enabled; $('mic').textContent = a.enabled ? tr('Couper le micro', 'Mute') : tr('Rallumer le micro', 'Unmute'); $('mic').className = a.enabled ? 'ghost' : 'off'; };
   $('cam').onclick = () => { const v = stream.getVideoTracks()[0]; v.enabled = !v.enabled; $('cam').textContent = v.enabled ? tr('Couper la caméra', 'Camera off') : tr('Rallumer la caméra', 'Camera on'); $('cam').className = v.enabled ? 'ghost' : 'off'; };
   addEventListener('pagehide', () => { if (joined) navigator.sendBeacon(`${base}/rtc/${room}/regie`, JSON.stringify({ type: 'bye', sid })); });

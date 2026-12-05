@@ -2,6 +2,7 @@
 #include "i18n.h"
 #include "core/appsettings.h"
 #include "core/guests.h"
+#include "qr.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -103,8 +104,8 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *phonePage = new QWidget;
 	auto *pv = new QVBoxLayout(phonePage);
 	pv->setContentsMargins(0, 0, 0, 0);
-	pv->addWidget(lbl(T("Sur le téléphone, dans l'app StudioSpace Caméra (ou toute app qui envoie en SRT), "
-			  "entrez cette adresse. Le téléphone et la régie doivent être sur le même réseau."),
+	pv->addWidget(lbl(T("Dans l'appli Larix Broadcaster (gratuite), un boîtier ou un logiciel qui envoie en SRT, "
+			  "entrez cette adresse. L'appareil et la régie doivent être sur le même réseau."),
 			  "muted"));
 	m_phoneUrl = lbl("", "code");
 	m_phoneUrl->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -124,18 +125,28 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *guestPage = new QWidget;
 	auto *gv = new QVBoxLayout(guestPage);
 	gv->setContentsMargins(0, 0, 0, 0);
-	gv->addWidget(lbl(T("Envoyez ce lien à l'invité (WhatsApp, e-mail…). Il l'ouvre sur son téléphone ou son "
-			  "ordinateur, autorise la caméra et le micro, et apparaît ici. Rien à installer."),
-			  "muted"));
+	m_guestHelp = lbl("", "muted");
+	m_guestHelp->setWordWrap(true);
+	gv->addWidget(m_guestHelp);
+	auto *gq = new QHBoxLayout;
+	m_guestQr = new QLabel;
+	m_guestQr->setFixedSize(180, 180);
+	gq->addWidget(m_guestQr, 0, Qt::AlignTop);
+	auto *gr = new QVBoxLayout;
 	m_guestLink = lbl("", "code");
 	m_guestLink->setWordWrap(true);
 	m_guestLink->setTextInteractionFlags(Qt::TextSelectableByMouse);
-	gv->addWidget(m_guestLink);
+	gr->addWidget(m_guestLink);
 	auto *copy = new QPushButton(T("Copier le lien"));
 	copy->setObjectName("pill");
 	connect(copy, &QPushButton::clicked, this, [this] { QGuiApplication::clipboard()->setText(m_guestLink->text()); });
-	gv->addWidget(copy, 0, Qt::AlignLeft);
-	gv->addWidget(lbl(T("Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho."), "muted"));
+	gr->addWidget(copy, 0, Qt::AlignLeft);
+	m_guestVoice = lbl("", "muted");
+	m_guestVoice->setWordWrap(true);
+	gr->addWidget(m_guestVoice);
+	gr->addStretch();
+	gq->addLayout(gr, 1);
+	gv->addLayout(gq);
 	gv->addStretch();
 	m_middle->addWidget(guestPage);
 	mid->addWidget(m_middle, 1);
@@ -229,17 +240,27 @@ void AddSourceDialog::selectCategory(int row)
 		m_middle->setCurrentIndex(1);
 		break;
 	case SourceCategory::Network:
-		m_devicesTitle->setText(T("ADRESSE À ENTRER SUR LE TÉLÉPHONE"));
+		m_devicesTitle->setText(T("ADRESSE À ENTRER DANS L'ENCODEUR"));
 		m_phoneUrl->setText(catalog::phoneUrl(phonePort()));
 		m_middle->setCurrentIndex(2);
-		selectDevice(QString::number(phonePort()), T("Téléphone"));
+		selectDevice(QString::number(phonePort()), T("Encodeur SRT"));
 		break;
 	case SourceCategory::Guest: {
-		m_devicesTitle->setText(T("LIEN POUR L'INVITÉ"));
+		const bool cam = c.key == "phone";
+		m_devicesTitle->setText(cam ? T("SCANNEZ AVEC LE TÉLÉPHONE") : T("LIEN POUR L'INVITÉ"));
 		const QString room = guests::newRoom();
-		m_guestLink->setText(GuestHub::instance() ? GuestHub::instance()->linkFor(room) : room);
+		const QString link = GuestHub::instance() ? GuestHub::instance()->linkFor(room, cam) : room;
+		m_guestLink->setText(link);
+		m_guestQr->setPixmap(QPixmap::fromImage(qrImage(link, 180)));
+		m_guestHelp->setText(cam ? T("Sur le téléphone, ouvrez l'appareil photo et visez ce code. La page s'ouvre : "
+					     "choisissez 720p, 1080p ou 4K et touchez « Connecter la caméra ». Rien à installer.")
+					 : T("Envoyez ce lien à l'invité (WhatsApp, e-mail…). Il l'ouvre sur son téléphone ou son "
+					     "ordinateur, autorise la caméra et le micro, et apparaît ici. Rien à installer."));
+		m_guestVoice->setText(cam ? T("Sur le même Wi-Fi, l'image va directement du téléphone à la régie. Branchez le "
+					      "téléphone et posez-le sur un pied.")
+					  : T("Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho."));
 		m_middle->setCurrentIndex(4);
-		selectDevice(room, T("Invité"));
+		selectDevice(room, cam ? T("Téléphone") : T("Invité"));
 		break;
 	}
 	case SourceCategory::Unavailable:
@@ -309,7 +330,7 @@ void AddSourceDialog::addToRegie()
 	obs_source_set_name(m_candidate, name.toUtf8().constData());
 	obs_source_dec_active(m_candidate);
 	m_studio->addShot(name, c.label, m_group->currentText().trimmed(), m_candidate);
-	if (c.kind == SourceCategory::Guest && GuestHub::instance())
+	if (c.key == "guest" && GuestHub::instance())
 		GuestHub::instance()->requestAudio(m_candidateValue, name);
 	// The shot's scene now holds the input; drop our reference without removing it.
 	m_preview->setSource(nullptr);

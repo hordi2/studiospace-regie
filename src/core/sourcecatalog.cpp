@@ -35,11 +35,17 @@ QVector<SourceCategory> categories()
 	ndi.missing = ndi::missingText();
 	list << ndi;
 
-	SourceCategory phone{"phone", T("Téléphone"), T("App StudioSpace Caméra ou tout encodeur SRT")};
-	phone.kind = SourceCategory::Network;
-	phone.sourceId = firstAvailable({"ffmpeg_source"});
-	phone.missing = T("Le module de lecture réseau manque.");
+	SourceCategory phone{"phone", T("Caméra téléphone"), T("Scannez le QR code, rien à installer, jusqu'en 4K")};
+	phone.kind = SourceCategory::Guest;
+	phone.sourceId = "studiospace_guest";
+	phone.deviceKey = "room";
 	list << phone;
+
+	SourceCategory srt{"srt", T("Encodeur SRT"), T("Appli Larix, boîtier ou logiciel qui envoie en SRT")};
+	srt.kind = SourceCategory::Network;
+	srt.sourceId = firstAvailable({"ffmpeg_source"});
+	srt.missing = T("Le module de lecture réseau manque.");
+	list << srt;
 
 	SourceCategory guest{"guest", T("Invité à distance"), T("Un lien, il se connecte depuis son navigateur")};
 	guest.kind = SourceCategory::Guest;
@@ -140,7 +146,7 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 		obs_data_set_bool(d, "looping", true);
 		obs_data_set_bool(d, "hw_decode", kHwDecode);
 		obs_data_set_bool(d, "restart_on_activate", false);
-	} else if (c.key == "phone") {
+	} else if (c.key == "srt") {
 		const QString url = QString("srt://0.0.0.0:%1?mode=listener&latency=120000").arg(value);
 		obs_data_set_bool(d, "is_local_file", false);
 		obs_data_set_string(d, "input", url.toUtf8().constData());
@@ -148,6 +154,9 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 		obs_data_set_bool(d, "hw_decode", kHwDecode);
 		obs_data_set_bool(d, "clear_on_media_end", false);
 		obs_data_set_int(d, "reconnect_delay_sec", 2);
+	} else if (c.key == "phone" || c.key == "guest") {
+		obs_data_set_string(d, "room", value.toUtf8().constData());
+		obs_data_set_string(d, "mode", c.key == "phone" ? "camera" : "guest");
 	} else if (!c.deviceKey.isEmpty()) {
 		bool isInt = false;
 		const long long n = value.toLongLong(&isInt);
