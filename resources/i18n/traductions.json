@@ -1366,5 +1366,105 @@
  "En bas au centre": {
   "en": "Bottom centre",
   "es": "Abajo en el centro"
+ },
+ "Format vertical 9:16": {
+  "en": "Vertical format 9:16",
+  "es": "Formato vertical 9:16"
+ },
+ "Format <b>vertical</b> 9:16": {
+  "en": "<b>Vertical</b> format 9:16",
+  "es": "Formato <b>vertical</b> 9:16"
+ },
+ "TikTok, Reels, Shorts · en même temps que le 16:9": {
+  "en": "TikTok, Reels, Shorts · at the same time as 16:9",
+  "es": "TikTok, Reels, Shorts · al mismo tiempo que el 16:9"
+ },
+ "FORMAT VERTICAL": {
+  "en": "VERTICAL FORMAT",
+  "es": "FORMATO VERTICAL"
+ },
+ "Fabriquer l'image verticale en même temps": {
+  "en": "Make the vertical picture at the same time",
+  "es": "Crear la imagen vertical al mismo tiempo"
+ },
+ "Elle utilise un peu plus l'ordinateur. Elle s'allume toute seule si une destination ou l'enregistrement en a besoin.": {
+  "en": "It uses a little more of the computer. It switches on by itself when a destination or the recording needs it.",
+  "es": "Usa un poco más el ordenador. Se enciende sola si un destino o la grabación la necesita."
+ },
+ "CADRAGE": {
+  "en": "FRAMING",
+  "es": "ENCUADRE"
+ },
+ "L'image verticale garde une bande du programme. Choisissez laquelle.": {
+  "en": "The vertical picture keeps a strip of the program. Choose which one.",
+  "es": "La imagen vertical conserva una franja del programa. Elija cuál."
+ },
+ "Gauche": {
+  "en": "Left",
+  "es": "Izquierda"
+ },
+ "Droite": {
+  "en": "Right",
+  "es": "Derecha"
+ },
+ "◀  Gauche": {
+  "en": "◀  Left",
+  "es": "◀  Izquierda"
+ },
+ "Centre": {
+  "en": "Center",
+  "es": "Centro"
+ },
+ "Droite  ▶": {
+  "en": "Right  ▶",
+  "es": "Derecha  ▶"
+ },
+ "OÙ VA L'IMAGE VERTICALE": {
+  "en": "WHERE THE VERTICAL PICTURE GOES",
+  "es": "A DÓNDE VA LA IMAGEN VERTICAL"
+ },
+ "Enregistrer aussi en vertical (un 2e fichier)": {
+  "en": "Also record in vertical (a 2nd file)",
+  "es": "Grabar también en vertical (un 2º archivo)"
+ },
+ "Pour le direct : dans Diffusion, choisissez « Vertical 9:16 » sur la destination (TikTok l'est déjà).": {
+  "en": "For live: in Streaming, choose “Vertical 9:16” on the destination (TikTok already is).",
+  "es": "Para el directo: en Difusión, elija «Vertical 9:16» en el destino (TikTok ya lo está)."
+ },
+ "L'habillage se replace tout seul pour l'image haute. Pour une image importée en plein écran, préparez-en une version en 1080×1920.": {
+  "en": "Graphics rearrange themselves for the tall picture. For an imported full-screen image, prepare a 1080×1920 version.",
+  "es": "Los gráficos se recolocan solos para la imagen alta. Para una imagen importada a pantalla completa, prepare una versión en 1080×1920."
+ },
+ "Enregistrer aussi en vertical 9:16": {
+  "en": "Also record in vertical 9:16",
+  "es": "Grabar también en vertical 9:16"
+ },
+ "Horizontal 16:9": {
+  "en": "Horizontal 16:9",
+  "es": "Horizontal 16:9"
+ },
+ "Vertical 9:16": {
+  "en": "Vertical 9:16",
+  "es": "Vertical 9:16"
+ },
+ "9:16": {
+  "en": "9:16",
+  "es": "9:16"
+ },
+ "Format vertical pour TikTok, Reels et Shorts, en même temps que le 16:9.": {
+  "en": "Vertical format for TikTok, Reels and Shorts, at the same time as 16:9.",
+  "es": "Formato vertical para TikTok, Reels y Shorts, al mismo tiempo que el 16:9."
+ },
+ "Le format vertical n'est pas disponible.": {
+  "en": "The vertical format is not available.",
+  "es": "El formato vertical no está disponible."
+ },
+ "Le format vertical n'a pas démarré.": {
+  "en": "The vertical format did not start.",
+  "es": "El formato vertical no se inició."
+ },
+ "Erreur : format vertical indisponible": {
+  "en": "Error: vertical format unavailable",
+  "es": "Error: formato vertical no disponible"
  }
 }

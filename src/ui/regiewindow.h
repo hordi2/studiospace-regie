@@ -9,6 +9,7 @@ class AudioMixer;
 class Broadcaster;
 class Habillage;
 class Modes;
+class Vertical;
 class MultiviewWindow;
 class VuMeter;
 class SourceDisplay;
@@ -22,7 +23,7 @@ class RegieWindow : public QMainWindow {
 	Q_OBJECT
 public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-		    Habillage *habillage, Modes *modes, QWidget *parent = nullptr);
+		    Habillage *habillage, Modes *modes, Vertical *vertical, QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -47,6 +48,7 @@ private:
 	void openHabillage();
 	void openModes();
 	void openSettings();
+	void openVertical();
 	void toggleMultiview();
 	void applyScreens();
 	void refreshMode();
@@ -58,6 +60,7 @@ private:
 	Broadcaster *m_broadcaster;
 	Habillage *m_habillage;
 	Modes *m_modes;
+	Vertical *m_vertical;
 	QPointer<MultiviewWindow> m_multiview;
 	QPushButton *m_modeButton = nullptr;
 	QSlider *m_durSlider = nullptr;

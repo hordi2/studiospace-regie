@@ -66,6 +66,10 @@ public:
 	QString speakerNote() const { return m_note; }
 	void setSpeakerNote(const QString &n);
 
+	// The same habillage laid out for the vertical 9:16 picture.
+	obs_source_t *verticalSource(const QSize &size);
+	void setVerticalActive(bool on);
+
 	QSize canvasSize() const { return QSize(int(m_w), int(m_h)); }
 	QImage frame() const { return m_frame; }
 
@@ -90,6 +94,9 @@ private:
 
 	uint32_t m_w, m_h;
 	obs_source_t *m_source = nullptr;
+	obs_source_t *m_vsource = nullptr;
+	QImage m_vframe;
+	bool m_vActive = false;
 	QVector<Graphic> m_graphics;
 	QString m_note;
 	QImage m_frame;

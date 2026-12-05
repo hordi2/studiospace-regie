@@ -1,4 +1,5 @@
 #include "broadcaster.h"
+#include "vertical.h"
 #include "ui/i18n.h"
 #include <QDateTime>
 #include <QDir>
@@ -54,6 +55,42 @@ Broadcaster::~Broadcaster()
 	obs_encoder_release(m_recVenc);
 	obs_encoder_release(m_recAenc);
 	obs_output_release(m_recOutput);
+	obs_output_release(m_recVOutput);
+	releaseVerticalEncoders();
+}
+
+void Broadcaster::setVertical(Vertical *v)
+{
+	m_vertical = v;
+	// The vertical picture's encoders read its video output: drop them when
+	// it is switched off.
+	connect(v, &Vertical::changed, this, [this] {
+		if (!m_vertical->enabled())
+			releaseVerticalEncoders();
+	});
+}
+
+void Broadcaster::releaseVerticalEncoders()
+{
+	obs_encoder_release(m_vvenc);
+	obs_encoder_release(m_recVVenc);
+	m_vvenc = m_recVVenc = nullptr;
+}
+
+bool Broadcaster::ensureVertical(QString *error)
+{
+	if (!m_vertical) {
+		if (error)
+			*error = T("Le format vertical n'est pas disponible.");
+		return false;
+	}
+	m_vertical->setEnabled(true);
+	if (!m_vertical->video()) {
+		if (error)
+			*error = T("Le format vertical n'a pas démarré.");
+		return false;
+	}
+	return true;
 }
 
 QString Broadcaster::encoderLabel() const
@@ -73,6 +110,7 @@ void Broadcaster::addDestination(const QString &platform)
 			d.platform = p.id;
 			d.name = p.label;
 			d.server = p.server;
+			d.vertical = p.id == "tiktok"; // TikTok lives are vertical
 			d.status = "Prêt";
 			m_dest.push_back(d);
 			emit stateChanged();
@@ -126,11 +164,12 @@ void Broadcaster::ensureStreamEncoders()
 void Broadcaster::setVideoKbps(int kbps)
 {
 	m_videoKbps = kbps;
-	if (m_venc) {
-		obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
-		obs_encoder_update(m_venc, s);
-		obs_data_release(s);
-	}
+	for (obs_encoder_t *e : {m_venc, m_vvenc})
+		if (e) {
+			obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
+			obs_encoder_update(e, s);
+			obs_data_release(s);
+		}
 }
 
 void Broadcaster::releaseOutput(Destination &d)
@@ -162,6 +201,17 @@ bool Broadcaster::startStreaming(QString *error)
 		return false;
 	}
 	ensureStreamEncoders();
+	bool wantVertical = false;
+	for (const Destination &d : m_dest)
+		if (d.enabled && d.vertical && !d.server.isEmpty() && !d.key.isEmpty())
+			wantVertical = true;
+	if (wantVertical && ensureVertical(error) && !m_vvenc) {
+		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
+		m_vvenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo verticale",
+						   s, nullptr);
+		obs_data_release(s);
+		obs_encoder_set_video(m_vvenc, m_vertical->video());
+	}
 	int started = 0;
 	for (Destination &d : m_dest) {
 		if (!d.enabled || d.server.isEmpty() || d.key.isEmpty()) {
@@ -189,7 +239,11 @@ bool Broadcaster::startStreaming(QString *error)
 		// Lives have no time limit: reconnect forever, every 3 s.
 		obs_output_set_reconnect_settings(d.output, 0, 3);
 		obs_output_set_service(d.output, d.service);
-		obs_output_set_video_encoder(d.output, m_venc);
+		if (d.vertical && !m_vvenc) {
+			d.status = "Erreur : format vertical indisponible";
+			continue;
+		}
+		obs_output_set_video_encoder(d.output, d.vertical ? m_vvenc : m_venc);
 		obs_output_set_audio_encoder(d.output, m_aenc, 0);
 		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
 		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
@@ -315,6 +369,27 @@ bool Broadcaster::startRecording(QString *error)
 		}
 		return false;
 	}
+	if (m_recordVertical && ensureVertical(nullptr)) {
+		if (!m_recVVenc) {
+			obs_data_t *vs = videoSettings(m_videoEncoderId, std::max(m_videoKbps * 2, 16000), true);
+			m_recVVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(),
+							      "StudioSpace vidéo verticale enregistrement", vs, nullptr);
+			obs_data_release(vs);
+			obs_encoder_set_video(m_recVVenc, m_vertical->video());
+		}
+		QString vpath = m_lastRecording;
+		vpath.replace(".mkv", " vertical.mkv");
+		obs_data_t *vo = obs_data_create();
+		obs_data_set_string(vo, "path", vpath.toUtf8().constData());
+		obs_output_release(m_recVOutput);
+		m_recVOutput = obs_output_create("ffmpeg_muxer", "StudioSpace enregistrement vertical", vo, nullptr);
+		obs_data_release(vo);
+		if (m_recVOutput) {
+			obs_output_set_video_encoder(m_recVOutput, m_recVVenc);
+			obs_output_set_audio_encoder(m_recVOutput, m_recAenc, 0);
+			obs_output_start(m_recVOutput);
+		}
+	}
 	m_recording = true;
 	m_recordClock.start();
 	m_stats->start(1000);
@@ -327,6 +402,8 @@ void Broadcaster::stopRecording()
 	if (!m_recording)
 		return;
 	obs_output_stop(m_recOutput);
+	if (m_recVOutput && obs_output_active(m_recVOutput))
+		obs_output_stop(m_recVOutput);
 	m_recording = false;
 	if (!m_streaming)
 		m_stats->stop();
@@ -344,6 +421,7 @@ bool Broadcaster::save(const QString &path) const
 		obs_data_set_string(o, "server", d.server.toUtf8().constData());
 		obs_data_set_string(o, "key", d.key.toUtf8().constData());
 		obs_data_set_bool(o, "enabled", d.enabled);
+		obs_data_set_bool(o, "vertical", d.vertical);
 		obs_data_array_push_back(arr, o);
 		obs_data_release(o);
 	}
@@ -351,6 +429,7 @@ bool Broadcaster::save(const QString &path) const
 	obs_data_array_release(arr);
 	obs_data_set_int(root, "video_kbps", m_videoKbps);
 	obs_data_set_string(root, "record_folder", m_recordFolder.toUtf8().constData());
+	obs_data_set_bool(root, "record_vertical", m_recordVertical);
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
 	obs_data_release(root);
@@ -371,11 +450,13 @@ bool Broadcaster::load(const QString &path)
 		d.server = QString::fromUtf8(obs_data_get_string(o, "server"));
 		d.key = QString::fromUtf8(obs_data_get_string(o, "key"));
 		d.enabled = obs_data_get_bool(o, "enabled");
+		d.vertical = obs_data_get_bool(o, "vertical");
 		d.status = d.enabled ? "Prêt" : "Désactivée";
 		m_dest.push_back(d);
 		obs_data_release(o);
 	}
 	obs_data_array_release(arr);
+	m_recordVertical = obs_data_get_bool(root, "record_vertical");
 	if (const int k = int(obs_data_get_int(root, "video_kbps")))
 		m_videoKbps = k;
 	const QString folder = QString::fromUtf8(obs_data_get_string(root, "record_folder"));

@@ -6,6 +6,7 @@
 #include "audioconsole.h"
 #include "scenedialogs.h"
 #include "diffusiondialog.h"
+#include "verticaldialog.h"
 #include "habillagedialog.h"
 #include "modesdialog.h"
 #include "multiview.h"
@@ -54,9 +55,9 @@ static QFrame *panel()
 }
 
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-			 Habillage *habillage, Modes *modes, QWidget *parent)
+			 Habillage *habillage, Modes *modes, Vertical *vertical, QWidget *parent)
 	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
-	  m_habillage(habillage), m_modes(modes)
+	  m_habillage(habillage), m_modes(modes), m_vertical(vertical)
 {
 	setWindowTitle(T("StudioSpace · Régie"));
 	setStyleSheet(theme::styleSheet());
@@ -201,6 +202,12 @@ QWidget *RegieWindow::buildTopBar()
 	connect(m_liveChip, &QPushButton::clicked, this, &RegieWindow::openDiffusion);
 	h->addWidget(m_recChip);
 	h->addWidget(m_liveChip);
+	auto *vertical = new QPushButton(T("9:16"));
+	vertical->setObjectName("topChip");
+	vertical->setCursor(Qt::PointingHandCursor);
+	vertical->setToolTip(T("Format vertical pour TikTok, Reels et Shorts, en même temps que le 16:9."));
+	connect(vertical, &QPushButton::clicked, this, &RegieWindow::openVertical);
+	h->addWidget(vertical);
 	h->addStretch();
 
 	m_engineChip = label("", "chip");
@@ -637,6 +644,12 @@ void RegieWindow::openSettings()
 void RegieWindow::openHabillage()
 {
 	HabillageDialog dlg(m_habillage, m_engine, m_broadcaster, this);
+	dlg.exec();
+}
+
+void RegieWindow::openVertical()
+{
+	VerticalDialog dlg(m_vertical, m_broadcaster, this);
 	dlg.exec();
 }
 

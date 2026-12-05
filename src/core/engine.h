@@ -30,6 +30,8 @@ public:
 	bool snapshot(const QString &path);
 	// The program as an image. clean = without the habillage on top.
 	QImage grabProgram(bool clean = false);
+	// Any source drawn at the given size (the vertical picture, a shot…).
+	QImage grabSource(obs_source_t *source, uint32_t w, uint32_t h);
 
 private:
 	EngineSettings m_settings;

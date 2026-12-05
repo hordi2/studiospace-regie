@@ -90,8 +90,8 @@ void SourceDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 		src = obs_weak_source_get_source(self->m_source);
 		if (!src)
 			return;
-		bw = obs_source_get_width(src);
-		bh = obs_source_get_height(src);
+		bw = self->m_baseW ? self->m_baseW : obs_source_get_width(src);
+		bh = self->m_baseH ? self->m_baseH : obs_source_get_height(src);
 		if (!bw || !bh) {
 			obs_source_release(src);
 			return;

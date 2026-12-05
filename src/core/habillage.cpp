@@ -183,6 +183,7 @@ Habillage::~Habillage()
 	if (m_source) {
 		obs_set_output_source(kChannel, nullptr);
 		obs_source_release(m_source);
+		obs_source_release(m_vsource);
 	}
 }
 
@@ -424,6 +425,30 @@ void Habillage::render()
 		paint(p, m_frame.size());
 	}
 	overlay_source::setImage(m_source, m_frame);
+	if (m_vsource) { // also when off: the 9:16 window shows it
+		m_vframe.fill(Qt::transparent);
+		{
+			QPainter p(&m_vframe);
+			paint(p, m_vframe.size());
+		}
+		overlay_source::setImage(m_vsource, m_vframe);
+	}
+}
+
+obs_source_t *Habillage::verticalSource(const QSize &size)
+{
+	if (!m_vsource) {
+		m_vframe = QImage(size, QImage::Format_ARGB32_Premultiplied);
+		m_vframe.fill(Qt::transparent);
+		m_vsource = overlay_source::create("Habillage vertical", uint32_t(size.width()), uint32_t(size.height()));
+	}
+	return m_vsource;
+}
+
+void Habillage::setVerticalActive(bool on)
+{
+	m_vActive = on;
+	render();
 }
 
 float Habillage::bottomInset(const QSize &size) const
@@ -431,7 +456,7 @@ float Habillage::bottomInset(const QSize &size) const
 	float inset = 0;
 	for (const Graphic &g : m_graphics)
 		if (g.kind == GraphicKind::Ticker)
-			inset = std::max(inset, ease(g.anim) * 64.f * float(size.height()) / 1080.f);
+			inset = std::max(inset, ease(g.anim) * 64.f * float(std::min(size.width(), size.height())) / 1080.f);
 	return inset;
 }
 
@@ -451,7 +476,8 @@ void Habillage::paint(QPainter &p, const QSize &size) const
 void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float anim) const
 {
 	const double W = size.width(), H = size.height();
-	const double s = H / 1080.0;
+	// Same size of text on 16:9 and on the vertical 9:16 picture.
+	const double s = std::min(W, H) / 1080.0;
 	const double e = ease(anim);
 	double inset = bottomInset(size);
 	const double t = m_clock.elapsed() / 1000.0;
@@ -482,6 +508,12 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	p.setRenderHint(QPainter::TextAntialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.setOpacity(e);
+	// Vertical picture: TikTok, Reels and Shorts cover the bottom with their
+	// own captions and buttons, so the bottom graphics sit higher.
+	if (H > W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
+		      g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Ticker ||
+		      (g.kind == GraphicKind::Image && (g.place == "bg" || g.place == "bd" || g.place == "bc"))))
+		p.translate(0, -0.13 * H);
 
 	switch (g.kind) {
 	case GraphicKind::NameBar: {

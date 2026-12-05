@@ -1,6 +1,7 @@
 #include "engine.h"
 #include "transitions.h"
 #include "overlaysource.h"
+#include "vertical.h"
 #include "platform.h"
 #include "appsettings.h"
 #include <QCoreApplication>
@@ -114,6 +115,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	obs_post_load_modules();
 	transitions::registerAll();
 	overlay_source::registerSource();
+	Vertical::registerSource();
 
 	return true;
 }
@@ -187,6 +189,38 @@ QImage Engine::grabProgram(bool clean)
 	gs_texrender_destroy(tr);
 	obs_leave_graphics();
 	obs_source_release(program);
+	return ok ? img : QImage();
+}
+
+QImage Engine::grabSource(obs_source_t *source, uint32_t w, uint32_t h)
+{
+	if (!source || !w || !h)
+		return {};
+	QImage img(int(w), int(h), QImage::Format_RGBA8888);
+	bool ok = false;
+	obs_enter_graphics();
+	gs_texrender_t *tr = gs_texrender_create(GS_RGBA, GS_ZS_NONE);
+	gs_stagesurf_t *stage = gs_stagesurface_create(w, h, GS_RGBA);
+	if (gs_texrender_begin(tr, w, h)) {
+		vec4 clear;
+		vec4_zero(&clear);
+		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
+		gs_ortho(0.0f, float(w), 0.0f, float(h), -100.0f, 100.0f);
+		obs_source_video_render(source);
+		gs_texrender_end(tr);
+		gs_stage_texture(stage, gs_texrender_get_texture(tr));
+		uint8_t *data;
+		uint32_t linesize;
+		if (gs_stagesurface_map(stage, &data, &linesize)) {
+			for (uint32_t y = 0; y < h; ++y)
+				memcpy(img.scanLine(int(y)), data + y * linesize, w * 4);
+			gs_stagesurface_unmap(stage);
+			ok = true;
+		}
+	}
+	gs_stagesurface_destroy(stage);
+	gs_texrender_destroy(tr);
+	obs_leave_graphics();
 	return ok ? img : QImage();
 }
 

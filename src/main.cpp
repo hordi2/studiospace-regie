@@ -5,6 +5,7 @@
 #include "core/broadcaster.h"
 #include "core/habillage.h"
 #include "core/modes.h"
+#include "core/vertical.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -39,9 +40,11 @@ int main(int argc, char **argv)
 	QCommandLineOption shot("screenshot", "Enregistre une capture de la fenêtre (PNG) et quitte.", "fichier");
 	QCommandLineOption onAir("antenne", "Graphiques d'habillage à afficher au démarrage, ex. nom,logo,direct.",
 				 "types");
+	QCommandLineOption vsnap("snapshot-vertical", "Enregistre une image du format vertical (PNG) et quitte.", "fichier");
+	QCommandLineOption recTest("enregistrement-test", "Enregistre n secondes (16:9 et 9:16) dans le dossier donné par --report, puis quitte.", "n");
 	QCommandLineOption habFile("habillage", "Fichier d'habillage à charger (tests).", "fichier");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -75,7 +78,7 @@ int main(int argc, char **argv)
 	}
 
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -103,6 +106,11 @@ int main(int argc, char **argv)
 	if (!useDemo)
 		modes->load(modesPath);
 	modes->apply(modes->currentIndex());
+	auto *vertical = new Vertical(s.width, s.height, habillage);
+	const QString verticalPath = QFileInfo(projectPath).absolutePath() + "/vertical.json";
+	if (!useDemo)
+		vertical->load(verticalPath);
+	broadcaster->setVertical(vertical);
 	if (cli.isSet(onAir))
 		for (const QString &id : cli.value(onAir).split(',', Qt::SkipEmptyParts))
 			for (int i = 0; i < habillage->graphics().size(); ++i)
@@ -119,6 +127,7 @@ int main(int argc, char **argv)
 		QObject::connect(broadcaster, &Broadcaster::stateChanged,
 				 [broadcaster, diffusionPath] { broadcaster->save(diffusionPath); });
 		QObject::connect(modes, &Modes::changed, [modes, modesPath] { modes->save(modesPath); });
+		QObject::connect(vertical, &Vertical::changed, [vertical, verticalPath] { vertical->save(verticalPath); });
 		QObject::connect(habillage, &Habillage::changed,
 				 [habillage, habillagePath] { habillage->save(habillagePath); });
 	}
@@ -130,10 +139,37 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(recTest)) {
+		// Checks the whole recording chain, both pictures, without a window.
+		broadcaster->setRecordFolder(cli.value(report));
+		broadcaster->setRecordVertical(true);
+		QString err;
+		if (!broadcaster->startRecording(&err)) {
+			fprintf(stderr, "enregistrement impossible : %s\n", qPrintable(err));
+			code = 1;
+		} else {
+			QElapsedTimer t;
+			t.start();
+			while (t.elapsed() < cli.value(recTest).toInt() * 1000)
+				QCoreApplication::processEvents();
+			broadcaster->stopRecording();
+			t.restart();
+			while (t.elapsed() < 2000)
+				QCoreApplication::processEvents();
+			printf("fichier : %s\n", qPrintable(broadcaster->lastRecording()));
+		}
+	} else if (cli.isSet(vsnap)) {
+		vertical->setEnabled(true);
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < 1500)
+			QCoreApplication::processEvents();
+		const QImage img = engine.grabSource(vertical->source(), vertical->width(), vertical->height());
+		code = !img.isNull() && img.save(cli.value(vsnap)) ? 0 : 1;
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes);
+		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -150,10 +186,14 @@ int main(int argc, char **argv)
 		broadcaster->save(diffusionPath);
 		habillage->save(habillagePath);
 		modes->save(modesPath);
+		vertical->save(verticalPath);
 	}
+	// The broadcaster's outputs read the vertical picture's video: stop and
+	// release them before that video goes away.
 	delete modes;
-	delete habillage;
 	delete broadcaster;
+	delete vertical;
+	delete habillage;
 	delete mixer;
 	delete studio;
 	return code;

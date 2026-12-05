@@ -161,6 +161,14 @@ QLabel#error { color: #FF3D57; }
 			m_error->setText(err);
 	});
 	rv->addWidget(m_rec);
+	auto *recV = new QCheckBox(T("Enregistrer aussi en vertical 9:16"));
+	recV->setChecked(m_b->recordVertical());
+	connect(recV, &QCheckBox::toggled, this, [this](bool c) { m_b->setRecordVertical(c); });
+	connect(m_b, &Broadcaster::stateChanged, recV, [this, recV] {
+		recV->setEnabled(!m_b->recording());
+		recV->setChecked(m_b->recordVertical());
+	});
+	rv->addWidget(recV);
 
 	rv->addStretch();
 	m_summary = lbl("", "muted");
@@ -260,6 +268,14 @@ QWidget *DiffusionDialog::makeRow(int i)
 	connect(key, &QLineEdit::textEdited, this, [this, i](const QString &t) { m_b->destinations()[i].key = t.trimmed(); });
 	fields->addWidget(server, 3);
 	fields->addWidget(key, 2);
+	auto *format = new QComboBox;
+	format->addItem(T("Horizontal 16:9"), false);
+	format->addItem(T("Vertical 9:16"), true);
+	format->setCurrentIndex(d.vertical ? 1 : 0);
+	format->setEnabled(!m_b->streaming());
+	connect(format, &QComboBox::currentIndexChanged, this,
+		[this, i, format](int) { m_b->destinations()[i].vertical = format->currentData().toBool(); });
+	fields->addWidget(format, 1);
 	v->addLayout(fields);
 	for (const PlatformPreset &p : Broadcaster::presets())
 		if (p.id == d.platform) {

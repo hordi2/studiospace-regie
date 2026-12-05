@@ -14,6 +14,7 @@ struct Destination {
 	QString server;   // rtmp(s)://…
 	QString key;      // stream key (kept on this computer only)
 	bool enabled = true;
+	bool vertical = false; // sends the vertical 9:16 picture (TikTok, Reels, Shorts)
 
 	// Live state (not saved).
 	obs_output_t *output = nullptr;
@@ -23,6 +24,8 @@ struct Destination {
 	int dropped = 0;
 	uint64_t lastBytes = 0;
 };
+
+class Vertical;
 
 struct PlatformPreset {
 	QString id, label, server, help;
@@ -37,6 +40,7 @@ public:
 	~Broadcaster() override;
 
 	static QVector<PlatformPreset> presets();
+	void setVertical(Vertical *v);
 
 	QVector<Destination> &destinations() { return m_dest; }
 	void addDestination(const QString &platform);
@@ -59,6 +63,9 @@ public:
 	QString recordFolder() const { return m_recordFolder; }
 	void setRecordFolder(const QString &f) { m_recordFolder = f; }
 	QString lastRecording() const { return m_lastRecording; }
+	// Also record the vertical 9:16 picture, in a second file.
+	bool recordVertical() const { return m_recordVertical; }
+	void setRecordVertical(bool on) { m_recordVertical = on; }
 
 	bool save(const QString &path) const;
 	bool load(const QString &path);
@@ -69,6 +76,8 @@ signals:
 
 private:
 	void ensureStreamEncoders();
+	bool ensureVertical(QString *error);
+	void releaseVerticalEncoders();
 	void releaseOutput(Destination &d);
 	void pollStats();
 	static void onOutputSignal(void *data, calldata_t *cd);
@@ -77,6 +86,10 @@ private:
 	obs_encoder_t *m_venc = nullptr, *m_aenc = nullptr;
 	obs_encoder_t *m_recVenc = nullptr, *m_recAenc = nullptr;
 	obs_output_t *m_recOutput = nullptr;
+	Vertical *m_vertical = nullptr;
+	obs_encoder_t *m_vvenc = nullptr, *m_recVVenc = nullptr;
+	obs_output_t *m_recVOutput = nullptr;
+	bool m_recordVertical = false;
 	QString m_videoEncoderId;
 	int m_videoKbps = 6000;
 	bool m_streaming = false, m_recording = false;
