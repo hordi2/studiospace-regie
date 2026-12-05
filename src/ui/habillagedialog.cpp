@@ -7,6 +7,10 @@
 #include "theme.h"
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QMimeData>
+#include <QSlider>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QPainterPath>
@@ -106,6 +110,7 @@ HabillageDialog::HabillageDialog(Habillage *h, Engine *engine, Broadcaster *b, Q
 	: QDialog(parent), m_h(h), m_engine(engine), m_b(b)
 {
 	setWindowTitle(T("Studio d'habillage"));
+	setAcceptDrops(true); // PNG files dropped on the studio become graphics
 	setStyleSheet(theme::styleSheet() + R"(
 QDialog { background: #070B24; }
 QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
@@ -153,6 +158,10 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
 			menu.addAction(Habillage::kindLabel(GraphicKind(k)), this, [this, k] { addGraphic(k); });
 		menu.addSeparator();
+		menu.addAction(T("Importer vos images PNG…"), this, [this] {
+			importImages(QFileDialog::getOpenFileNames(this, T("Importer vos images PNG"), QString(),
+								   T("Images (*.png *.jpg *.jpeg *.webp *.svg)")));
+		});
 		menu.addAction(T("Plusieurs versets d'un coup…"), this, &HabillageDialog::pasteVerses);
 		menu.exec(add->mapToGlobal(QPoint(0, add->height())));
 	});
@@ -427,8 +436,9 @@ void HabillageDialog::buildEditor()
 								       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
 			if (f.isEmpty())
 				return;
-			name->setText(f);
-			apply([&](Graphic &c) { c.tag = f; });
+			const QString copy = Habillage::importImage(f);
+			name->setText(QFileInfo(f).fileName());
+			apply([&](Graphic &c) { c.tag = copy; });
 		});
 		connect(reset, &QPushButton::clicked, this, [apply, name] {
 			name->setText(T("Logo StudioSpace"));
@@ -440,6 +450,59 @@ void HabillageDialog::buildEditor()
 		form->addRow(lbl(T("Image"), "formLabel"), row);
 		form->addRow(QString(), name);
 		auto *help = lbl(T("PNG transparent conseillé. Il se place en haut à droite."), "muted");
+		form->addRow(QString(), help);
+		break;
+	}
+	case GraphicKind::Image: {
+		line(T("Nom"), g.title, T("ex. Cadre du culte"), setTitle);
+		auto *row = new QHBoxLayout;
+		auto *name = lbl(g.tag.isEmpty() ? T("Aucune image") : QFileInfo(g.tag).fileName(), "muted");
+		name->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+		auto *pick = new QPushButton(T("Changer l'image…"));
+		pick->setObjectName("pill");
+		connect(pick, &QPushButton::clicked, this, [this, apply, name] {
+			const QString f = QFileDialog::getOpenFileName(this, T("Image"), QString(),
+								       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
+			if (f.isEmpty())
+				return;
+			const QString copy = Habillage::importImage(f);
+			name->setText(QFileInfo(f).fileName());
+			apply([&](Graphic &c) { c.tag = copy; });
+		});
+		row->setSpacing(12);
+		row->addWidget(pick);
+		row->addWidget(name, 1);
+		form->addRow(lbl(T("Image"), "formLabel"), row);
+
+		auto *place = new QComboBox;
+		for (const QString &id : Habillage::placeIds())
+			place->addItem(Habillage::placeLabel(id), id);
+		place->setCurrentIndex(std::max(0, place->findData(g.place)));
+		form->addRow(lbl(T("Position"), "formLabel"), place);
+
+		auto *sizeRow = new QHBoxLayout;
+		auto *size = new QSlider(Qt::Horizontal);
+		size->setRange(5, 100);
+		size->setValue(g.size);
+		auto *sizeLabel = lbl(QString("%1 %").arg(g.size), "muted");
+		sizeLabel->setFixedWidth(48);
+		sizeRow->addWidget(size, 1);
+		sizeRow->addWidget(sizeLabel);
+		form->addRow(lbl(T("Taille"), "formLabel"), sizeRow);
+		size->setEnabled(g.place != "plein");
+		connect(place, &QComboBox::currentIndexChanged, this, [apply, place, size](int) {
+			const QString id = place->currentData().toString();
+			size->setEnabled(id != "plein");
+			apply([&](Graphic &c) { c.place = id; });
+		});
+		connect(size, &QSlider::valueChanged, this, [apply, sizeLabel](int v) {
+			sizeLabel->setText(QString("%1 %").arg(v));
+			apply([&](Graphic &c) { c.size = v; });
+		});
+		auto *help = lbl(T("PNG transparent conseillé. Pour un habillage plein écran, préparez l'image au format du "
+				   "programme (1920×1080). Plusieurs images peuvent être à l'antenne en même temps."),
+				 "muted");
+		help->setWordWrap(true);
 		form->addRow(QString(), help);
 		break;
 	}
@@ -472,6 +535,46 @@ void HabillageDialog::addGraphic(int kind)
 	const int i = m_h->add(Habillage::example(GraphicKind(kind)));
 	rebuildRows();
 	select(i);
+}
+
+void HabillageDialog::importImages(const QStringList &files)
+{
+	int last = -1;
+	for (const QString &f : files) {
+		if (QImage(f).isNull())
+			continue;
+		Graphic g = Habillage::example(GraphicKind::Image);
+		g.title = QFileInfo(f).completeBaseName();
+		g.tag = Habillage::importImage(f);
+		// A picture the size of the program is a full-screen habillage; a
+		// smaller one starts in the top-left corner.
+		const QImage img(g.tag);
+		const QSize canvas = m_h->canvasSize();
+		if (img.width() < canvas.width() * 0.6) {
+			g.place = "hg";
+			g.size = std::clamp(int(100.0 * img.width() / std::max(1, canvas.width())), 5, 60);
+		}
+		last = m_h->add(g);
+	}
+	if (last < 0)
+		return;
+	rebuildRows();
+	select(last);
+}
+
+void HabillageDialog::dragEnterEvent(QDragEnterEvent *e)
+{
+	if (e->mimeData()->hasUrls())
+		e->acceptProposedAction();
+}
+
+void HabillageDialog::dropEvent(QDropEvent *e)
+{
+	QStringList files;
+	for (const QUrl &u : e->mimeData()->urls())
+		if (u.isLocalFile())
+			files << u.toLocalFile();
+	importImages(files);
 }
 
 void HabillageDialog::pasteVerses()

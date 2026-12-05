@@ -213,7 +213,7 @@ void ModesDialog::buildEditor(int i)
 
 	auto *quickRow = new QGridLayout;
 	quickRow->setSpacing(6);
-	for (int k = 0; k <= int(GraphicKind::Ticker); ++k) {
+	for (int k = 0; k <= int(GraphicKind::Image); ++k) {
 		const QString id = Habillage::kindId(GraphicKind(k));
 		auto *cb = new QCheckBox(Habillage::kindLabel(GraphicKind(k)));
 		cb->setChecked(m.quick.contains(id));

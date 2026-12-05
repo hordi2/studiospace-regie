@@ -1306,5 +1306,65 @@
  " (copie)": {
   "en": " (copy)",
   "es": " (copia)"
+ },
+ "Image importée": {
+  "en": "Imported image",
+  "es": "Imagen importada"
+ },
+ "Importer vos images PNG…": {
+  "en": "Import your PNG images…",
+  "es": "Importar tus imágenes PNG…"
+ },
+ "Importer vos images PNG": {
+  "en": "Import your PNG images",
+  "es": "Importar tus imágenes PNG"
+ },
+ "ex. Cadre du culte": {
+  "en": "e.g. Worship frame",
+  "es": "ej. Marco del culto"
+ },
+ "Aucune image": {
+  "en": "No image",
+  "es": "Ninguna imagen"
+ },
+ "Changer l'image…": {
+  "en": "Change the image…",
+  "es": "Cambiar la imagen…"
+ },
+ "Position": {
+  "en": "Position",
+  "es": "Posición"
+ },
+ "Taille": {
+  "en": "Size",
+  "es": "Tamaño"
+ },
+ "PNG transparent conseillé. Pour un habillage plein écran, préparez l'image au format du programme (1920×1080). Plusieurs images peuvent être à l'antenne en même temps.": {
+  "en": "Transparent PNG recommended. For a full-screen overlay, make the image at the program size (1920×1080). Several images can be on air at the same time.",
+  "es": "Se recomienda PNG transparente. Para un grafismo a pantalla completa, prepara la imagen al tamaño del programa (1920×1080). Varias imágenes pueden estar al aire a la vez."
+ },
+ "En haut à gauche": {
+  "en": "Top left",
+  "es": "Arriba a la izquierda"
+ },
+ "En haut à droite": {
+  "en": "Top right",
+  "es": "Arriba a la derecha"
+ },
+ "En bas à gauche": {
+  "en": "Bottom left",
+  "es": "Abajo a la izquierda"
+ },
+ "En bas à droite": {
+  "en": "Bottom right",
+  "es": "Abajo a la derecha"
+ },
+ "Au centre": {
+  "en": "Centre",
+  "es": "En el centro"
+ },
+ "En bas au centre": {
+  "en": "Bottom centre",
+  "es": "Abajo en el centro"
  }
 }

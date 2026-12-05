@@ -23,6 +23,8 @@ public:
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;
+	void dragEnterEvent(QDragEnterEvent *e) override;
+	void dropEvent(QDropEvent *e) override;
 
 private:
 	void rebuildRows();
@@ -31,6 +33,7 @@ private:
 	void buildEditor();
 	void addGraphic(int kind);
 	void pasteVerses();
+	void importImages(const QStringList &files);
 	void openProjection(int mode);
 
 	Habillage *m_h;

@@ -11,14 +11,18 @@
 class QPainter;
 
 // One graphic of the habillage. Every kind has a fixed place on the picture,
-// so only one graphic of each kind is on air at a time.
-enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker };
+// so only one graphic of each kind is on air at a time. Imported images are
+// the exception: they are layers, and several can be on air together.
+enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker, Image };
 
 struct Graphic {
 	GraphicKind kind = GraphicKind::NameBar;
 	QString title; // name, verse reference, ticker label, live tag text
 	QString text;  // role, verse text, subtitle line, ticker text
-	QString tag;   // small sticker (« Invité », « Verset »), subtitle language, logo file
+	QString tag;   // small sticker (« Invité », « Verset »), subtitle language, logo or image file
+	// Imported image only: where it sits and its width in % of the picture.
+	QString place = "plein"; // plein, hg, hd, bg, bd, centre, bc
+	int size = 30;
 
 	// Live state (not saved).
 	bool onAir = false;
@@ -41,6 +45,11 @@ public:
 	static QString kindLabel(GraphicKind k);
 	static QString kindId(GraphicKind k);
 	static Graphic example(GraphicKind k);
+	// Copies an image the team brings into the app's own folder, so the
+	// habillage keeps working if the original file moves. Returns the copy.
+	static QString importImage(const QString &file);
+	static QStringList placeIds();
+	static QString placeLabel(const QString &id);
 
 	const QVector<Graphic> &graphics() const { return m_graphics; }
 	int add(const Graphic &g);

@@ -39,8 +39,9 @@ int main(int argc, char **argv)
 	QCommandLineOption shot("screenshot", "Enregistre une capture de la fenêtre (PNG) et quitte.", "fichier");
 	QCommandLineOption onAir("antenne", "Graphiques d'habillage à afficher au démarrage, ex. nom,logo,direct.",
 				 "types");
+	QCommandLineOption habFile("habillage", "Fichier d'habillage à charger (tests).", "fichier");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -92,7 +93,9 @@ int main(int argc, char **argv)
 		mixer->load(audioPath);
 		broadcaster->load(diffusionPath);
 	}
-	if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
+	if (cli.isSet(habFile))
+		habillage->load(cli.value(habFile));
+	else if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
 		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
 			habillage->add(Habillage::example(GraphicKind(k)));
 	auto *modes = new Modes(studio, broadcaster, habillage);
@@ -105,7 +108,8 @@ int main(int argc, char **argv)
 			for (int i = 0; i < habillage->graphics().size(); ++i)
 				if (Habillage::kindId(habillage->graphics()[i].kind) == id.trimmed()) {
 					habillage->setOnAir(i, true);
-					break;
+					if (habillage->graphics()[i].kind != GraphicKind::Image) // images: all of them
+						break;
 				}
 	// The project is saved after every change and when the app closes.
 	if (!useDemo) {

@@ -1,6 +1,9 @@
 #include "habillage.h"
 #include "ui/i18n.h"
 #include "overlaysource.h"
+#include "appsettings.h"
+#include <QCryptographicHash>
+#include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QFontMetricsF>
@@ -120,7 +123,7 @@ void sticker(QPainter &p, const QPointF &center, const QString &text, const QCol
 GraphicKind kindFromId(const QString &id)
 {
 	for (GraphicKind k : {GraphicKind::NameBar, GraphicKind::Verse, GraphicKind::Subtitle, GraphicKind::Logo,
-			      GraphicKind::LiveTag, GraphicKind::Ticker})
+			      GraphicKind::LiveTag, GraphicKind::Ticker, GraphicKind::Image})
 		if (Habillage::kindId(k) == id)
 			return k;
 	return GraphicKind::NameBar;
@@ -192,6 +195,7 @@ QString Habillage::kindLabel(GraphicKind k)
 	case GraphicKind::Logo: return T("Logo");
 	case GraphicKind::LiveTag: return T("Étiquette direct");
 	case GraphicKind::Ticker: return T("Bandeau défilant");
+	case GraphicKind::Image: return T("Image importée");
 	}
 	return {};
 }
@@ -205,8 +209,48 @@ QString Habillage::kindId(GraphicKind k)
 	case GraphicKind::Logo: return "logo";
 	case GraphicKind::LiveTag: return "direct";
 	case GraphicKind::Ticker: return "defilant";
+	case GraphicKind::Image: return "image";
 	}
 	return {};
+}
+
+QString Habillage::importImage(const QString &file)
+{
+	QFile in(file);
+	if (!in.open(QIODevice::ReadOnly))
+		return file;
+	const QByteArray data = in.readAll();
+	const QString dir = appsettings::folder() + "/habillages";
+	QDir().mkpath(dir);
+	// Same picture brought twice = same copy.
+	const QString hash = QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha1).toHex().left(10));
+	const QFileInfo fi(file);
+	const QString target = dir + "/" + fi.completeBaseName() + "-" + hash + "." + fi.suffix().toLower();
+	if (!QFileInfo::exists(target)) {
+		QFile out(target);
+		if (!out.open(QIODevice::WriteOnly) || out.write(data) != data.size())
+			return file;
+	}
+	return target;
+}
+
+QStringList Habillage::placeIds() { return {"plein", "hg", "hd", "bg", "bd", "centre", "bc"}; }
+
+QString Habillage::placeLabel(const QString &id)
+{
+	if (id == "hg")
+		return T("En haut à gauche");
+	if (id == "hd")
+		return T("En haut à droite");
+	if (id == "bg")
+		return T("En bas à gauche");
+	if (id == "bd")
+		return T("En bas à droite");
+	if (id == "centre")
+		return T("Au centre");
+	if (id == "bc")
+		return T("En bas au centre");
+	return T("Plein écran");
 }
 
 Graphic Habillage::example(GraphicKind k)
@@ -233,6 +277,9 @@ Graphic Habillage::example(GraphicKind k)
 		break;
 	case GraphicKind::LiveTag:
 		g.title = "En direct";
+		break;
+	case GraphicKind::Image:
+		g.title = "Mon habillage";
 		break;
 	case GraphicKind::Ticker:
 		g.title = "Info";
@@ -262,6 +309,8 @@ void Habillage::update(int i, const Graphic &g)
 	cur.title = g.title;
 	cur.text = g.text;
 	cur.tag = g.tag;
+	cur.place = g.place;
+	cur.size = g.size;
 	cur.kind = g.kind;
 	if (kindChanged && cur.onAir) {
 		cur.onAir = false;
@@ -287,7 +336,7 @@ void Habillage::setOnAir(int i, bool on)
 {
 	if (i < 0 || i >= m_graphics.size() || m_graphics[i].onAir == on)
 		return;
-	if (on) // one graphic of each kind at a time: it replaces the previous one
+	if (on && m_graphics[i].kind != GraphicKind::Image) // one of each kind at a time
 		for (int j = 0; j < m_graphics.size(); ++j)
 			if (j != i && m_graphics[j].kind == m_graphics[i].kind)
 				m_graphics[j].onAir = false;
@@ -392,7 +441,7 @@ void Habillage::paint(QPainter &p, const QSize &size) const
 	p.setRenderHint(QPainter::TextAntialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	// Back to front: the ticker sits under the name bars and verses.
-	for (GraphicKind k : {GraphicKind::Ticker, GraphicKind::Logo, GraphicKind::LiveTag, GraphicKind::Subtitle,
+	for (GraphicKind k : {GraphicKind::Image, GraphicKind::Ticker, GraphicKind::Logo, GraphicKind::LiveTag, GraphicKind::Subtitle,
 			      GraphicKind::Verse, GraphicKind::NameBar})
 		for (const Graphic &g : m_graphics)
 			if (g.kind == k && g.anim > 0)
@@ -534,6 +583,40 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 			    lines > 1);
 		break;
 	}
+	case GraphicKind::Image: {
+		const QPixmap img = logoFor(g.tag, QPixmap());
+		if (img.isNull())
+			break;
+		const double ar = double(img.height()) / std::max(1, img.width());
+		QRectF r;
+		if (g.place == "plein") {
+			// Made for the whole picture: fit it, centred, keeping its shape.
+			double w = W, h = W * ar;
+			if (h > H) {
+				h = H;
+				w = H / ar;
+			}
+			r = QRectF((W - w) / 2, (H - h) / 2, w, h);
+		} else {
+			const double m = 52 * s;
+			const double w = W * std::clamp(g.size, 3, 100) / 100.0;
+			const double h = w * ar;
+			const bool left = g.place == "hg" || g.place == "bg";
+			const bool right = g.place == "hd" || g.place == "bd";
+			const bool top = g.place == "hg" || g.place == "hd";
+			const bool middle = g.place == "centre";
+			const double x = left ? m : right ? W - m - w : (W - w) / 2;
+			const double y = top ? m : middle ? (H - h) / 2 : H - m - h - inset;
+			r = QRectF(x, y, w, h);
+		}
+		// Fades in with a light zoom, like the other graphics.
+		const QPointF c = r.center();
+		p.translate(c);
+		p.scale(0.96 + 0.04 * e, 0.96 + 0.04 * e);
+		p.translate(-c);
+		p.drawPixmap(r, img, QRectF(img.rect()));
+		break;
+	}
 	case GraphicKind::Logo: {
 		const QPixmap logo = logoFor(g.tag, m_logo);
 		if (logo.isNull())
@@ -648,7 +731,12 @@ bool Habillage::save(const QString &path) const
 {
 	QJsonArray list;
 	for (const Graphic &g : m_graphics)
-		list.append(QJsonObject{{"type", kindId(g.kind)}, {"titre", g.title}, {"texte", g.text}, {"etiquette", g.tag}});
+		list.append(QJsonObject{{"type", kindId(g.kind)},
+					{"titre", g.title},
+					{"texte", g.text},
+					{"etiquette", g.tag},
+					{"place", g.place},
+					{"taille", g.size}});
 	QJsonObject root{{"version", 1}, {"graphiques", list}, {"noteOrateur", m_note}};
 	QFile f(path);
 	if (!f.open(QIODevice::WriteOnly))
@@ -671,6 +759,8 @@ bool Habillage::load(const QString &path)
 		g.title = o["titre"].toString();
 		g.text = o["texte"].toString();
 		g.tag = o["etiquette"].toString();
+		g.place = o["place"].toString(g.place);
+		g.size = o["taille"].toInt(g.size);
 		m_graphics.append(g);
 	}
 	m_note = root["noteOrateur"].toString();
