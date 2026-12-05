@@ -7,6 +7,8 @@
 #include "scenedialogs.h"
 #include "diffusiondialog.h"
 #include "verticaldialog.h"
+#include "momentsdialog.h"
+#include "core/moments.h"
 #include "habillagedialog.h"
 #include "modesdialog.h"
 #include "multiview.h"
@@ -55,9 +57,9 @@ static QFrame *panel()
 }
 
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-			 Habillage *habillage, Modes *modes, Vertical *vertical, QWidget *parent)
+			 Habillage *habillage, Modes *modes, Vertical *vertical, Moments *moments, QWidget *parent)
 	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster),
-	  m_habillage(habillage), m_modes(modes), m_vertical(vertical)
+	  m_habillage(habillage), m_modes(modes), m_vertical(vertical), m_moments(moments)
 {
 	setWindowTitle(T("StudioSpace · Régie"));
 	setStyleSheet(theme::styleSheet());
@@ -110,6 +112,17 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		m_markerInfo->setText(QString(T("%1 à %2 · %3 repère(s)"))
 					      .arg(m.kind == Marker::Highlight ? "Moment fort" : "À couper", t)
 					      .arg(m_studio->markers().size()));
+	});
+	const auto countMoments = [this] {
+		m_momentsButton->setText(m_moments->list().isEmpty() ? T("Extraits")
+								    : QString(T("Extraits (%1)")).arg(m_moments->list().size()));
+	};
+	connect(m_moments, &Moments::changed, this, countMoments);
+	countMoments();
+	connect(m_broadcaster, &Broadcaster::momentFileSaved, this, [this](const QString &, bool vertical) {
+		if (!vertical && !m_moments->list().isEmpty())
+			m_markerInfo->setText(QString(T("★ « %1 » est prêt à poster (touche E)."))
+						      .arg(m_moments->list().first().title));
 	});
 	refreshTitles();
 
@@ -303,14 +316,21 @@ QWidget *RegieWindow::buildDirectorPanel()
 	row->setSpacing(10);
 	auto *hi = new QPushButton(T("★  Moment fort"));
 	hi->setObjectName("marker");
-	hi->setToolTip(T("Raccourci : M. Marque l'instant pour les extraits."));
+	hi->setToolTip(T("Raccourci : M. Pendant le direct ou l'enregistrement, les dernières secondes deviennent un "
+			 "extrait prêt à poster."));
 	auto *cutm = new QPushButton(T("✂  À couper"));
 	cutm->setObjectName("markerAlt");
 	cutm->setToolTip(T("Raccourci : X. Marque un passage à retirer au montage."));
-	connect(hi, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Highlight); });
+	connect(hi, &QPushButton::clicked, this, &RegieWindow::highlight);
 	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
 	row->addWidget(hi);
 	row->addWidget(cutm);
+	m_momentsButton = new QPushButton(T("Extraits"));
+	m_momentsButton->setObjectName("markerAlt");
+	m_momentsButton->setCursor(Qt::PointingHandCursor);
+	m_momentsButton->setToolTip(T("Les extraits prêts à poster (touche E)."));
+	connect(m_momentsButton, &QPushButton::clicked, this, &RegieWindow::openMoments);
+	row->addWidget(m_momentsButton);
 	v->addLayout(row);
 	m_markerInfo = label(T("Aucun repère pour l'instant"), "muted");
 	v->addWidget(m_markerInfo);
@@ -653,6 +673,26 @@ void RegieWindow::openVertical()
 	dlg.exec();
 }
 
+void RegieWindow::highlight()
+{
+	m_studio->addMarker(Marker::Highlight);
+	if (m_broadcaster->momentsReady()) {
+		m_moments->begin(m_engine->grabProgram(false).scaled(480, 270, Qt::KeepAspectRatio, Qt::SmoothTransformation),
+				 m_broadcaster->momentsFolder(), m_broadcaster->momentSeconds());
+		m_broadcaster->saveMoment();
+		m_markerInfo->setText(QString(T("★ Extrait des %1 dernières secondes en cours d'écriture…"))
+					      .arg(m_broadcaster->momentSeconds()));
+	} else {
+		m_markerInfo->setText(T("Repère posé. Pour un extrait vidéo, lancez le direct ou l'enregistrement."));
+	}
+}
+
+void RegieWindow::openMoments()
+{
+	MomentsDialog dlg(m_moments, m_broadcaster, this);
+	dlg.exec();
+}
+
 void RegieWindow::openDiffusion()
 {
 	DiffusionDialog dlg(m_broadcaster, this);
@@ -683,7 +723,9 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 	} else if (k == Qt::Key_Return || k == Qt::Key_Enter) {
 		m_studio->autoTransition();
 	} else if (k == Qt::Key_M) {
-		m_studio->addMarker(Marker::Highlight);
+		highlight();
+	} else if (k == Qt::Key_E) {
+		openMoments();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
 	} else if (k == Qt::Key_A) {

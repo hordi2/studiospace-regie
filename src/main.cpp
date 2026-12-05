@@ -6,6 +6,7 @@
 #include "core/habillage.h"
 #include "core/modes.h"
 #include "core/vertical.h"
+#include "core/moments.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -43,8 +44,9 @@ int main(int argc, char **argv)
 	QCommandLineOption vsnap("snapshot-vertical", "Enregistre une image du format vertical (PNG) et quitte.", "fichier");
 	QCommandLineOption recTest("enregistrement-test", "Enregistre n secondes (16:9 et 9:16) dans le dossier donné par --report, puis quitte.", "n");
 	QCommandLineOption habFile("habillage", "Fichier d'habillage à charger (tests).", "fichier");
+	QCommandLineOption vertOn("vertical", "Allume l'image verticale 9:16 au démarrage (tests).");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, langOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, langOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -110,7 +112,16 @@ int main(int argc, char **argv)
 	const QString verticalPath = QFileInfo(projectPath).absolutePath() + "/vertical.json";
 	if (!useDemo)
 		vertical->load(verticalPath);
+	if (cli.isSet(vertOn))
+		vertical->setEnabled(true);
 	broadcaster->setVertical(vertical);
+	auto *moments = new Moments;
+	const QString momentsPath = QFileInfo(projectPath).absolutePath() + "/moments.json";
+	if (!useDemo)
+		moments->load(momentsPath);
+	QObject::connect(broadcaster, &Broadcaster::momentFileSaved, moments, &Moments::fileSaved);
+	if (!useDemo)
+		QObject::connect(moments, &Moments::changed, moments, [moments, momentsPath] { moments->save(momentsPath); });
 	if (cli.isSet(onAir))
 		for (const QString &id : cli.value(onAir).split(',', Qt::SkipEmptyParts))
 			for (int i = 0; i < habillage->graphics().size(); ++i)
@@ -150,13 +161,25 @@ int main(int argc, char **argv)
 		} else {
 			QElapsedTimer t;
 			t.start();
-			while (t.elapsed() < cli.value(recTest).toInt() * 1000)
+			bool momentDone = false;
+			while (t.elapsed() < cli.value(recTest).toInt() * 1000) {
 				QCoreApplication::processEvents();
+				// Halfway: a ★, which must give one clip per picture.
+				if (!momentDone && t.elapsed() > cli.value(recTest).toInt() * 500) {
+					momentDone = true;
+					moments->begin(engine.grabProgram(false).scaled(480, 270), broadcaster->momentsFolder(),
+						       broadcaster->momentSeconds());
+					if (!broadcaster->saveMoment())
+						fprintf(stderr, "moment fort : mémoire non prête\n");
+				}
+			}
 			broadcaster->stopRecording();
 			t.restart();
 			while (t.elapsed() < 2000)
 				QCoreApplication::processEvents();
 			printf("fichier : %s\n", qPrintable(broadcaster->lastRecording()));
+			for (const Moment &m : moments->list())
+				printf("moment : %s | %s\n", qPrintable(m.path), qPrintable(m.vpath));
 		}
 	} else if (cli.isSet(vsnap)) {
 		vertical->setEnabled(true);
@@ -169,7 +192,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical);
+		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -194,6 +217,7 @@ int main(int argc, char **argv)
 	delete broadcaster;
 	delete vertical;
 	delete habillage;
+	delete moments;
 	delete mixer;
 	delete studio;
 	return code;

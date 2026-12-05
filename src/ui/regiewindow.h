@@ -23,7 +23,8 @@ class RegieWindow : public QMainWindow {
 	Q_OBJECT
 public:
 	RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
-		    Habillage *habillage, Modes *modes, Vertical *vertical, QWidget *parent = nullptr);
+		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
+		    QWidget *parent = nullptr);
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -49,6 +50,8 @@ private:
 	void openModes();
 	void openSettings();
 	void openVertical();
+	void openMoments();
+	void highlight();
 	void toggleMultiview();
 	void applyScreens();
 	void refreshMode();
@@ -61,6 +64,8 @@ private:
 	Habillage *m_habillage;
 	Modes *m_modes;
 	Vertical *m_vertical;
+	class Moments *m_moments;
+	QPushButton *m_momentsButton = nullptr;
 	QPointer<MultiviewWindow> m_multiview;
 	QPushButton *m_modeButton = nullptr;
 	QSlider *m_durSlider = nullptr;

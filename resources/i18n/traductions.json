@@ -1466,5 +1466,101 @@
  "Erreur : format vertical indisponible": {
   "en": "Error: vertical format unavailable",
   "es": "Error: formato vertical no disponible"
+ },
+ "Moments forts": {
+  "en": "Highlights",
+  "es": "Momentos destacados"
+ },
+ "Moments <b>forts</b>": {
+  "en": "<b>Highlights</b>",
+  "es": "Momentos <b>destacados</b>"
+ },
+ "Durée de chaque extrait": {
+  "en": "Length of each clip",
+  "es": "Duración de cada clip"
+ },
+ "%1 secondes": {
+  "en": "%1 seconds",
+  "es": "%1 segundos"
+ },
+ "Se règle avant le direct ou l'enregistrement.": {
+  "en": "Set it before the live or the recording.",
+  "es": "Se ajusta antes del directo o la grabación."
+ },
+ "Pendant le direct ou l'enregistrement, appuyez sur ★ (touche M) : les %1 dernières secondes deviennent un extrait MP4 prêt à poster, en 16:9 et aussi en 9:16 si le format vertical est allumé.": {
+  "en": "During the live or the recording, press ★ (M key): the last %1 seconds become an MP4 clip ready to post, in 16:9 and also in 9:16 when the vertical format is on.",
+  "es": "Durante el directo o la grabación, pulse ★ (tecla M): los últimos %1 segundos se convierten en un clip MP4 listo para publicar, en 16:9 y también en 9:16 si el formato vertical está activado."
+ },
+ "Ouvrir le dossier des extraits": {
+  "en": "Open the clips folder",
+  "es": "Abrir la carpeta de clips"
+ },
+ "Aucun extrait pour l'instant": {
+  "en": "No clips yet",
+  "es": "Todavía no hay clips"
+ },
+ "Lancez le direct ou l'enregistrement, puis appuyez sur ★ quand il se passe quelque chose.": {
+  "en": "Start the live or the recording, then press ★ when something happens.",
+  "es": "Inicie el directo o la grabación y pulse ★ cuando pase algo."
+ },
+ "Lire l'extrait": {
+  "en": "Play the clip",
+  "es": "Reproducir el clip"
+ },
+ "dd/MM · HH:mm:ss": {
+  "en": "MM/dd · HH:mm:ss",
+  "es": "dd/MM · HH:mm:ss"
+ },
+ "Écriture…": {
+  "en": "Writing…",
+  "es": "Escribiendo…"
+ },
+ "▶  16:9": {
+  "en": "▶  16:9",
+  "es": "▶  16:9"
+ },
+ "▶  9:16": {
+  "en": "▶  9:16",
+  "es": "▶  9:16"
+ },
+ "Dossier": {
+  "en": "Folder",
+  "es": "Carpeta"
+ },
+ "Retire l'extrait de la liste. Le fichier reste dans le dossier.": {
+  "en": "Removes the clip from the list. The file stays in the folder.",
+  "es": "Quita el clip de la lista. El archivo queda en la carpeta."
+ },
+ "Extraits": {
+  "en": "Clips",
+  "es": "Clips"
+ },
+ "Extraits (%1)": {
+  "en": "Clips (%1)",
+  "es": "Clips (%1)"
+ },
+ "★ « %1 » est prêt à poster (touche E).": {
+  "en": "★ “%1” is ready to post (E key).",
+  "es": "★ «%1» está listo para publicar (tecla E)."
+ },
+ "Raccourci : M. Pendant le direct ou l'enregistrement, les dernières secondes deviennent un extrait prêt à poster.": {
+  "en": "Shortcut: M. During the live or the recording, the last seconds become a clip ready to post.",
+  "es": "Atajo: M. Durante el directo o la grabación, los últimos segundos se convierten en un clip listo para publicar."
+ },
+ "Les extraits prêts à poster (touche E).": {
+  "en": "Clips ready to post (E key).",
+  "es": "Clips listos para publicar (tecla E)."
+ },
+ "★ Extrait des %1 dernières secondes en cours d'écriture…": {
+  "en": "★ Writing a clip of the last %1 seconds…",
+  "es": "★ Escribiendo un clip de los últimos %1 segundos…"
+ },
+ "Repère posé. Pour un extrait vidéo, lancez le direct ou l'enregistrement.": {
+  "en": "Marker set. For a video clip, start the live or the recording.",
+  "es": "Marca puesta. Para un clip de vídeo, inicie el directo o la grabación."
+ },
+ "Moment fort %1": {
+  "en": "Highlight %1",
+  "es": "Momento destacado %1"
  }
 }

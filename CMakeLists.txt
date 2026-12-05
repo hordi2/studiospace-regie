@@ -21,7 +21,7 @@ set(SOURCES
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
   src/core/overlaysource.cpp src/core/overlaysource.h
-  src/core/habillage.cpp src/core/vertical.h src/core/vertical.cpp src/core/habillage.h
+  src/core/habillage.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
   src/core/modes.cpp src/core/modes.h
   src/core/appsettings.h
   src/core/platform.h
@@ -38,7 +38,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   resources/resources.qrc)
 

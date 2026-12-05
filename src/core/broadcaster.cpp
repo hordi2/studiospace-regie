@@ -48,6 +48,7 @@ Broadcaster::~Broadcaster()
 {
 	stopStreaming();
 	stopRecording();
+	stopMoments();
 	for (Destination &d : m_dest)
 		releaseOutput(d);
 	obs_encoder_release(m_venc);
@@ -268,6 +269,7 @@ bool Broadcaster::startStreaming(QString *error)
 	m_streaming = true;
 	m_streamClock.start();
 	m_stats->start(1000);
+	startMoments();
 	emit stateChanged();
 	return true;
 }
@@ -283,8 +285,10 @@ void Broadcaster::stopStreaming()
 		d.kbps = 0;
 	}
 	m_streaming = false;
-	if (!m_recording)
+	if (!m_recording) {
 		m_stats->stop();
+		stopMoments();
+	}
 	emit stateChanged();
 }
 
@@ -393,6 +397,7 @@ bool Broadcaster::startRecording(QString *error)
 	m_recording = true;
 	m_recordClock.start();
 	m_stats->start(1000);
+	startMoments();
 	emit stateChanged();
 	return true;
 }
@@ -405,8 +410,10 @@ void Broadcaster::stopRecording()
 	if (m_recVOutput && obs_output_active(m_recVOutput))
 		obs_output_stop(m_recVOutput);
 	m_recording = false;
-	if (!m_streaming)
+	if (!m_streaming) {
 		m_stats->stop();
+		stopMoments();
+	}
 	emit stateChanged();
 }
 
@@ -430,6 +437,7 @@ bool Broadcaster::save(const QString &path) const
 	obs_data_set_int(root, "video_kbps", m_videoKbps);
 	obs_data_set_string(root, "record_folder", m_recordFolder.toUtf8().constData());
 	obs_data_set_bool(root, "record_vertical", m_recordVertical);
+	obs_data_set_int(root, "moments_sec", m_momentSec);
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
 	obs_data_release(root);
@@ -457,6 +465,8 @@ bool Broadcaster::load(const QString &path)
 	}
 	obs_data_array_release(arr);
 	m_recordVertical = obs_data_get_bool(root, "record_vertical");
+	if (const int ms = int(obs_data_get_int(root, "moments_sec")))
+		m_momentSec = ms;
 	if (const int k = int(obs_data_get_int(root, "video_kbps")))
 		m_videoKbps = k;
 	const QString folder = QString::fromUtf8(obs_data_get_string(root, "record_folder"));
@@ -465,4 +475,119 @@ bool Broadcaster::load(const QString &path)
 	obs_data_release(root);
 	emit stateChanged();
 	return true;
+}
+
+QString Broadcaster::momentsFolder() const
+{
+	return m_recordFolder + "/" + T("Moments forts");
+}
+
+static obs_output_t *createReplay(const char *name, const QString &folder, const char *format, int seconds,
+				  obs_encoder_t *venc, obs_encoder_t *aenc)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, "directory", folder.toUtf8().constData());
+	obs_data_set_string(s, "format", format);
+	obs_data_set_string(s, "extension", "mp4"); // what phones and social apps read
+	obs_data_set_bool(s, "allow_spaces", true);
+	obs_data_set_int(s, "max_time_sec", seconds);
+	obs_data_set_int(s, "max_size_mb", 2048);
+	obs_output_t *o = obs_output_create("replay_buffer", name, s, nullptr);
+	obs_data_release(s);
+	if (!o)
+		return nullptr;
+	obs_output_set_video_encoder(o, venc);
+	obs_output_set_audio_encoder(o, aenc, 0);
+	if (!obs_output_start(o)) {
+		obs_output_release(o);
+		return nullptr;
+	}
+	return o;
+}
+
+void Broadcaster::startMoments()
+{
+	if (m_replay)
+		return;
+	// Share the encoders already running: the clips cost no extra computer power.
+	obs_encoder_t *venc = m_recVenc ? m_recVenc : m_venc;
+	obs_encoder_t *aenc = m_recVenc ? m_recAenc : m_aenc;
+	if (!venc || !aenc)
+		return;
+	if (m_vertical && m_vertical->enabled() && m_vertical->video() && !m_recVVenc && !m_vvenc) {
+		// Vertical picture on but nothing encodes it yet: clips need it.
+		obs_data_t *vs = videoSettings(m_videoEncoderId, std::max(m_videoKbps * 2, 16000), true);
+		m_recVVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(),
+						      "StudioSpace vidéo verticale enregistrement", vs, nullptr);
+		obs_data_release(vs);
+		obs_encoder_set_video(m_recVVenc, m_vertical->video());
+	}
+	obs_encoder_t *vvenc = m_recVVenc ? m_recVVenc : m_vvenc;
+	const QString folder = momentsFolder();
+	QDir().mkpath(folder);
+	m_replay = createReplay("StudioSpace moments forts", folder, "Moment fort %CCYY-%MM-%DD %hh-%mm-%ss",
+				m_momentSec, venc, aenc);
+	if (m_replay)
+		signal_handler_connect(obs_output_get_signal_handler(m_replay), "saved", &Broadcaster::onReplaySaved, this);
+	if (m_replay && vvenc && m_vertical && m_vertical->enabled()) {
+		m_replayV = createReplay("StudioSpace moments forts vertical", folder,
+					 "Moment fort %CCYY-%MM-%DD %hh-%mm-%ss vertical", m_momentSec, vvenc, aenc);
+		if (m_replayV)
+			signal_handler_connect(obs_output_get_signal_handler(m_replayV), "saved",
+					       &Broadcaster::onReplaySavedV, this);
+	}
+}
+
+void Broadcaster::stopMoments()
+{
+	for (obs_output_t **o : {&m_replay, &m_replayV}) {
+		if (!*o)
+			continue;
+		signal_handler_disconnect(obs_output_get_signal_handler(*o), "saved",
+					  o == &m_replay ? &Broadcaster::onReplaySaved : &Broadcaster::onReplaySavedV, this);
+		if (obs_output_active(*o))
+			obs_output_stop(*o);
+		obs_output_release(*o);
+		*o = nullptr;
+	}
+}
+
+bool Broadcaster::saveMoment()
+{
+	if (!momentsReady())
+		return false;
+	for (obs_output_t *o : {m_replay, m_replayV}) {
+		if (!o || !obs_output_active(o))
+			continue;
+		calldata_t cd = {};
+		proc_handler_call(obs_output_get_proc_handler(o), "save", &cd);
+		calldata_free(&cd);
+	}
+	return true;
+}
+
+// The "saved" signal carries no data: one callback per picture.
+void Broadcaster::onReplaySaved(void *data, calldata_t *)
+{
+	auto *self = static_cast<Broadcaster *>(data);
+	self->emitMomentFile(self->m_replay, false);
+}
+
+void Broadcaster::onReplaySavedV(void *data, calldata_t *)
+{
+	auto *self = static_cast<Broadcaster *>(data);
+	self->emitMomentFile(self->m_replayV, true);
+}
+
+void Broadcaster::emitMomentFile(obs_output_t *out, bool vertical)
+{
+	auto *self = this;
+	if (!out)
+		return;
+	calldata_t r = {};
+	proc_handler_call(obs_output_get_proc_handler(out), "get_last_replay", &r);
+	const QString path = QString::fromUtf8(calldata_string(&r, "path"));
+	calldata_free(&r);
+	QMetaObject::invokeMethod(self, [self, path, vertical] { emit self->momentFileSaved(path, vertical); },
+				  Qt::QueuedConnection);
 }

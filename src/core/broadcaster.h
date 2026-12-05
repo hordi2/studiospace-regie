@@ -67,12 +67,23 @@ public:
 	bool recordVertical() const { return m_recordVertical; }
 	void setRecordVertical(bool on) { m_recordVertical = on; }
 
+	// Moments forts ----------------------------------------------------------
+	// While live or recording, the last seconds are kept in memory; saveMoment()
+	// writes them as MP4 clips ready to post (16:9, and 9:16 when the vertical
+	// picture is on).
+	bool momentsReady() const { return m_replay && obs_output_active(m_replay); }
+	bool saveMoment();
+	int momentSeconds() const { return m_momentSec; }
+	void setMomentSeconds(int s) { m_momentSec = s; }
+	QString momentsFolder() const;
+
 	bool save(const QString &path) const;
 	bool load(const QString &path);
 
 signals:
 	void stateChanged();       // started / stopped streaming or recording
 	void statsChanged();       // once per second while live
+	void momentFileSaved(const QString &path, bool vertical);
 
 private:
 	void ensureStreamEncoders();
@@ -80,6 +91,11 @@ private:
 	void releaseVerticalEncoders();
 	void releaseOutput(Destination &d);
 	void pollStats();
+	void startMoments();
+	void stopMoments();
+	static void onReplaySaved(void *data, calldata_t *cd);
+	static void onReplaySavedV(void *data, calldata_t *cd);
+	void emitMomentFile(obs_output_t *out, bool vertical);
 	static void onOutputSignal(void *data, calldata_t *cd);
 
 	QVector<Destination> m_dest;
@@ -90,6 +106,8 @@ private:
 	obs_encoder_t *m_vvenc = nullptr, *m_recVVenc = nullptr;
 	obs_output_t *m_recVOutput = nullptr;
 	bool m_recordVertical = false;
+	obs_output_t *m_replay = nullptr, *m_replayV = nullptr;
+	int m_momentSec = 30;
 	QString m_videoEncoderId;
 	int m_videoKbps = 6000;
 	bool m_streaming = false, m_recording = false;
