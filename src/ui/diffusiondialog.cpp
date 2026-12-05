@@ -1,0 +1,312 @@
+#include "diffusiondialog.h"
+#include "core/broadcaster.h"
+#include "theme.h"
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QFileDialog>
+#include <QFrame>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QPushButton>
+#include <QScrollArea>
+#include <QStyle>
+#include <QTime>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+
+static QLabel *lbl(const QString &t, const char *name)
+{
+	auto *l = new QLabel(t);
+	l->setObjectName(name);
+	return l;
+}
+
+static QString hms(qint64 ms)
+{
+	return QTime(0, 0).addMSecs(int(ms)).toString("HH:mm:ss");
+}
+
+// Platform badge colours: the charter only (no platform logos).
+static QString badgeStyle(const QString &platform)
+{
+	if (platform == "youtube")
+		return "background:#FF3D57;";
+	if (platform == "facebook")
+		return "background:#1A5BFF;";
+	if (platform == "instagram")
+		return "background:#7EA6FF; color:#070B24;";
+	if (platform == "tiktok")
+		return "background:#070B24; border:1px solid #7EA6FF;";
+	return "background:#0D1846; border:1px solid rgba(126,166,255,0.45);";
+}
+
+DiffusionDialog::DiffusionDialog(Broadcaster *b, QWidget *parent) : QDialog(parent), m_b(b)
+{
+	setWindowTitle("Diffusion");
+	setStyleSheet(theme::styleSheet() + R"(
+QDialog { background: #070B24; }
+QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
+QFrame#dest { background: #0D1846; border-radius: 16px; }
+QLabel#badge { border-radius: 10px; padding: 4px 10px; font-weight: 700; font-size: 12px; }
+QLineEdit, QComboBox { background: #070B24; border: 1px solid rgba(126,166,255,0.45); border-radius: 10px; padding: 6px 10px; }
+QLabel#statusLive { color: #22C55E; font-weight: 700; }
+QLabel#statusWarn { color: #FFD60A; font-weight: 700; }
+QLabel#statusErr { color: #FF3D57; font-weight: 700; }
+QPushButton#goLive { background: #FF3D57; border: none; border-radius: 16px; padding: 16px; font-family: "Sora"; font-weight: 700; font-size: 18px; }
+QPushButton#goLive[live="true"] { background: #0D1846; border: 2px solid #FF3D57; }
+QPushButton#recBig { background: #0D1846; border: 1px solid rgba(126,166,255,0.45); border-radius: 14px; padding: 12px; font-weight: 700; }
+QPushButton#recBig[on="true"] { border: 2px solid #FF3D57; color: #FF3D57; }
+QPushButton#remove { background: transparent; border: none; color: rgba(255,255,255,0.45); }
+QPushButton#remove:hover { color: #FF3D57; }
+QScrollArea { background: transparent; border: none; }
+QLabel#error { color: #FF3D57; }
+)");
+	resize(1180, 680);
+
+	auto *root = new QVBoxLayout(this);
+	root->setContentsMargins(22, 18, 22, 18);
+	root->setSpacing(14);
+	auto *head = new QHBoxLayout;
+	head->addWidget(lbl("<b>Diffusion</b> et enregistrement", "h1"));
+	head->addStretch();
+	head->addWidget(lbl("Toutes les plateformes en même temps · sans limite de durée", "muted"));
+	root->addLayout(head);
+
+	auto *cols = new QHBoxLayout;
+	cols->setSpacing(16);
+
+	// Left: destinations.
+	auto *left = new QVBoxLayout;
+	left->setSpacing(10);
+	auto *lh = new QHBoxLayout;
+	lh->addWidget(lbl("DESTINATIONS", "eyebrow"));
+	lh->addStretch();
+	auto *add = new QPushButton("+ Ajouter une plateforme");
+	add->setObjectName("pill");
+	add->setCursor(Qt::PointingHandCursor);
+	connect(add, &QPushButton::clicked, this, [this, add] {
+		QMenu menu(this);
+		for (const PlatformPreset &p : Broadcaster::presets())
+			menu.addAction(p.label, this, [this, id = p.id] { m_b->addDestination(id); });
+		menu.exec(add->mapToGlobal(QPoint(0, add->height())));
+	});
+	lh->addWidget(add);
+	left->addLayout(lh);
+	auto *scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	auto *host = new QWidget;
+	host->setObjectName("rowsHost");
+	host->setStyleSheet("QWidget#rowsHost { background: transparent; }");
+	m_rows = new QVBoxLayout(host);
+	m_rows->setContentsMargins(0, 0, 0, 0);
+	m_rows->setSpacing(10);
+	scroll->setWidget(host);
+	left->addWidget(scroll, 1);
+	cols->addLayout(left, 1);
+
+	// Right: quality, recording, go live.
+	auto *right = new QFrame;
+	right->setObjectName("panel");
+	right->setFixedWidth(340);
+	auto *rv = new QVBoxLayout(right);
+	rv->setContentsMargins(18, 16, 18, 16);
+	rv->setSpacing(10);
+	rv->addWidget(lbl("QUALITÉ DU DIRECT", "eyebrow"));
+	auto *quality = new QComboBox;
+	const QVector<QPair<QString, int>> q = {{"Économe · 3 Mb/s (4G)", 3000},
+						 {"Standard · 6 Mb/s", 6000},
+						 {"Haute · 9 Mb/s (fibre)", 9000},
+						 {"Très haute · 15 Mb/s", 15000}};
+	for (const auto &e : q)
+		quality->addItem(e.first, e.second);
+	for (int i = 0; i < q.size(); ++i)
+		if (q[i].second == m_b->videoKbps())
+			quality->setCurrentIndex(i);
+	connect(quality, &QComboBox::currentIndexChanged, this,
+		[this, quality](int) { m_b->setVideoKbps(quality->currentData().toInt()); });
+	rv->addWidget(quality);
+	auto *adapt = lbl("Le débit baisse tout seul si le réseau faiblit, puis remonte.", "muted");
+	adapt->setWordWrap(true);
+	rv->addWidget(adapt);
+	rv->addWidget(lbl("Encodeur : " + m_b->encoderLabel(), "muted"));
+
+	rv->addSpacing(10);
+	rv->addWidget(lbl("ENREGISTREMENT", "eyebrow"));
+	m_recInfo = lbl("", "muted");
+	m_recInfo->setWordWrap(true);
+	rv->addWidget(m_recInfo);
+	auto *folder = new QPushButton("Choisir le dossier…");
+	folder->setObjectName("pill");
+	connect(folder, &QPushButton::clicked, this, [this] {
+		const QString d = QFileDialog::getExistingDirectory(this, "Dossier des enregistrements", m_b->recordFolder());
+		if (!d.isEmpty()) {
+			m_b->setRecordFolder(d);
+			refreshLive();
+		}
+	});
+	rv->addWidget(folder, 0, Qt::AlignLeft);
+	m_rec = new QPushButton;
+	m_rec->setObjectName("recBig");
+	m_rec->setCursor(Qt::PointingHandCursor);
+	connect(m_rec, &QPushButton::clicked, this, [this] {
+		QString err;
+		if (m_b->recording())
+			m_b->stopRecording();
+		else if (!m_b->startRecording(&err))
+			m_error->setText(err);
+	});
+	rv->addWidget(m_rec);
+
+	rv->addStretch();
+	m_summary = lbl("", "muted");
+	m_summary->setWordWrap(true);
+	rv->addWidget(m_summary);
+	m_error = lbl("", "error");
+	m_error->setWordWrap(true);
+	rv->addWidget(m_error);
+	m_go = new QPushButton;
+	m_go->setObjectName("goLive");
+	m_go->setCursor(Qt::PointingHandCursor);
+	connect(m_go, &QPushButton::clicked, this, [this] {
+		m_error->clear();
+		QString err;
+		if (m_b->streaming())
+			m_b->stopStreaming();
+		else if (!m_b->startStreaming(&err))
+			m_error->setText(err);
+	});
+	rv->addWidget(m_go);
+	cols->addWidget(right);
+	root->addLayout(cols, 1);
+
+	connect(m_b, &Broadcaster::stateChanged, this, [this] {
+		if (!m_editing)
+			rebuild();
+	});
+	connect(m_b, &Broadcaster::statsChanged, this, &DiffusionDialog::refreshLive);
+	auto *clock = new QTimer(this);
+	connect(clock, &QTimer::timeout, this, &DiffusionDialog::refreshLive);
+	clock->start(1000);
+	rebuild();
+}
+
+void DiffusionDialog::rebuild()
+{
+	while (QLayoutItem *it = m_rows->takeAt(0)) {
+		delete it->widget();
+		delete it;
+	}
+	m_statusLabels.clear();
+	for (int i = 0; i < m_b->destinations().size(); ++i)
+		m_rows->addWidget(makeRow(i));
+	if (m_b->destinations().isEmpty()) {
+		auto *empty = lbl("Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok ou un autre serveur.",
+				  "muted");
+		empty->setWordWrap(true);
+		m_rows->addWidget(empty);
+	}
+	m_rows->addStretch();
+	refreshLive();
+}
+
+QWidget *DiffusionDialog::makeRow(int i)
+{
+	Destination &d = m_b->destinations()[i];
+	auto *f = new QFrame;
+	f->setObjectName("dest");
+	auto *v = new QVBoxLayout(f);
+	v->setContentsMargins(14, 12, 14, 12);
+	v->setSpacing(8);
+
+	auto *top = new QHBoxLayout;
+	auto *badge = lbl(d.name, "badge");
+	badge->setStyleSheet(badgeStyle(d.platform));
+	top->addWidget(badge);
+	auto *status = new QLabel;
+	m_statusLabels << status;
+	top->addWidget(status, 1);
+	auto *on = new QCheckBox("Active");
+	on->setChecked(d.enabled);
+	on->setEnabled(!m_b->streaming());
+	connect(on, &QCheckBox::toggled, this, [this, i](bool v) {
+		m_b->destinations()[i].enabled = v;
+		m_b->destinations()[i].status = v ? "Prêt" : "Désactivée";
+		refreshLive();
+	});
+	top->addWidget(on);
+	auto *rm = new QPushButton("Retirer");
+	rm->setObjectName("remove");
+	rm->setEnabled(!m_b->streaming());
+	connect(rm, &QPushButton::clicked, this, [this, i] {
+		QTimer::singleShot(0, this, [this, i] { m_b->removeDestination(i); });
+	});
+	top->addWidget(rm);
+	v->addLayout(top);
+
+	auto *fields = new QHBoxLayout;
+	auto *server = new QLineEdit(d.server);
+	server->setPlaceholderText("Adresse du serveur (rtmps://…)");
+	auto *key = new QLineEdit(d.key);
+	key->setPlaceholderText("Clé de diffusion");
+	key->setEchoMode(QLineEdit::Password);
+	for (QLineEdit *e : {server, key})
+		e->setEnabled(!m_b->streaming());
+	connect(server, &QLineEdit::textEdited, this, [this, i](const QString &t) { m_b->destinations()[i].server = t.trimmed(); });
+	connect(key, &QLineEdit::textEdited, this, [this, i](const QString &t) { m_b->destinations()[i].key = t.trimmed(); });
+	fields->addWidget(server, 3);
+	fields->addWidget(key, 2);
+	v->addLayout(fields);
+	for (const PlatformPreset &p : Broadcaster::presets())
+		if (p.id == d.platform) {
+			auto *help = lbl("Où trouver la clé : " + p.help, "muted");
+			help->setStyleSheet("font-size: 11px;");
+			v->addWidget(help);
+		}
+	return f;
+}
+
+void DiffusionDialog::refreshLive()
+{
+	auto &list = m_b->destinations();
+	int live = 0;
+	double total = 0;
+	for (int i = 0; i < list.size() && i < m_statusLabels.size(); ++i) {
+		const Destination &d = list[i];
+		QString text = d.status;
+		if (d.status == "En direct") {
+			++live;
+			total += d.kbps;
+			text = QString("● En direct · %1 Mb/s").arg(d.kbps / 1000.0, 0, 'f', 1);
+			if (d.dropped > 0)
+				text += QString(" · %1 images perdues").arg(d.dropped);
+		}
+		QLabel *l = m_statusLabels[i];
+		l->setText(text);
+		l->setObjectName(d.status == "En direct"         ? "statusLive"
+				 : d.status.startsWith("Erreur") ? "statusErr"
+				 : d.status.startsWith("Reconnexion") || d.status.startsWith("Connexion") ? "statusWarn"
+													   : "muted");
+		l->style()->unpolish(l);
+		l->style()->polish(l);
+	}
+	m_go->setText(m_b->streaming() ? "Arrêter le direct  ·  " + hms(m_b->streamMs()) : "Passer en direct");
+	m_go->setProperty("live", m_b->streaming());
+	m_go->style()->unpolish(m_go);
+	m_go->style()->polish(m_go);
+	m_summary->setText(m_b->streaming()
+				   ? QString("%1 plateforme(s) en direct · %2 Mb/s envoyés").arg(live).arg(total / 1000.0, 0, 'f', 1)
+				   : QString("%1 destination(s) prête(s)").arg(std::count_if(list.begin(), list.end(), [](const Destination &d) {
+					     return d.enabled && !d.server.isEmpty() && !d.key.isEmpty();
+				     })));
+	m_rec->setText(m_b->recording() ? "■  Arrêter l'enregistrement  ·  " + hms(m_b->recordMs())
+					: "●  Enregistrer sur le disque");
+	m_rec->setProperty("on", m_b->recording());
+	m_rec->style()->unpolish(m_rec);
+	m_rec->style()->polish(m_rec);
+	m_recInfo->setText(m_b->recording() ? "Fichier : " + m_b->lastRecording()
+					    : "Dossier : " + m_b->recordFolder() + "\nFichier MKV : lisible même après une coupure.");
+}

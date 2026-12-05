@@ -1,0 +1,86 @@
+#pragma once
+#include <obs.h>
+#include <QElapsedTimer>
+#include <QObject>
+#include <QString>
+#include <QVector>
+
+// A place the live goes to: YouTube, Facebook, Instagram, TikTok or any RTMP
+// server. Platforms can be added freely; each one is a separate libobs output
+// fed by the same encoders, so adding one costs network, not computer power.
+struct Destination {
+	QString platform; // "youtube", "facebook", "instagram", "tiktok", "custom"
+	QString name;     // shown in the list
+	QString server;   // rtmp(s)://…
+	QString key;      // stream key (kept on this computer only)
+	bool enabled = true;
+
+	// Live state (not saved).
+	obs_output_t *output = nullptr;
+	obs_service_t *service = nullptr;
+	QString status; // "Prêt", "Connexion…", "En direct", "Reconnexion…", "Erreur : …"
+	double kbps = 0;
+	int dropped = 0;
+	uint64_t lastBytes = 0;
+};
+
+struct PlatformPreset {
+	QString id, label, server, help;
+};
+
+// Streaming to every enabled destination at once, and recording to disk.
+// Lives have no time limit; the bitrate adapts when the network struggles.
+class Broadcaster : public QObject {
+	Q_OBJECT
+public:
+	explicit Broadcaster(QObject *parent = nullptr);
+	~Broadcaster() override;
+
+	static QVector<PlatformPreset> presets();
+
+	QVector<Destination> &destinations() { return m_dest; }
+	void addDestination(const QString &platform);
+	void removeDestination(int i);
+
+	// Streaming -----------------------------------------------------------
+	bool startStreaming(QString *error = nullptr);
+	void stopStreaming();
+	bool streaming() const { return m_streaming; }
+	qint64 streamMs() const { return m_streaming ? m_streamClock.elapsed() : 0; }
+	int videoKbps() const { return m_videoKbps; }
+	void setVideoKbps(int kbps);
+	QString encoderLabel() const; // "Apple VideoToolbox (matériel)"…
+
+	// Recording -------------------------------------------------------------
+	bool startRecording(QString *error = nullptr);
+	void stopRecording();
+	bool recording() const { return m_recording; }
+	qint64 recordMs() const { return m_recording ? m_recordClock.elapsed() : 0; }
+	QString recordFolder() const { return m_recordFolder; }
+	void setRecordFolder(const QString &f) { m_recordFolder = f; }
+	QString lastRecording() const { return m_lastRecording; }
+
+	bool save(const QString &path) const;
+	bool load(const QString &path);
+
+signals:
+	void stateChanged();       // started / stopped streaming or recording
+	void statsChanged();       // once per second while live
+
+private:
+	void ensureStreamEncoders();
+	void releaseOutput(Destination &d);
+	void pollStats();
+	static void onOutputSignal(void *data, calldata_t *cd);
+
+	QVector<Destination> m_dest;
+	obs_encoder_t *m_venc = nullptr, *m_aenc = nullptr;
+	obs_encoder_t *m_recVenc = nullptr, *m_recAenc = nullptr;
+	obs_output_t *m_recOutput = nullptr;
+	QString m_videoEncoderId;
+	int m_videoKbps = 6000;
+	bool m_streaming = false, m_recording = false;
+	QElapsedTimer m_streamClock, m_recordClock;
+	QString m_recordFolder, m_lastRecording;
+	class QTimer *m_stats;
+};

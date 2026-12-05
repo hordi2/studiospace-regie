@@ -4,6 +4,10 @@
 #include "addsourcedialog.h"
 #include "audioconsole.h"
 #include "scenedialogs.h"
+#include "diffusiondialog.h"
+#include "core/broadcaster.h"
+#include <QMessageBox>
+#include <QStyle>
 #include "core/audiomixer.h"
 #include "shotbar.h"
 #include "sourcedisplay.h"
@@ -39,8 +43,9 @@ static QFrame *panel()
 	return f;
 }
 
-RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, QWidget *parent)
-	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer)
+RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
+			 QWidget *parent)
+	: QMainWindow(parent), m_engine(engine), m_studio(studio), m_mixer(mixer), m_broadcaster(broadcaster)
 {
 	setWindowTitle("StudioSpace · Régie");
 	setStyleSheet(theme::styleSheet());
@@ -136,14 +141,20 @@ QWidget *RegieWindow::buildTopBar()
 	h->addWidget(mode);
 	h->addStretch();
 
-	auto *rec = label("●  REC  00:00:00", "recChip");
-	rec->setProperty("off", true);
-	rec->setToolTip("L'enregistrement arrive à l'étape 5.");
-	auto *live = label("●  EN DIRECT  00:00:00", "liveChip");
-	live->setProperty("off", true);
-	live->setToolTip("La diffusion arrive à l'étape 5.");
-	h->addWidget(rec);
-	h->addWidget(live);
+	m_recChip = new QPushButton("●  REC  00:00:00");
+	m_recChip->setObjectName("recChip");
+	m_recChip->setProperty("off", true);
+	m_recChip->setCursor(Qt::PointingHandCursor);
+	m_recChip->setToolTip("Démarrer / arrêter l'enregistrement (touche R)");
+	connect(m_recChip, &QPushButton::clicked, this, &RegieWindow::toggleRecording);
+	m_liveChip = new QPushButton("●  EN DIRECT  00:00:00");
+	m_liveChip->setObjectName("liveChip");
+	m_liveChip->setProperty("off", true);
+	m_liveChip->setCursor(Qt::PointingHandCursor);
+	m_liveChip->setToolTip("Diffusion sur YouTube, Facebook, Instagram, TikTok… (touche D)");
+	connect(m_liveChip, &QPushButton::clicked, this, &RegieWindow::openDiffusion);
+	h->addWidget(m_recChip);
+	h->addWidget(m_liveChip);
 	h->addStretch();
 
 	m_engineChip = label("", "chip");
@@ -427,6 +438,38 @@ void RegieWindow::refreshStatus()
 		disk = QStorageInfo(QDir::homePath());
 	m_diskChip->setText(QString("Disque %1 Go").arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
 	m_clockChip->setText(QTime::currentTime().toString("HH:mm"));
+
+	auto chip = [](QPushButton *b, const QString &text, bool on) {
+		b->setText(text);
+		if (b->property("off").toBool() == on) {
+			b->setProperty("off", !on);
+			b->style()->unpolish(b);
+			b->style()->polish(b);
+		}
+	};
+	const auto hms = [](qint64 ms) { return QTime(0, 0).addMSecs(int(ms)).toString("HH:mm:ss"); };
+	chip(m_recChip, "●  REC  " + hms(m_broadcaster->recordMs()), m_broadcaster->recording());
+	chip(m_liveChip, "●  EN DIRECT  " + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
+}
+
+void RegieWindow::openDiffusion()
+{
+	DiffusionDialog dlg(m_broadcaster, this);
+	dlg.exec();
+	emit m_broadcaster->stateChanged(); // keys typed in the dialog: save them
+	refreshStatus();
+}
+
+void RegieWindow::toggleRecording()
+{
+	if (m_broadcaster->recording()) {
+		m_broadcaster->stopRecording();
+	} else {
+		QString err;
+		if (!m_broadcaster->startRecording(&err))
+			QMessageBox::warning(this, "Enregistrement", err);
+	}
+	refreshStatus();
 }
 
 void RegieWindow::keyPressEvent(QKeyEvent *e)
@@ -446,6 +489,10 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openAddSource();
 	} else if (k == Qt::Key_C) {
 		openAudioConsole();
+	} else if (k == Qt::Key_D) {
+		openDiffusion();
+	} else if (k == Qt::Key_R) {
+		toggleRecording();
 	} else if (k == Qt::Key_K) {
 		openCompose();
 	} else if (k == Qt::Key_V) {

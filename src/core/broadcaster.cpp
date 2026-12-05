@@ -1,0 +1,386 @@
+#include "broadcaster.h"
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QMetaObject>
+#include <QStandardPaths>
+#include <QTimer>
+#include <initializer_list>
+
+static QString firstEncoder(std::initializer_list<const char *> ids)
+{
+	for (const char *id : ids)
+		if (obs_encoder_get_display_name(id))
+			return QString::fromUtf8(id);
+	return {};
+}
+
+QVector<PlatformPreset> Broadcaster::presets()
+{
+	return {
+		{"youtube", "YouTube", "rtmps://a.rtmps.youtube.com:443/live2",
+		 "YouTube Studio › Passer au direct › Clé de diffusion"},
+		{"facebook", "Facebook", "rtmps://live-api-s.facebook.com:443/rtmp/",
+		 "Facebook › Vidéo en direct › Logiciel de streaming › Clé"},
+		{"instagram", "Instagram", "",
+		 "Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé"},
+		{"tiktok", "TikTok", "", "TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé"},
+		{"custom", "Autre serveur RTMP", "", "Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme"},
+	};
+}
+
+Broadcaster::Broadcaster(QObject *parent) : QObject(parent)
+{
+	m_recordFolder = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+	if (m_recordFolder.isEmpty() || !QFileInfo(QFileInfo(m_recordFolder).absolutePath()).isDir())
+		m_recordFolder = QDir::homePath();
+	m_recordFolder += "/StudioSpace";
+	// Hardware encoders first: the computer keeps its power for the cameras.
+	m_videoEncoderId = firstEncoder({"com.apple.videotoolbox.videoencoder.ave.avc", "obs_nvenc_h264_tex",
+					 "jim_nvenc", "h264_texture_amf", "obs_qsv11_v2", "obs_x264"});
+	m_stats = new QTimer(this);
+	connect(m_stats, &QTimer::timeout, this, &Broadcaster::pollStats);
+}
+
+Broadcaster::~Broadcaster()
+{
+	stopStreaming();
+	stopRecording();
+	for (Destination &d : m_dest)
+		releaseOutput(d);
+	obs_encoder_release(m_venc);
+	obs_encoder_release(m_aenc);
+	obs_encoder_release(m_recVenc);
+	obs_encoder_release(m_recAenc);
+	obs_output_release(m_recOutput);
+}
+
+QString Broadcaster::encoderLabel() const
+{
+	if (m_videoEncoderId.isEmpty())
+		return "Aucun encodeur";
+	const bool hw = m_videoEncoderId != "obs_x264";
+	return QString::fromUtf8(obs_encoder_get_display_name(m_videoEncoderId.toUtf8().constData())) +
+	       (hw ? " · matériel" : " · logiciel");
+}
+
+void Broadcaster::addDestination(const QString &platform)
+{
+	for (const PlatformPreset &p : presets())
+		if (p.id == platform) {
+			Destination d;
+			d.platform = p.id;
+			d.name = p.label;
+			d.server = p.server;
+			d.status = "Prêt";
+			m_dest.push_back(d);
+			emit stateChanged();
+			return;
+		}
+}
+
+void Broadcaster::removeDestination(int i)
+{
+	if (i < 0 || i >= m_dest.size())
+		return;
+	releaseOutput(m_dest[i]);
+	m_dest.removeAt(i);
+	emit stateChanged();
+}
+
+static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, "rate_control", recording ? "VBR" : "CBR");
+	obs_data_set_int(s, "bitrate", kbps);
+	obs_data_set_int(s, "keyint_sec", 2);
+	obs_data_set_string(s, "profile", "high");
+	if (id == "obs_x264") {
+		obs_data_set_string(s, "preset", "veryfast");
+		obs_data_set_string(s, "tune", "zerolatency");
+	} else if (id.contains("nvenc")) {
+		obs_data_set_string(s, "preset2", "p5");
+	}
+	return s;
+}
+
+void Broadcaster::ensureStreamEncoders()
+{
+	if (!m_venc) {
+		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
+		m_venc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo direct", s,
+						  nullptr);
+		obs_data_release(s);
+		obs_encoder_set_video(m_venc, obs_get_video());
+	}
+	if (!m_aenc) {
+		obs_data_t *s = obs_data_create();
+		obs_data_set_int(s, "bitrate", 160);
+		m_aenc = obs_audio_encoder_create("ffmpeg_aac", "StudioSpace audio direct", s, 0, nullptr);
+		obs_data_release(s);
+		obs_encoder_set_audio(m_aenc, obs_get_audio());
+	}
+}
+
+void Broadcaster::setVideoKbps(int kbps)
+{
+	m_videoKbps = kbps;
+	if (m_venc) {
+		obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
+		obs_encoder_update(m_venc, s);
+		obs_data_release(s);
+	}
+}
+
+void Broadcaster::releaseOutput(Destination &d)
+{
+	if (d.output) {
+		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
+		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
+			signal_handler_disconnect(sh, sig, &Broadcaster::onOutputSignal, this);
+		if (obs_output_active(d.output))
+			obs_output_force_stop(d.output);
+		obs_output_release(d.output);
+		d.output = nullptr;
+	}
+	obs_service_release(d.service);
+	d.service = nullptr;
+}
+
+bool Broadcaster::startStreaming(QString *error)
+{
+	if (m_streaming)
+		return true;
+	int ready = 0;
+	for (const Destination &d : m_dest)
+		if (d.enabled && !d.server.isEmpty() && !d.key.isEmpty())
+			++ready;
+	if (!ready) {
+		if (error)
+			*error = "Ajoutez au moins une destination avec son adresse et sa clé.";
+		return false;
+	}
+	ensureStreamEncoders();
+	int started = 0;
+	for (Destination &d : m_dest) {
+		if (!d.enabled || d.server.isEmpty() || d.key.isEmpty()) {
+			d.status = d.enabled ? "Adresse ou clé manquante" : "Désactivée";
+			continue;
+		}
+		releaseOutput(d);
+		obs_data_t *ss = obs_data_create();
+		obs_data_set_string(ss, "server", d.server.toUtf8().constData());
+		obs_data_set_string(ss, "key", d.key.toUtf8().constData());
+		d.service = obs_service_create("rtmp_custom", d.name.toUtf8().constData(), ss, nullptr);
+		obs_data_release(ss);
+
+		obs_data_t *os = obs_data_create();
+		// Adaptive bitrate: the encoder lowers the bitrate when the network is
+		// congested and goes back up when it clears.
+		obs_data_set_bool(os, "dyn_bitrate", true);
+		obs_data_set_bool(os, "new_socket_loop_enabled", true);
+		d.output = obs_output_create("rtmp_output", d.name.toUtf8().constData(), os, nullptr);
+		obs_data_release(os);
+		if (!d.output || !d.service) {
+			d.status = "Erreur : module de diffusion absent";
+			continue;
+		}
+		// Lives have no time limit: reconnect forever, every 3 s.
+		obs_output_set_reconnect_settings(d.output, 0, 3);
+		obs_output_set_service(d.output, d.service);
+		obs_output_set_video_encoder(d.output, m_venc);
+		obs_output_set_audio_encoder(d.output, m_aenc, 0);
+		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
+		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
+			signal_handler_connect(sh, sig, &Broadcaster::onOutputSignal, this);
+		d.status = "Connexion…";
+		d.kbps = 0;
+		d.dropped = 0;
+		d.lastBytes = 0;
+		if (obs_output_start(d.output)) {
+			++started;
+		} else {
+			const char *e = obs_output_get_last_error(d.output);
+			d.status = QString("Erreur : %1").arg(e ? QString::fromUtf8(e) : "connexion refusée");
+		}
+	}
+	if (!started) {
+		if (error)
+			*error = "Aucune destination n'a pu démarrer.";
+		emit stateChanged();
+		return false;
+	}
+	m_streaming = true;
+	m_streamClock.start();
+	m_stats->start(1000);
+	emit stateChanged();
+	return true;
+}
+
+void Broadcaster::stopStreaming()
+{
+	if (!m_streaming)
+		return;
+	for (Destination &d : m_dest) {
+		if (d.output && obs_output_active(d.output))
+			obs_output_stop(d.output);
+		d.status = d.enabled ? "Prêt" : "Désactivée";
+		d.kbps = 0;
+	}
+	m_streaming = false;
+	if (!m_recording)
+		m_stats->stop();
+	emit stateChanged();
+}
+
+void Broadcaster::onOutputSignal(void *data, calldata_t *cd)
+{
+	auto *self = static_cast<Broadcaster *>(data);
+	obs_output_t *out = static_cast<obs_output_t *>(calldata_ptr(cd, "output"));
+	const long long code = calldata_int(cd, "code");
+	// Which signal: libobs passes no name, so read the output's state instead.
+	QMetaObject::invokeMethod(self, [self, out, code] {
+		for (Destination &d : self->m_dest) {
+			if (d.output != out)
+				continue;
+			if (obs_output_reconnecting(out))
+				d.status = "Reconnexion…";
+			else if (obs_output_active(out))
+				d.status = "En direct";
+			else if (self->m_streaming && code != OBS_OUTPUT_SUCCESS) {
+				const char *e = obs_output_get_last_error(out);
+				d.status = code == OBS_OUTPUT_INVALID_STREAM ? "Erreur : clé refusée"
+					   : code == OBS_OUTPUT_BAD_PATH    ? "Erreur : adresse invalide"
+					   : code == OBS_OUTPUT_CONNECT_FAILED ? "Erreur : connexion impossible"
+					   : QString("Erreur : %1").arg(e ? QString::fromUtf8(e) : QString::number(code));
+			}
+		}
+		emit self->stateChanged();
+	}, Qt::QueuedConnection);
+}
+
+void Broadcaster::pollStats()
+{
+	for (Destination &d : m_dest) {
+		if (!d.output || !obs_output_active(d.output))
+			continue;
+		const uint64_t bytes = obs_output_get_total_bytes(d.output);
+		d.kbps = bytes >= d.lastBytes ? double(bytes - d.lastBytes) * 8.0 / 1000.0 : 0;
+		d.lastBytes = bytes;
+		d.dropped = obs_output_get_frames_dropped(d.output);
+		if (!obs_output_reconnecting(d.output))
+			d.status = "En direct";
+	}
+	emit statsChanged();
+}
+
+bool Broadcaster::startRecording(QString *error)
+{
+	if (m_recording)
+		return true;
+	QDir().mkpath(m_recordFolder);
+	if (!m_recVenc) {
+		// Recording keeps a quality higher than the stream: it is the master for editing.
+		obs_data_t *s = videoSettings(m_videoEncoderId, std::max(m_videoKbps * 2, 16000), true);
+		m_recVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo enregistrement",
+						     s, nullptr);
+		obs_data_release(s);
+		obs_encoder_set_video(m_recVenc, obs_get_video());
+		obs_data_t *a = obs_data_create();
+		obs_data_set_int(a, "bitrate", 320);
+		m_recAenc = obs_audio_encoder_create("ffmpeg_aac", "StudioSpace audio enregistrement", a, 0, nullptr);
+		obs_data_release(a);
+		obs_encoder_set_audio(m_recAenc, obs_get_audio());
+	}
+	m_lastRecording = QString("%1/StudioSpace %2.mkv")
+				  .arg(m_recordFolder, QDateTime::currentDateTime().toString("yyyy-MM-dd HH-mm-ss"));
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, "path", m_lastRecording.toUtf8().constData());
+	obs_output_release(m_recOutput);
+	// MKV survives a power cut: the file stays readable up to the last second.
+	m_recOutput = obs_output_create("ffmpeg_muxer", "StudioSpace enregistrement", s, nullptr);
+	obs_data_release(s);
+	if (!m_recOutput) {
+		if (error)
+			*error = "Module d'enregistrement absent.";
+		return false;
+	}
+	obs_output_set_video_encoder(m_recOutput, m_recVenc);
+	obs_output_set_audio_encoder(m_recOutput, m_recAenc, 0);
+	if (!obs_output_start(m_recOutput)) {
+		if (error) {
+			const char *e = obs_output_get_last_error(m_recOutput);
+			*error = e ? QString::fromUtf8(e) : "L'enregistrement n'a pas démarré.";
+		}
+		return false;
+	}
+	m_recording = true;
+	m_recordClock.start();
+	m_stats->start(1000);
+	emit stateChanged();
+	return true;
+}
+
+void Broadcaster::stopRecording()
+{
+	if (!m_recording)
+		return;
+	obs_output_stop(m_recOutput);
+	m_recording = false;
+	if (!m_streaming)
+		m_stats->stop();
+	emit stateChanged();
+}
+
+bool Broadcaster::save(const QString &path) const
+{
+	obs_data_t *root = obs_data_create();
+	obs_data_array_t *arr = obs_data_array_create();
+	for (const Destination &d : m_dest) {
+		obs_data_t *o = obs_data_create();
+		obs_data_set_string(o, "platform", d.platform.toUtf8().constData());
+		obs_data_set_string(o, "name", d.name.toUtf8().constData());
+		obs_data_set_string(o, "server", d.server.toUtf8().constData());
+		obs_data_set_string(o, "key", d.key.toUtf8().constData());
+		obs_data_set_bool(o, "enabled", d.enabled);
+		obs_data_array_push_back(arr, o);
+		obs_data_release(o);
+	}
+	obs_data_set_array(root, "destinations", arr);
+	obs_data_array_release(arr);
+	obs_data_set_int(root, "video_kbps", m_videoKbps);
+	obs_data_set_string(root, "record_folder", m_recordFolder.toUtf8().constData());
+	QDir().mkpath(QFileInfo(path).absolutePath());
+	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
+	obs_data_release(root);
+	return ok;
+}
+
+bool Broadcaster::load(const QString &path)
+{
+	obs_data_t *root = obs_data_create_from_json_file_safe(path.toUtf8().constData(), "bak");
+	if (!root)
+		return false;
+	obs_data_array_t *arr = obs_data_get_array(root, "destinations");
+	for (size_t i = 0; i < obs_data_array_count(arr); ++i) {
+		obs_data_t *o = obs_data_array_item(arr, i);
+		Destination d;
+		d.platform = QString::fromUtf8(obs_data_get_string(o, "platform"));
+		d.name = QString::fromUtf8(obs_data_get_string(o, "name"));
+		d.server = QString::fromUtf8(obs_data_get_string(o, "server"));
+		d.key = QString::fromUtf8(obs_data_get_string(o, "key"));
+		d.enabled = obs_data_get_bool(o, "enabled");
+		d.status = d.enabled ? "Prêt" : "Désactivée";
+		m_dest.push_back(d);
+		obs_data_release(o);
+	}
+	obs_data_array_release(arr);
+	if (const int k = int(obs_data_get_int(root, "video_kbps")))
+		m_videoKbps = k;
+	const QString folder = QString::fromUtf8(obs_data_get_string(root, "record_folder"));
+	if (!folder.isEmpty())
+		m_recordFolder = folder;
+	obs_data_release(root);
+	emit stateChanged();
+	return true;
+}

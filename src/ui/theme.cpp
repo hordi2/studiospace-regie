@@ -20,9 +20,9 @@ QToolTip { background: #0D1846; color: #FFFFFF; border: 1px solid #1A5BFF; paddi
 QWidget#topbar { background: #1A5BFF; border-radius: 18px; }
 QLabel#chip { background: rgba(255,255,255,0.16); border-radius: 15px; padding: 5px 14px; font-weight: 600; }
 QPushButton#modeChip { background: #FFFFFF; color: #1A5BFF; border: none; border-radius: 12px; padding: 5px 16px; font-weight: 700; }
-QLabel#recChip { background: #070B24; border-radius: 15px; padding: 5px 14px; font-weight: 700; }
-QLabel#liveChip { background: #FF3D57; border-radius: 15px; padding: 5px 14px; font-weight: 700; }
-QLabel#liveChip[off="true"], QLabel#recChip[off="true"] { background: rgba(7,11,36,0.45); color: rgba(255,255,255,0.7); }
+#recChip { background: #070B24; border: none; border-radius: 12px; padding: 5px 14px; font-weight: 700; color: white; }
+#liveChip { background: #FF3D57; border: none; border-radius: 12px; padding: 5px 14px; font-weight: 700; color: white; }
+#liveChip[off="true"], #recChip[off="true"] { background: rgba(7,11,36,0.45); color: rgba(255,255,255,0.7); }
 
 /* Panels */
 QFrame#panel { background: #0D1846; border-radius: 18px; }

@@ -2,6 +2,7 @@
 #include "core/engine.h"
 #include "core/studio.h"
 #include "core/audiomixer.h"
+#include "core/broadcaster.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include <QApplication>
@@ -64,14 +65,20 @@ int main(int argc, char **argv)
 	else
 		studio->load(projectPath);
 	auto *mixer = new AudioMixer(studio);
+	auto *broadcaster = new Broadcaster;
 	const QString audioPath = QFileInfo(projectPath).absolutePath() + "/audio.json";
-	if (!useDemo)
+	const QString diffusionPath = QFileInfo(projectPath).absolutePath() + "/diffusion.json";
+	if (!useDemo) {
 		mixer->load(audioPath);
+		broadcaster->load(diffusionPath);
+	}
 	// The project is saved after every change and when the app closes.
 	if (!useDemo) {
 		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
 		QObject::connect(studio, &Studio::layoutChanged, [studio, projectPath] { studio->save(projectPath); });
 		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
+		QObject::connect(broadcaster, &Broadcaster::stateChanged,
+				 [broadcaster, diffusionPath] { broadcaster->save(diffusionPath); });
 	}
 
 	int code = 0;
@@ -84,7 +91,7 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
-		RegieWindow w(&engine, studio, mixer);
+		RegieWindow w(&engine, studio, mixer, broadcaster);
 		w.show();
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);
@@ -98,7 +105,9 @@ int main(int argc, char **argv)
 	if (!useDemo) {
 		studio->save(projectPath);
 		mixer->save(audioPath);
+		broadcaster->save(diffusionPath);
 	}
+	delete broadcaster;
 	delete mixer;
 	delete studio;
 	return code;
