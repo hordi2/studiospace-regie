@@ -92,11 +92,83 @@ jobs:
             -DCMAKE_PREFIX_PATH="$PREFIX"
           cmake --build build --config Release --parallel
 
+      # ---- Downloadable app -------------------------------------------------
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -x
+          APP="$PWD/build/StudioSpace.app"
+          C="$APP/Contents"
+          mkdir -p "$C/Frameworks" "$C/PlugIns"
+          echo "---- libobs.framework resources"; ls obs-install/Frameworks/libobs.framework/Resources | head -30
+          cp -R obs-install/Frameworks/libobs.framework "$C/Frameworks/"
+          cp -P obs-install/runtime/*.dylib "$C/Frameworks/" || true
+          cp -P obs-install/lib/*.dylib "$C/Frameworks/" 2>/dev/null || true
+          for d in obs-install/deps/*/lib; do cp -P "$d"/*.dylib "$C/Frameworks/" 2>/dev/null || true; done
+          for p in obs-install/runtime/*.plugin; do
+            case "$(basename "$p")" in
+              frontend-tools.plugin|decklink-output-ui.plugin|decklink-captions.plugin|mac-virtualcam.plugin|obs-mac-virtualcam.plugin) ;;
+              *) cp -R "$p" "$C/PlugIns/" ;;
+            esac
+          done
+          MUX=$(find obs-install -name obs-ffmpeg-mux -type f | head -1)
+          echo "obs-ffmpeg-mux: $MUX"
+          [ -n "$MUX" ] && cp "$MUX" "$C/MacOS/"
+          "$QT_ROOT_DIR/bin/macdeployqt" "$APP" -verbose=1
+          # Everything finds its libraries in Contents/Frameworks.
+          install_name_tool -add_rpath @executable_path/../Frameworks "$C/MacOS/StudioSpace" 2>/dev/null || true
+          for b in "$C"/PlugIns/*.plugin/Contents/MacOS/* "$C"/Frameworks/*.dylib "$C/MacOS/obs-ffmpeg-mux"; do
+            [ -f "$b" ] && [ ! -L "$b" ] && install_name_tool -add_rpath @executable_path/../Frameworks "$b" 2>/dev/null || true
+          done
+          echo "---- what the main binary needs"; otool -L "$C/MacOS/StudioSpace"
+          echo "---- obs-ffmpeg plugin needs"; otool -L "$C/PlugIns/obs-ffmpeg.plugin/Contents/MacOS/obs-ffmpeg" || true
+          otool -l "$C/PlugIns/obs-ffmpeg.plugin/Contents/MacOS/obs-ffmpeg" | grep -A2 LC_RPATH || true
+          codesign --force --deep --sign - "$APP"
+          mkdir -p dist
+          ditto -c -k --keepParent "$APP" dist/StudioSpace-Mac.zip
+          ls -la dist
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "---- full libobs install"; find obs-install -maxdepth 3 -not -path '*/deps/*' -not -name '*.pdb' | grep -v '/core/[^/]*/data/' | head -300
+          PKG="$PWD/pkg/StudioSpace"
+          mkdir -p "$PKG"
+          cp build/Release/StudioSpace.exe "$PKG/"
+          "$QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations --no-system-d3d-compiler "$PKG/StudioSpace.exe"
+          cp obs-install/bin/64bit/*.dll obs-install/bin/64bit/*.exe "$PKG/"
+          for d in obs-install/deps/*/bin; do cp "$d"/*.dll "$PKG/" 2>/dev/null || true; done
+          for dir in core plugins data obs-plugins; do
+            [ -d "obs-install/$dir" ] && cp -R "obs-install/$dir" "$PKG/"
+          done
+          # libobs' own data (effects): make sure it is in data/libobs.
+          if [ ! -f "$PKG/data/libobs/default.effect" ]; then
+            EFF=$(find obs-install -name default.effect | head -1)
+            echo "default.effect: $EFF"
+            [ -n "$EFF" ] && mkdir -p "$PKG/data/libobs" && cp -R "$(dirname "$EFF")/." "$PKG/data/libobs/"
+          fi
+          for m in frontend-tools decklink-output-ui decklink-captions; do rm -rf "$PKG/core/$m" "$PKG/plugins/$m"; done
+          find "$PKG" -name '*.pdb' -delete
+          find "$PKG" -name 'obs-*-test.exe' -delete
+          mkdir -p dist
+          (cd pkg && 7z a -tzip ../dist/StudioSpace-Windows.zip StudioSpace > /dev/null)
+          ls -la dist; du -sh "$PKG"
+
+      # Quick check that the packaged app starts its engine (runners have no
+      # real GPU, so a failure here is reported but does not stop the build).
+      - name: Smoke test
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then EXE=build/StudioSpace.app/Contents/MacOS/StudioSpace; else EXE=pkg/StudioSpace/StudioSpace.exe; fi
+          QT_QPA_PLATFORM=offscreen "$EXE" --bench 5 --report "$PWD/rapport_ci.json" 2>&1 | grep -iE "module|load|error|fail|graphics|warning" | head -80 || true
+          cat rapport_ci.json || echo "pas de rapport"
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: StudioSpace-${{ runner.os }}
-          path: |
-            build/**/StudioSpace*
-            build/**/studiospace*
+          path: dist/*.zip
           if-no-files-found: warn

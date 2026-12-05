@@ -2,14 +2,37 @@
 #include "transitions.h"
 #include "overlaysource.h"
 #include "platform.h"
+#include "appsettings.h"
 #include <QCoreApplication>
 #include <QDir>
 #include <QImage>
 
+static void addPath(const QString &bin, const QString &data)
+{
+	obs_add_module_path(bin.toUtf8().constData(), data.toUtf8().constData());
+}
+
 static void addModulePaths()
 {
-	// Packaged app: obs-plugins and data ship next to the executable.
 	const QString app = QCoreApplication::applicationDirPath();
+#ifdef __APPLE__
+	// StudioSpace.app: same layout as OBS.app, one bundle per plugin in
+	// Contents/PlugIns, libobs.framework and its data in Contents/Frameworks.
+	const QString plugins = QDir::cleanPath(app + "/../PlugIns");
+	if (QDir(plugins).exists())
+		addPath(plugins + "/%module%.plugin/Contents/MacOS", plugins + "/%module%.plugin/Contents/Resources");
+#else
+	// Windows package: one folder per plugin (OBS 33 layout), libobs data in data/libobs.
+	if (QDir(app + "/core").exists())
+		addPath(app + "/core/%module%", app + "/core/%module%/data");
+	if (QDir(app + "/plugins").exists())
+		addPath(app + "/plugins/%module%", app + "/plugins/%module%/data");
+	if (QDir(app + "/obs-plugins/64bit").exists())
+		addPath(app + "/obs-plugins/64bit", app + "/data/obs-plugins/%module%");
+	if (QDir(app + "/data/libobs").exists())
+		obs_add_data_path((app + "/data/libobs/").toUtf8().constData());
+#endif
+	// Older packaged layout: obs-plugins and data next to the executable.
 	const QString bin = app + "/obs-plugins";
 	if (QDir(bin).exists()) {
 		obs_add_data_path((app + "/data/libobs/").toUtf8().constData());
@@ -51,7 +74,10 @@ bool Engine::start(const EngineSettings &s, QString *error)
 {
 	m_settings = s;
 	platform::prepareObs();
-	if (!obs_startup("fr-FR", nullptr, nullptr)) {
+	// Plugins keep their own files (e.g. the list of streaming services) in the
+	// app's folder, never in the current directory.
+	const QByteArray pluginConfig = (appsettings::folder() + "/modules").toUtf8();
+	if (!obs_startup("fr-FR", pluginConfig.constData(), nullptr)) {
 		*error = "Le moteur libobs n'a pas démarré.";
 		return false;
 	}
