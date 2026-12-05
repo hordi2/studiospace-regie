@@ -1,0 +1,14 @@
+<RCC>
+  <qresource prefix="/">
+    <file>fonts/Sora-Light.ttf</file>
+    <file>fonts/Sora-Regular.ttf</file>
+    <file>fonts/Sora-SemiBold.ttf</file>
+    <file>fonts/Sora-Bold.ttf</file>
+    <file>fonts/DMSans-Regular.ttf</file>
+    <file>fonts/DMSans-Medium.ttf</file>
+    <file>fonts/DMSans-SemiBold.ttf</file>
+    <file>fonts/DMSans-Bold.ttf</file>
+    <file>images/logo_bleu_texteblanc_capsule.png</file>
+    <file>images/icone_principale_ruban.png</file>
+  </qresource>
+</RCC>

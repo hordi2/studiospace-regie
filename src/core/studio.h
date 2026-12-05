@@ -1,0 +1,89 @@
+#pragma once
+#include <obs.h>
+#include <QElapsedTimer>
+#include <QObject>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+// A "plan": one shot the director can put on air (a camera, a phone, a media…).
+// Each shot is a libobs scene, so it can later hold several layers (habillage).
+struct Shot {
+	QString name;     // "Plan large"
+	QString subtitle; // "CAM 1"
+	QString group;    // tab it belongs to: "Duo", "Gros plans"…
+	obs_scene_t *scene = nullptr;
+	obs_source_t *input = nullptr; // main input of the shot (not owned)
+};
+
+struct TransitionKind {
+	QString id;    // libobs transition id
+	QString label; // shown on the button
+};
+
+// Moment the director flags while live, used later for clips and editing.
+struct Marker {
+	enum Kind { Highlight, Cut } kind;
+	qint64 msFromStart;
+	QString shot;
+};
+
+// The régie model: shots, preview / program, transitions and markers.
+// Program goes to output channel 0 through a libobs transition.
+class Studio : public QObject {
+	Q_OBJECT
+public:
+	explicit Studio(uint32_t width, uint32_t height, QObject *parent = nullptr);
+	~Studio() override;
+
+	// Shots ------------------------------------------------------------
+	int addShot(const QString &name, const QString &subtitle, const QString &group,
+		    obs_source_t *input);
+	void addTestShots(int count, const QString &media = {});
+	const QVector<Shot> &shots() const { return m_shots; }
+	QStringList groups() const;
+	obs_source_t *shotSource(int i) const;
+
+	// Preview / program -------------------------------------------------
+	int preview() const { return m_preview; }
+	int program() const { return m_program; }
+	void setPreview(int i);
+	void cut();              // preview goes on air at once
+	void autoTransition();   // preview goes on air with the current transition
+	void setTBar(double t);  // manual transition, 0..1
+	bool inTransition() const;
+
+	// Transitions --------------------------------------------------------
+	static QVector<TransitionKind> transitionKinds();
+	QString transitionId() const { return m_transitionId; }
+	void setTransition(const QString &id);
+	int durationMs() const { return m_durationMs; }
+	void setDurationMs(int ms) { m_durationMs = ms; emit transitionChanged(); }
+
+	// Markers --------------------------------------------------------------
+	void addMarker(Marker::Kind kind);
+	const QVector<Marker> &markers() const { return m_markers; }
+	qint64 sessionMs() const { return m_session.elapsed(); }
+
+signals:
+	void shotsChanged();
+	void previewChanged(int index);
+	void programChanged(int index);
+	void transitionChanged();
+	void markerAdded(const Marker &m);
+
+private:
+	void takeProgram(int index);
+	static void onTransitionStop(void *data, calldata_t *cd);
+
+	uint32_t m_width, m_height;
+	QVector<Shot> m_shots;
+	int m_preview = -1, m_program = -1;
+	obs_source_t *m_transition = nullptr;
+	QString m_transitionId = "fade_transition";
+	int m_durationMs = 800;
+	bool m_manual = false;
+	int m_pendingProgram = -1;
+	QVector<Marker> m_markers;
+	QElapsedTimer m_session;
+};

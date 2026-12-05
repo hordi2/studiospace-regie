@@ -1,5 +1,6 @@
 #include "bench.h"
 #include "engine.h"
+#include "studio.h"
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -10,7 +11,7 @@
 #include <QThread>
 #include <cstdio>
 
-int runBench(Engine &engine, int seconds, const QString &reportPath)
+int runBench(Engine &engine, Studio &studio, int seconds, const QString &reportPath)
 {
 	const EngineSettings &cfg = engine.settings();
 	// Warm-up: the first frames include shader compilation and source creation.
@@ -49,8 +50,7 @@ int runBench(Engine &engine, int seconds, const QString &reportPath)
 		{"machine", QSysInfo::prettyProductName() + " · " + QSysInfo::currentCpuArchitecture()},
 		{"graphics", engine.graphicsName()},
 		{"width", int(cfg.width)}, {"height", int(cfg.height)}, {"fps", int(cfg.fps)},
-		{"sources", engine.sourceCount()},
-		{"media", cfg.media},
+		{"sources", int(studio.shots().size())},
 		{"seconds", seconds},
 		{"rendered_frames", int(rendered)},
 		{"lagged_frames", int(lagged)},

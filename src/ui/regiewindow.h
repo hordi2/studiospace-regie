@@ -1,0 +1,43 @@
+#pragma once
+#include <QMainWindow>
+#include <QVector>
+
+class Engine;
+class Studio;
+class SourceDisplay;
+class QLabel;
+class QSlider;
+class QPushButton;
+
+// Main screen of the software ("la régie"), following interface v5:
+// program large on the left, preview + controls on the right, shots below.
+class RegieWindow : public QMainWindow {
+	Q_OBJECT
+public:
+	RegieWindow(Engine *engine, Studio *studio, QWidget *parent = nullptr);
+
+protected:
+	void keyPressEvent(class QKeyEvent *e) override;
+	void paintEvent(class QPaintEvent *e) override;
+
+private:
+	QWidget *buildTopBar();
+	QWidget *buildProgram();
+	QWidget *buildPreview();
+	QWidget *buildDirectorPanel();
+	QWidget *buildTransitionPanel();
+	QWidget *buildAudioPanel();
+	void refreshTitles();
+	void refreshStatus();
+
+	Engine *m_engine;
+	Studio *m_studio;
+	SourceDisplay *m_previewDisplay = nullptr;
+	QLabel *m_programName = nullptr, *m_programSub = nullptr;
+	QLabel *m_previewName = nullptr, *m_previewSub = nullptr;
+	QLabel *m_engineChip = nullptr, *m_diskChip = nullptr, *m_clockChip = nullptr;
+	QLabel *m_markerInfo = nullptr;
+	QSlider *m_tbar = nullptr;
+	QVector<QPushButton *> m_transitionButtons;
+	QPixmap m_ribbon;
+};

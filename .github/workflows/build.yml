@@ -21,11 +21,9 @@ jobs:
           - name: macOS (Apple Silicon)
             os: macos-26
             obs_preset: macos
-            obs_generator: Xcode
           - name: Windows x64
             os: windows-2025
             obs_preset: windows-x64
-            obs_generator: Visual Studio 17 2022
     steps:
       - uses: actions/checkout@v4
 
@@ -54,17 +52,18 @@ jobs:
         run: |
           git clone --depth 1 --branch "$OBS_VERSION" --recurse-submodules --shallow-submodules \
             https://github.com/obsproject/obs-studio.git obs-src
-          cmake -S obs-src --preset "${{ matrix.obs_preset }}" -G "${{ matrix.obs_generator }}" \
-            -B obs-src/build \
+          cmake -S obs-src --preset "${{ matrix.obs_preset }}" -B obs-src/build \
             -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF \
             -DENABLE_WEBSOCKET=OFF -DENABLE_VLC=OFF -DENABLE_AJA=OFF \
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
           cmake --build obs-src/build --config RelWithDebInfo --parallel
-          cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install"
+          cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -40
+          echo "---- build tree"
+          find obs-src/build -maxdepth 5 \( -name "libobs*" -o -name "obs.dll" -o -name "obs.lib" -o -name "*.plugin" -o -name "*Config.cmake" -o -name "obsconfig.h" \) | grep -v CMakeFiles | head -80
 
       - name: Show libobs install layout
         shell: bash
-        run: find obs-install -maxdepth 3 | head -80
+        run: find obs-install -maxdepth 3 2>/dev/null | head -80 || true
 
       - name: Build StudioSpace
         shell: bash

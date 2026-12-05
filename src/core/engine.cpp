@@ -3,11 +3,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QImage>
-#include <cmath>
-
-// Charter colours used for the simulated cameras (ABGR as libobs expects).
-static const uint32_t kColors[] = {0xFFFF5B1A, 0xFF460D0D, 0xFF573DFF, 0xFF5EC522,
-				   0xFFFFA67E, 0xFF240B07, 0xFF46180D, 0xFFFFFFFF};
 
 static void addModulePaths()
 {
@@ -88,9 +83,6 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	obs_find_modules2(&loadModule, nullptr);
 	obs_post_load_modules();
 
-	m_scene = obs_scene_create("Programme");
-	obs_set_output_source(0, obs_scene_get_source(m_scene));
-	setSourceCount(s.sources);
 	return true;
 }
 
@@ -98,69 +90,10 @@ void Engine::stop()
 {
 	if (!m_started)
 		return;
-	obs_set_output_source(0, nullptr);
-	for (auto *it : m_items)
-		obs_sceneitem_remove(it);
-	m_items.clear();
-	obs_scene_release(m_scene);
-	m_scene = nullptr;
+	for (uint32_t ch = 0; ch < MAX_CHANNELS; ++ch)
+		obs_set_output_source(ch, nullptr);
 	obs_shutdown();
 	m_started = false;
-}
-
-obs_source_t *Engine::makeSource(int i)
-{
-	const QByteArray name = QString("Caméra %1").arg(i + 1).toUtf8();
-	obs_data_t *d = obs_data_create();
-	obs_source_t *src;
-	if (!m_settings.media.isEmpty()) {
-		obs_data_set_string(d, "local_file", m_settings.media.toUtf8().constData());
-		obs_data_set_bool(d, "looping", true);
-		obs_data_set_bool(d, "hw_decode", true);
-		src = obs_source_create("ffmpeg_source", name.constData(), d, nullptr);
-	} else {
-		obs_data_set_int(d, "color", kColors[i % 8]);
-		obs_data_set_int(d, "width", m_settings.width);
-		obs_data_set_int(d, "height", m_settings.height);
-		src = obs_source_create("color_source_v3", name.constData(), d, nullptr);
-	}
-	obs_data_release(d);
-	return src;
-}
-
-void Engine::setSourceCount(int n)
-{
-	n = std::clamp(n, 0, 32);
-	while (int(m_items.size()) > n) {
-		obs_sceneitem_remove(m_items.back());
-		m_items.pop_back();
-	}
-	while (int(m_items.size()) < n) {
-		obs_source_t *src = makeSource(int(m_items.size()));
-		if (!src)
-			break;
-		m_items.push_back(obs_scene_add(m_scene, src));
-		obs_source_release(src);
-	}
-	layout();
-}
-
-// Multiview-style grid so every simulated camera is composited each frame.
-void Engine::layout()
-{
-	const int n = int(m_items.size());
-	if (!n)
-		return;
-	const int cols = int(std::ceil(std::sqrt(double(n))));
-	const int rows = (n + cols - 1) / cols;
-	const float cw = float(m_settings.width) / cols, ch = float(m_settings.height) / rows;
-	for (int i = 0; i < n; ++i) {
-		vec2 pos = {cw * (i % cols), ch * (i / cols)};
-		vec2 bounds = {cw, ch};
-		obs_sceneitem_set_pos(m_items[i], &pos);
-		obs_sceneitem_set_bounds_type(m_items[i], OBS_BOUNDS_SCALE_INNER);
-		obs_sceneitem_set_bounds(m_items[i], &bounds);
-	}
 }
 
 EngineStats Engine::stats() const

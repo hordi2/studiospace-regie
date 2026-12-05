@@ -1,0 +1,377 @@
+#include "regiewindow.h"
+#include "core/engine.h"
+#include "core/studio.h"
+#include "shotbar.h"
+#include "sourcedisplay.h"
+#include "theme.h"
+#include "vumeter.h"
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QDir>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QPainter>
+#include <QPushButton>
+#include <QSlider>
+#include <QStandardPaths>
+#include <QStorageInfo>
+#include <QTime>
+#include <QTimer>
+#include <QVBoxLayout>
+
+static QLabel *label(const QString &text, const char *name)
+{
+	auto *l = new QLabel(text);
+	l->setObjectName(name);
+	return l;
+}
+
+static QFrame *panel()
+{
+	auto *f = new QFrame;
+	f->setObjectName("panel");
+	return f;
+}
+
+RegieWindow::RegieWindow(Engine *engine, Studio *studio, QWidget *parent)
+	: QMainWindow(parent), m_engine(engine), m_studio(studio)
+{
+	setWindowTitle("StudioSpace · Régie");
+	setStyleSheet(theme::styleSheet());
+	resize(1600, 960);
+	m_ribbon = QPixmap(":/images/icone_principale_ruban.png");
+
+	auto *root = new QWidget;
+	root->setObjectName("root");
+	auto *v = new QVBoxLayout(root);
+	v->setContentsMargins(16, 14, 16, 14);
+	v->setSpacing(14);
+	v->addWidget(buildTopBar());
+
+	auto *grid = new QGridLayout;
+	grid->setSpacing(14);
+	grid->addWidget(buildProgram(), 0, 0, 2, 1);
+	grid->addWidget(buildPreview(), 0, 1);
+	grid->addWidget(buildDirectorPanel(), 0, 2);
+	grid->addWidget(buildTransitionPanel(), 1, 1);
+	grid->addWidget(buildAudioPanel(), 1, 2);
+	grid->setColumnStretch(0, 62);
+	grid->setColumnStretch(1, 19);
+	grid->setColumnStretch(2, 19);
+	grid->setRowStretch(0, 3);
+	grid->setRowStretch(1, 5);
+	v->addLayout(grid, 1);
+
+	auto *bar = new ShotBar(studio);
+	bar->setMinimumHeight(170);
+	bar->setMaximumHeight(200);
+	v->addWidget(bar);
+	setCentralWidget(root);
+
+	connect(studio, &Studio::previewChanged, this, &RegieWindow::refreshTitles);
+	connect(studio, &Studio::programChanged, this, [this] {
+		refreshTitles();
+		m_tbar->blockSignals(true);
+		m_tbar->setValue(0);
+		m_tbar->blockSignals(false);
+	});
+	connect(studio, &Studio::markerAdded, this, [this](const Marker &m) {
+		const QString t = QTime(0, 0).addMSecs(int(m.msFromStart)).toString("hh:mm:ss");
+		m_markerInfo->setText(QString("%1 à %2 · %3 repère(s)")
+					      .arg(m.kind == Marker::Highlight ? "Moment fort" : "À couper", t)
+					      .arg(m_studio->markers().size()));
+	});
+	refreshTitles();
+
+	auto *timer = new QTimer(this);
+	connect(timer, &QTimer::timeout, this, &RegieWindow::refreshStatus);
+	timer->start(1000);
+	refreshStatus();
+}
+
+void RegieWindow::paintEvent(QPaintEvent *)
+{
+	// Night background with the StudioSpace ribbon, very faint, behind everything.
+	QPainter p(this);
+	p.fillRect(rect(), theme::Night);
+	if (!m_ribbon.isNull()) {
+		p.setOpacity(0.05);
+		const int h = int(height() * 1.1);
+		const QPixmap r = m_ribbon.scaledToHeight(h, Qt::SmoothTransformation);
+		p.drawPixmap(width() - r.width() + r.width() / 5, -h / 12, r);
+	}
+}
+
+QWidget *RegieWindow::buildTopBar()
+{
+	auto *top = new QWidget;
+	top->setObjectName("topbar");
+	top->setAttribute(Qt::WA_StyledBackground);
+	auto *h = new QHBoxLayout(top);
+	h->setContentsMargins(14, 8, 14, 8);
+	h->setSpacing(10);
+
+	auto *logo = new QLabel;
+	logo->setPixmap(QPixmap(":/images/logo_bleu_texteblanc_capsule.png")
+				.scaledToHeight(30, Qt::SmoothTransformation));
+	h->addWidget(logo);
+	h->addSpacing(8);
+	h->addWidget(label("Nouvelle émission", "chip"));
+	auto *mode = new QPushButton("Mode Studio ▾");
+	mode->setObjectName("modeChip");
+	mode->setToolTip("Les modes Studio, Église, Événement, Live et Panel arrivent à l'étape 7.");
+	h->addWidget(mode);
+	h->addStretch();
+
+	auto *rec = label("●  REC  00:00:00", "recChip");
+	rec->setProperty("off", true);
+	rec->setToolTip("L'enregistrement arrive à l'étape 5.");
+	auto *live = label("●  EN DIRECT  00:00:00", "liveChip");
+	live->setProperty("off", true);
+	live->setToolTip("La diffusion arrive à l'étape 5.");
+	h->addWidget(rec);
+	h->addWidget(live);
+	h->addStretch();
+
+	m_engineChip = label("", "chip");
+	m_engineChip->setToolTip("Temps de calcul d'une image par le moteur.");
+	m_diskChip = label("", "chip");
+	m_clockChip = label("", "chip");
+	h->addWidget(m_engineChip);
+	h->addWidget(m_diskChip);
+	h->addWidget(label("FR · EN · ES", "chip"));
+	h->addWidget(m_clockChip);
+	return top;
+}
+
+QWidget *RegieWindow::buildProgram()
+{
+	auto *f = new QFrame;
+	f->setObjectName("programFrame");
+	auto *v = new QVBoxLayout(f);
+	v->setContentsMargins(10, 10, 10, 10);
+	v->setSpacing(8);
+	auto *head = new QHBoxLayout;
+	head->addWidget(label("●  PROGRAMME", "programBadge"));
+	head->addStretch();
+	v->addLayout(head);
+	auto *display = new SourceDisplay;
+	display->showProgram();
+	v->addWidget(display, 1);
+	auto *foot = new QHBoxLayout;
+	m_programName = label("", "shotName");
+	m_programSub = label("", "muted");
+	foot->addWidget(m_programName);
+	foot->addSpacing(8);
+	foot->addWidget(m_programSub);
+	foot->addStretch();
+	v->addLayout(foot);
+	return f;
+}
+
+QWidget *RegieWindow::buildPreview()
+{
+	auto *f = new QFrame;
+	f->setObjectName("previewFrame");
+	auto *v = new QVBoxLayout(f);
+	v->setContentsMargins(8, 8, 8, 8);
+	v->setSpacing(6);
+	auto *head = new QHBoxLayout;
+	head->addWidget(label("APERÇU", "previewBadge"));
+	head->addStretch();
+	v->addLayout(head);
+	m_previewDisplay = new SourceDisplay;
+	v->addWidget(m_previewDisplay, 1);
+	auto *foot = new QHBoxLayout;
+	m_previewName = label("", "shotName");
+	m_previewSub = label("", "muted");
+	foot->addWidget(m_previewName);
+	foot->addSpacing(6);
+	foot->addWidget(m_previewSub);
+	foot->addStretch();
+	v->addLayout(foot);
+	return f;
+}
+
+QWidget *RegieWindow::buildDirectorPanel()
+{
+	auto *w = new QWidget;
+	auto *v = new QVBoxLayout(w);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(12);
+
+	auto *p = panel();
+	auto *pv = new QVBoxLayout(p);
+	pv->setContentsMargins(16, 14, 16, 14);
+	auto *head = new QHBoxLayout;
+	head->addWidget(label("RÉALISATEUR AUTO", "eyebrow"));
+	head->addStretch();
+	auto *toggle = new QCheckBox;
+	toggle->setEnabled(false);
+	toggle->setToolTip("Le réalisateur automatique (voix et mouvement) arrive avec l'IA.");
+	head->addWidget(toggle);
+	pv->addLayout(head);
+	auto *txt = label("Suivra la voix et le mouvement pour proposer le prochain plan.", "muted");
+	txt->setWordWrap(true);
+	pv->addWidget(txt);
+	pv->addStretch();
+	v->addWidget(p, 1);
+
+	auto *row = new QHBoxLayout;
+	row->setSpacing(10);
+	auto *hi = new QPushButton("★  Moment fort");
+	hi->setObjectName("marker");
+	hi->setToolTip("Raccourci : M. Marque l'instant pour les extraits.");
+	auto *cutm = new QPushButton("✂  À couper");
+	cutm->setObjectName("markerAlt");
+	cutm->setToolTip("Raccourci : X. Marque un passage à retirer au montage.");
+	connect(hi, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Highlight); });
+	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
+	row->addWidget(hi);
+	row->addWidget(cutm);
+	v->addLayout(row);
+	m_markerInfo = label("Aucun repère pour l'instant", "muted");
+	v->addWidget(m_markerInfo);
+	return w;
+}
+
+QWidget *RegieWindow::buildTransitionPanel()
+{
+	auto *p = panel();
+	auto *v = new QVBoxLayout(p);
+	v->setContentsMargins(16, 14, 16, 14);
+	v->setSpacing(12);
+	v->addWidget(label("TRANSITION", "eyebrow"));
+
+	auto *row = new QHBoxLayout;
+	row->setSpacing(10);
+	auto *cut = new QPushButton("COUPER");
+	cut->setObjectName("cutButton");
+	cut->setToolTip("Raccourci : Espace");
+	auto *autoB = new QPushButton("AUTO");
+	autoB->setObjectName("autoButton");
+	autoB->setToolTip("Raccourci : Entrée");
+	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
+	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
+	row->addWidget(cut);
+	row->addWidget(autoB);
+	v->addLayout(row);
+
+	m_tbar = new QSlider(Qt::Horizontal);
+	m_tbar->setRange(0, 1000);
+	m_tbar->setToolTip("Glissez pour faire la transition à la main.");
+	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) { m_studio->setTBar(val / 1000.0); });
+	v->addWidget(m_tbar);
+
+	auto *kinds = new QGridLayout;
+	kinds->setSpacing(8);
+	auto *group = new QButtonGroup(p);
+	const auto list = Studio::transitionKinds();
+	for (int i = 0; i < list.size(); ++i) {
+		auto *b = new QPushButton(list[i].label);
+		b->setObjectName("pill");
+		b->setCheckable(true);
+		b->setChecked(list[i].id == m_studio->transitionId());
+		b->setCursor(Qt::PointingHandCursor);
+		const QString id = list[i].id;
+		connect(b, &QPushButton::clicked, m_studio, [this, id] { m_studio->setTransition(id); });
+		group->addButton(b);
+		kinds->addWidget(b, i / 3, i % 3);
+	}
+	auto *zoom = new QPushButton("Zoom");
+	zoom->setObjectName("pill");
+	zoom->setEnabled(false);
+	zoom->setToolTip("Arrive avec l'éditeur de transitions (étape 4).");
+	kinds->addWidget(zoom, list.size() / 3, list.size() % 3);
+	v->addLayout(kinds);
+
+	auto *dur = new QHBoxLayout;
+	dur->addWidget(label("Durée", "muted"));
+	auto *durSlider = new QSlider(Qt::Horizontal);
+	durSlider->setRange(2, 30); // tenths of a second
+	durSlider->setValue(m_studio->durationMs() / 100);
+	auto *durLabel = label(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1), "muted");
+	connect(durSlider, &QSlider::valueChanged, this, [this, durLabel](int d) {
+		m_studio->setDurationMs(d * 100);
+		durLabel->setText(QString("%1 s").arg(d / 10.0, 0, 'f', 1));
+	});
+	dur->addWidget(durSlider, 1);
+	dur->addWidget(durLabel);
+	v->addLayout(dur);
+	v->addStretch();
+	return p;
+}
+
+QWidget *RegieWindow::buildAudioPanel()
+{
+	auto *p = panel();
+	auto *v = new QVBoxLayout(p);
+	v->setContentsMargins(16, 14, 16, 14);
+	v->setSpacing(10);
+	v->addWidget(label("AUDIO", "eyebrow"));
+
+	auto *meters = new QHBoxLayout;
+	meters->setSpacing(6);
+	const auto &shots = m_studio->shots();
+	for (int i = 0; i < std::min<int>(int(shots.size()), 6); ++i) {
+		auto *col = new QVBoxLayout;
+		col->setSpacing(6);
+		auto *m = new VuMeter;
+		m->attach(shots[i].input);
+		col->addWidget(m, 1, Qt::AlignHCenter);
+		auto *name = label(shots[i].name, "muted");
+		name->setAlignment(Qt::AlignHCenter);
+		name->setStyleSheet("font-size:10px;");
+		col->addWidget(name);
+		meters->addLayout(col);
+	}
+	v->addLayout(meters, 1);
+	auto *out = new QHBoxLayout;
+	out->addWidget(label("Sortie direct", "muted"));
+	out->addStretch();
+	out->addWidget(label("console complète : étape 3", "muted"));
+	v->addLayout(out);
+	return p;
+}
+
+void RegieWindow::refreshTitles()
+{
+	const auto &shots = m_studio->shots();
+	const int pg = m_studio->program(), pv = m_studio->preview();
+	m_programName->setText(pg >= 0 ? shots[pg].name : QString());
+	m_programSub->setText(pg >= 0 ? shots[pg].subtitle : QString());
+	m_previewName->setText(pv >= 0 ? shots[pv].name : QString());
+	m_previewSub->setText(pv >= 0 ? shots[pv].subtitle : QString());
+	m_previewDisplay->setSource(m_studio->shotSource(pv));
+}
+
+void RegieWindow::refreshStatus()
+{
+	const EngineStats s = m_engine->stats();
+	m_engineChip->setText(QString("Moteur %1 ms").arg(s.frameTimeMs, 0, 'f', 1));
+	QStorageInfo disk(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
+	if (!disk.isValid())
+		disk = QStorageInfo(QDir::homePath());
+	m_diskChip->setText(QString("Disque %1 Go").arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
+	m_clockChip->setText(QTime::currentTime().toString("HH:mm"));
+}
+
+void RegieWindow::keyPressEvent(QKeyEvent *e)
+{
+	const int k = e->key();
+	if (k >= Qt::Key_1 && k <= Qt::Key_9) {
+		m_studio->setPreview(k - Qt::Key_1);
+	} else if (k == Qt::Key_Space) {
+		m_studio->cut();
+	} else if (k == Qt::Key_Return || k == Qt::Key_Enter) {
+		m_studio->autoTransition();
+	} else if (k == Qt::Key_M) {
+		m_studio->addMarker(Marker::Highlight);
+	} else if (k == Qt::Key_X) {
+		m_studio->addMarker(Marker::Cut);
+	} else {
+		QMainWindow::keyPressEvent(e);
+	}
+}

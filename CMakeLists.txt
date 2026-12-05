@@ -4,6 +4,7 @@ project(StudioSpace VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
 
 # libobs: either installed on the system (Linux) or the install prefix of the
 # obs-studio build made by CI (macOS / Windows), passed with CMAKE_PREFIX_PATH.
@@ -12,28 +13,34 @@ find_package(Qt6 REQUIRED COMPONENTS Widgets)
 
 set(SOURCES
   src/main.cpp
-  src/engine.cpp src/engine.h
-  src/previewwidget.cpp src/previewwidget.h
-  src/mainwindow.cpp src/mainwindow.h
-  src/bench.cpp src/bench.h
-  src/platform.h)
+  src/core/engine.cpp src/core/engine.h
+  src/core/studio.cpp src/core/studio.h
+  src/core/bench.cpp src/core/bench.h
+  src/core/platform.h
+  src/ui/theme.cpp src/ui/theme.h
+  src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
+  src/ui/vumeter.cpp src/ui/vumeter.h
+  src/ui/shotbar.cpp src/ui/shotbar.h
+  src/ui/regiewindow.cpp src/ui/regiewindow.h
+  resources/resources.qrc)
 
 if(APPLE)
   enable_language(OBJCXX)
-  list(APPEND SOURCES src/platform_mac.mm)
+  list(APPEND SOURCES src/core/platform_mac.mm)
 elseif(WIN32)
-  list(APPEND SOURCES src/platform_win.cpp)
+  list(APPEND SOURCES src/core/platform_win.cpp)
 else()
-  list(APPEND SOURCES src/platform_linux.cpp)
+  list(APPEND SOURCES src/core/platform_linux.cpp)
 endif()
 
 add_executable(studiospace ${SOURCES})
+target_include_directories(studiospace PRIVATE src)
 target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets)
 
 if(APPLE)
   set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace")
   target_link_libraries(studiospace PRIVATE "-framework AppKit")
-  set_source_files_properties(src/platform_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
+  set_source_files_properties(src/core/platform_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 elseif(WIN32)
   set_target_properties(studiospace PROPERTIES WIN32_EXECUTABLE ON OUTPUT_NAME "StudioSpace")
 else()
