@@ -23,7 +23,7 @@ set(SOURCES
   src/core/nettest.cpp src/core/nettest.h
   src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h
-  src/core/habillage.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
+  src/core/habillage.cpp src/core/habillagestyles.h src/core/habillagestyles.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
   src/core/modes.cpp src/core/modes.h
   src/core/deskinput.cpp src/core/deskinput.h src/core/miniaudio_impl.c
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
@@ -51,7 +51,7 @@ set(SOURCES
   src/ui/scenedialogs.cpp src/ui/scenedialogs.h
   src/ui/diffusiondialog.cpp src/ui/diffusiondialog.h
   src/ui/habillagedialog.cpp src/ui/habillagedialog.h
-  src/ui/projection.cpp src/ui/projection.h
+  src/ui/projection.cpp src/ui/projection.h src/ui/catalogue.cpp src/ui/catalogue.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
   src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h

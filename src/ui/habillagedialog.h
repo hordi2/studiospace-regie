@@ -32,6 +32,7 @@ private:
 	void select(int i);
 	void buildEditor();
 	void addGraphic(int kind);
+	void openLibrary();
 	void pasteVerses();
 	void importImages(const QStringList &files);
 	void openProjection(int mode);

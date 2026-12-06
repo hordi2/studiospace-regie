@@ -3,6 +3,10 @@
 #include "core/broadcaster.h"
 #include "core/engine.h"
 #include "core/habillage.h"
+#include "core/habillagestyles.h"
+#include <QDialogButtonBox>
+#include <QElapsedTimer>
+#include <QListWidget>
 #include "projection.h"
 #include "theme.h"
 #include <QCheckBox>
@@ -55,7 +59,13 @@ public:
 		grab->start(1000);
 		m_backdrop = m_engine->grabProgram(true);
 	}
-	void setSelected(int i) { m_selected = i; }
+	void setSelected(int i)
+	{
+		m_selected = i;
+		m_replay.invalidate();
+	}
+	// Plays the selected graphic's entrance, holds it, then its exit.
+	void replay() { m_replay.start(); }
 
 protected:
 	void paintEvent(QPaintEvent *) override
@@ -77,8 +87,28 @@ protected:
 		m_h->paint(p, sz);
 		const auto &list = m_h->graphics();
 		const bool preview = m_selected >= 0 && m_selected < list.size() && !list[m_selected].onAir;
-		if (preview)
-			m_h->paintOne(p, sz, list[m_selected], 1);
+		if (preview) {
+			Graphic g = list[m_selected];
+			float a = 1;
+			if (m_replay.isValid()) {
+				const double in = hstyle::animMs(g.animIn, 450), out = hstyle::animMs(g.animOut, 450);
+				const double t = double(m_replay.elapsed());
+				if (t < in) {
+					g.onAir = true;
+					a = float(t / in);
+				} else if (t < in + 1200) {
+					a = 1;
+				} else if (t < in + 1200 + out) {
+					a = float(1 - (t - in - 1200) / out);
+				} else if (t < in + 1700 + out) {
+					a = 0;
+				} else {
+					m_replay.invalidate();
+				}
+			}
+			if (a > 0)
+				m_h->paintOne(p, sz, g, a);
+		}
 		p.resetTransform();
 		p.setClipping(false);
 		// Green = preview, red = on air, as everywhere in the app.
@@ -104,6 +134,119 @@ private:
 	Engine *m_engine;
 	QImage m_backdrop;
 	int m_selected = -1;
+	QElapsedTimer m_replay;
+};
+
+// The ready-made graphics, as thumbnails over the programme: pick some and add them.
+class LibraryDialog : public QDialog {
+public:
+	LibraryDialog(Habillage *h, const QImage &backdrop, QWidget *parent) : QDialog(parent), m_h(h), m_backdrop(backdrop)
+	{
+		setWindowTitle(T("Bibliothèque de graphiques"));
+		setStyleSheet(parent ? parent->styleSheet() + R"(
+QListWidget { background: #070B24; border: none; }
+QListWidget::item { color: white; border-radius: 12px; padding: 6px; }
+QListWidget::item:selected { background: #1A5BFF; }
+QPushButton#group { background: transparent; border: 1px solid rgba(126,166,255,0.45); border-radius: 14px; padding: 6px 14px; font-weight: 700; }
+QPushButton#group:checked { background: #1A5BFF; border-color: #1A5BFF; }
+)" : QString());
+		resize(1180, 760);
+		auto *root = new QVBoxLayout(this);
+		root->setContentsMargins(22, 18, 22, 18);
+		root->setSpacing(12);
+		root->addWidget(lbl(T("<b>Bibliothèque</b> · 50 graphiques prêts à l'emploi"), "h1"));
+		auto *groups = new QHBoxLayout;
+		const QList<QPair<QString, QString>> g = {{"", T("Tout")},
+							  {"logo", T("Logos (10)")},
+							  {"nom", T("Noms (5)")},
+							  {"defilant", T("Bandeaux défilants (15)")},
+							  {"verset", T("Versets (20)")}};
+		for (const auto &gr : g) {
+			auto *b = new QPushButton(gr.second);
+			b->setObjectName("group");
+			b->setCheckable(true);
+			b->setAutoExclusive(true);
+			b->setChecked(gr.first.isEmpty());
+			b->setCursor(Qt::PointingHandCursor);
+			connect(b, &QPushButton::clicked, this, [this, id = gr.first] { filter(id); });
+			groups->addWidget(b);
+		}
+		groups->addStretch();
+		root->addLayout(groups);
+		m_list = new QListWidget;
+		m_list->setViewMode(QListView::IconMode);
+		m_list->setIconSize(QSize(320, 180));
+		m_list->setGridSize(QSize(344, 232));
+		m_list->setResizeMode(QListView::Adjust);
+		m_list->setMovement(QListView::Static);
+		m_list->setWordWrap(true);
+		m_list->setSelectionMode(QAbstractItemView::ExtendedSelection);
+		const auto &lib = hstyle::library();
+		for (int i = 0; i < lib.size(); ++i) {
+			auto *it = new QListWidgetItem(QIcon(thumbnail(lib[i].g)), lib[i].label);
+			it->setData(Qt::UserRole, i);
+			it->setData(Qt::UserRole + 1, lib[i].group);
+			m_list->addItem(it);
+		}
+		connect(m_list, &QListWidget::itemDoubleClicked, this, &QDialog::accept);
+		root->addWidget(m_list, 1);
+		auto *help = lbl(T("Double-cliquez, ou choisissez-en plusieurs (Ctrl ou Maj) puis « Ajouter ». Tout se modifie "
+				   "ensuite : textes, modèle, entrée et sortie."),
+				 "muted");
+		help->setWordWrap(true);
+		root->addWidget(help);
+		auto *box = new QDialogButtonBox;
+		auto *ok = box->addButton(T("Ajouter"), QDialogButtonBox::AcceptRole);
+		ok->setObjectName("project");
+		box->addButton(T("Annuler"), QDialogButtonBox::RejectRole)->setObjectName("pill");
+		connect(box, &QDialogButtonBox::accepted, this, &QDialog::accept);
+		connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
+		root->addWidget(box);
+	}
+
+	QVector<int> chosen() const
+	{
+		QVector<int> out;
+		for (QListWidgetItem *it : m_list->selectedItems())
+			out << it->data(Qt::UserRole).toInt();
+		std::sort(out.begin(), out.end());
+		return out;
+	}
+
+private:
+	void filter(const QString &group)
+	{
+		for (int i = 0; i < m_list->count(); ++i) {
+			QListWidgetItem *it = m_list->item(i);
+			it->setHidden(!group.isEmpty() && it->data(Qt::UserRole + 1).toString() != group);
+		}
+	}
+
+	QPixmap thumbnail(const Graphic &g) const
+	{
+		const QSize canvas = m_h->canvasSize();
+		QImage img(canvas, QImage::Format_ARGB32_Premultiplied);
+		{
+			QPainter p(&img);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			if (m_backdrop.isNull()) {
+				QLinearGradient grad(0, 0, canvas.width(), canvas.height());
+				grad.setColorAt(0, QColor("#1B2550"));
+				grad.setColorAt(1, QColor("#05081C"));
+				p.fillRect(img.rect(), grad);
+			} else {
+				p.drawImage(QRect(QPoint(), canvas), m_backdrop);
+			}
+			Graphic shown = g;
+			shown.onAir = true;
+			m_h->paintOne(p, canvas, shown, 1);
+		}
+		return QPixmap::fromImage(img.scaled(320, 180, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+	}
+
+	Habillage *m_h;
+	QImage m_backdrop;
+	QListWidget *m_list;
 };
 
 HabillageDialog::HabillageDialog(Habillage *h, Engine *engine, Broadcaster *b, QWidget *parent)
@@ -158,6 +301,7 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 		for (int k : {0, 1, 2, 3, 4, 5, int(GraphicKind::Text)})
 			menu.addAction(Habillage::kindLabel(GraphicKind(k)), this, [this, k] { addGraphic(k); });
 		menu.addSeparator();
+		menu.addAction(T("Bibliothèque : 50 graphiques prêts…"), this, &HabillageDialog::openLibrary);
 		menu.addAction(T("Importer vos images PNG…"), this, [this] {
 			importImages(QFileDialog::getOpenFileNames(this, T("Importer vos images PNG"), QString(),
 								   T("Images (*.png *.jpg *.jpeg *.webp *.svg)")));
@@ -236,6 +380,23 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 		connect(btn, &QPushButton::clicked, this, [this, m] { openProjection(int(m)); });
 		right->addWidget(btn);
 	}
+	right->addSpacing(6);
+	right->addWidget(lbl(T("MODÈLE DE L'ÉCRAN VERSETS"), "eyebrow"));
+	auto *screenLook = new QComboBox;
+	for (const hstyle::Choice &c : hstyle::screenLooks())
+		screenLook->addItem(c.label, c.id);
+	screenLook->setCurrentIndex(std::max(0, screenLook->findData(m_h->screenLook())));
+	connect(screenLook, &QComboBox::currentIndexChanged, this,
+		[this, screenLook](int) { m_h->setScreenLook(screenLook->currentData().toString()); });
+	right->addWidget(screenLook);
+	right->addWidget(lbl(T("MODÈLE DU RETOUR ORATEUR"), "eyebrow"));
+	auto *returnLook = new QComboBox;
+	for (const hstyle::Choice &c : hstyle::returnLooks())
+		returnLook->addItem(c.label, c.id);
+	returnLook->setCurrentIndex(std::max(0, returnLook->findData(m_h->returnLook())));
+	connect(returnLook, &QComboBox::currentIndexChanged, this,
+		[this, returnLook](int) { m_h->setReturnLook(returnLook->currentData().toString()); });
+	right->addWidget(returnLook);
 	right->addSpacing(10);
 	right->addWidget(lbl(T("NOTE POUR L'ORATEUR"), "eyebrow"));
 	auto *note = new QLineEdit(m_h->speakerNote());
@@ -453,7 +614,7 @@ void HabillageDialog::buildEditor()
 		row->addStretch();
 		form->addRow(lbl(T("Image"), "formLabel"), row);
 		form->addRow(QString(), name);
-		auto *help = lbl(T("PNG transparent conseillé. Il se place en haut à droite."), "muted");
+		auto *help = lbl(T("PNG transparent conseillé. Sa place et son fond se choisissent dans « Modèle »."), "muted");
 		form->addRow(QString(), help);
 		break;
 	}
@@ -558,6 +719,61 @@ void HabillageDialog::buildEditor()
 		break;
 	}
 
+	// Ready-made look, and how it comes in and goes out.
+	QVector<hstyle::Choice> looks;
+	if (g.kind == GraphicKind::Verse)
+		looks = hstyle::verseLooks();
+	else if (g.kind == GraphicKind::NameBar)
+		looks = hstyle::nameStyles();
+	else if (g.kind == GraphicKind::Logo)
+		looks = hstyle::logoStyles();
+	else if (g.kind == GraphicKind::Ticker)
+		looks = hstyle::tickerStyles();
+	if (!looks.isEmpty()) {
+		auto *look = new QComboBox;
+		for (const hstyle::Choice &c : looks)
+			look->addItem(c.label, c.id);
+		look->setCurrentIndex(std::max(0, look->findData(g.style)));
+		connect(look, &QComboBox::currentIndexChanged, this, [apply, look](int) {
+			const QString id = look->currentData().toString();
+			apply([&](Graphic &c) { c.style = id; });
+		});
+		form->addRow(lbl(T("Modèle"), "formLabel"), look);
+	}
+	if (g.kind == GraphicKind::Verse || g.kind == GraphicKind::NameBar) {
+		auto animCombo = [&](const QString &value) {
+			auto *c = new QComboBox;
+			c->addItem(T("Classique"), QString());
+			for (const hstyle::Anim &a : hstyle::animations())
+				c->addItem(a.label, a.id);
+			c->setCurrentIndex(std::max(0, c->findData(value)));
+			c->setMaxVisibleItems(16);
+			return c;
+		};
+		auto *row = new QHBoxLayout;
+		auto *in = animCombo(g.animIn), *out = animCombo(g.animOut);
+		auto *play = new QPushButton(T("▶ Revoir"));
+		play->setObjectName("pill");
+		play->setToolTip(T("Rejoue l'entrée et la sortie dans l'aperçu (si le graphique n'est pas à l'antenne)"));
+		row->addWidget(lbl(T("Entrée"), "formLabel"));
+		row->addWidget(in, 1);
+		row->addWidget(lbl(T("Sortie"), "formLabel"));
+		row->addWidget(out, 1);
+		row->addWidget(play);
+		form->addRow(lbl(T("Animation"), "formLabel"), row);
+		connect(in, &QComboBox::currentIndexChanged, this, [this, apply, in](int) {
+			const QString id = in->currentData().toString();
+			apply([&](Graphic &c) { c.animIn = id; });
+			m_preview->replay();
+		});
+		connect(out, &QComboBox::currentIndexChanged, this, [this, apply, out](int) {
+			const QString id = out->currentData().toString();
+			apply([&](Graphic &c) { c.animOut = id; });
+			m_preview->replay();
+		});
+		connect(play, &QPushButton::clicked, this, [this] { m_preview->replay(); });
+	}
+
 	auto *actions = new QHBoxLayout;
 	actions->addStretch();
 	auto *remove = new QPushButton(T("Supprimer ce graphique"));
@@ -571,6 +787,20 @@ void HabillageDialog::buildEditor()
 	});
 	actions->addWidget(remove);
 	outer->addLayout(actions);
+}
+
+void HabillageDialog::openLibrary()
+{
+	LibraryDialog d(m_h, m_engine->grabProgram(true), this);
+	if (d.exec() != QDialog::Accepted)
+		return;
+	int last = -1;
+	for (int i : d.chosen())
+		last = m_h->add(hstyle::library()[i].g);
+	if (last < 0)
+		return;
+	rebuildRows();
+	select(last);
 }
 
 void HabillageDialog::addGraphic(int kind)

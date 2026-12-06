@@ -25,6 +25,9 @@ struct Graphic {
 	// tag "sans" draws the text alone (with a shadow), otherwise on a pill.
 	QString place = "plein"; // plein, hg, hd, bg, bd, centre, bc
 	int size = 30;
+	// Ready-made look and animations (habillagestyles.h); "" = the classic ones.
+	QString style;
+	QString animIn, animOut;
 
 	// Live state (not saved).
 	bool onAir = false;
@@ -72,6 +75,16 @@ public:
 	QString speakerNote() const { return m_note; }
 	void setSpeakerNote(const QString &n);
 
+	// Ready-made looks of the room screen and of the speaker's return.
+	QString screenLook() const { return m_screenLook; }
+	void setScreenLook(const QString &id);
+	QString returnLook() const { return m_returnLook; }
+	void setReturnLook(const QString &id);
+	// The verse after the one on air (for the speaker), or -1.
+	int nextVerse() const;
+	QPixmap logo() const { return m_logo; }
+	QPixmap ribbon() const { return m_ribbon; }
+
 	// The same habillage laid out for the vertical 9:16 picture.
 	obs_source_t *verticalSource(const QSize &size);
 	void setVerticalActive(const QSize &size, bool on);
@@ -92,6 +105,7 @@ signals:
 	void changed();      // list or texts changed: save
 	void onAirChanged(); // something went on or off air
 	void listReplaced(); // undo / redo replaced the whole list
+	void looksChanged(); // room screen or speaker return template changed
 
 private:
 	void record(const QString &label, const QVector<Graphic> &before, const QString &key = {});
@@ -100,6 +114,7 @@ private:
 	void render();
 	void ensureRunning();
 	float bottomInset(const QSize &size) const;
+	float topInset(const QSize &size) const;
 
 	uint32_t m_w, m_h;
 	obs_source_t *m_source = nullptr;
@@ -113,9 +128,10 @@ private:
 	bool m_vActive = false;
 	QVector<Graphic> m_graphics;
 	QString m_note;
+	QString m_screenLook, m_returnLook;
 	QImage m_frame;
 	QTimer m_timer;
 	QElapsedTimer m_clock;
 	qint64 m_lastTick = 0;
-	QPixmap m_logo, m_ribbon;
+	QPixmap m_logo, m_ribbon, m_logoBlue;
 };

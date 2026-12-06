@@ -25,10 +25,7 @@ protected:
 	void mouseDoubleClickEvent(class QMouseEvent *e) override;
 
 private:
-	void refreshSpeaker();
-
 	ProjectionMode m_mode;
 	Habillage *m_h;
 	Broadcaster *m_b;
-	QLabel *m_clock = nullptr, *m_live = nullptr, *m_note = nullptr, *m_verse = nullptr;
 };

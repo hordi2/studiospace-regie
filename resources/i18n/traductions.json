@@ -3754,5 +3754,529 @@
  "Débat à plusieurs voix : la caméra suit qui parle, plans de coupe, sous-titres, multiview à côté.": {
   "en": "Multi-voice debate: the camera follows who speaks, cutaways, subtitles, multiview alongside.",
   "es": "Debate a varias voces: la cámara sigue a quien habla, planos de corte, subtítulos, multiview al lado."
+ },
+ "<b>Bibliothèque</b> · 50 graphiques prêts à l'emploi": {
+  "en": "<b>Library</b> · 50 ready-to-use graphics",
+  "es": "<b>Biblioteca</b> · 50 gráficos listos para usar"
+ },
+ "Ajouter": {
+  "en": "Add",
+  "es": "Añadir"
+ },
+ "Animation": {
+  "en": "Animation",
+  "es": "Animación"
+ },
+ "Arrive de la droite": {
+  "en": "Enters from the right",
+  "es": "Entra por la derecha"
+ },
+ "Arrive de la gauche": {
+  "en": "Enters from the left",
+  "es": "Entra por la izquierda"
+ },
+ "Ascension douce": {
+  "en": "Gentle rise",
+  "es": "Ascenso suave"
+ },
+ "Balayage droite → gauche": {
+  "en": "Wipe right → left",
+  "es": "Barrido derecha → izquierda"
+ },
+ "Balayage gauche → droite": {
+  "en": "Wipe left → right",
+  "es": "Barrido izquierda → derecha"
+ },
+ "Bande basse blanche": {
+  "en": "White lower band",
+  "es": "Banda inferior blanca"
+ },
+ "Bande basse bleue": {
+  "en": "Blue lower band",
+  "es": "Banda inferior azul"
+ },
+ "Bande bleue coupée": {
+  "en": "Cut blue band",
+  "es": "Banda azul cortada"
+ },
+ "Bande bleue pleine largeur": {
+  "en": "Full-width blue band",
+  "es": "Banda azul a todo lo ancho"
+ },
+ "Bande nuit et rouge": {
+  "en": "Night and red band",
+  "es": "Banda noche y roja"
+ },
+ "Bandeaux défilants (15)": {
+  "en": "Tickers (15)",
+  "es": "Rótulos (15)"
+ },
+ "Bascule 3D": {
+  "en": "3D flip",
+  "es": "Giro 3D"
+ },
+ "Bibliothèque : 50 graphiques prêts…": {
+  "en": "Library: 50 ready graphics…",
+  "es": "Biblioteca: 50 gráficos listos…"
+ },
+ "Bibliothèque de graphiques": {
+  "en": "Graphics library",
+  "es": "Biblioteca de gráficos"
+ },
+ "Blanc lumineux": {
+  "en": "Bright white",
+  "es": "Blanco luminoso"
+ },
+ "Blanc, sticker rouge": {
+  "en": "White, red sticker",
+  "es": "Blanco, sticker rojo"
+ },
+ "Blanc, étiquette bleue": {
+  "en": "White, blue label",
+  "es": "Blanco, etiqueta azul"
+ },
+ "Bleu ciel": {
+  "en": "Sky blue",
+  "es": "Azul cielo"
+ },
+ "Bleu ciel, étiquette nuit": {
+  "en": "Sky blue, night label",
+  "es": "Azul cielo, etiqueta noche"
+ },
+ "Bleu électrique": {
+  "en": "Electric blue",
+  "es": "Azul eléctrico"
+ },
+ "Bleu, en haut": {
+  "en": "Blue, at the top",
+  "es": "Azul, arriba"
+ },
+ "Cadre bleu, blanc": {
+  "en": "Blue frame, white",
+  "es": "Marco azul, blanco"
+ },
+ "Cadre bleu, nuit": {
+  "en": "Blue frame, night",
+  "es": "Marco azul, noche"
+ },
+ "Carte blanche": {
+  "en": "White card",
+  "es": "Tarjeta blanca"
+ },
+ "Carte blanche sur nuit": {
+  "en": "White card on night",
+  "es": "Tarjeta blanca sobre noche"
+ },
+ "Carte bleue": {
+  "en": "Blue card",
+  "es": "Tarjeta azul"
+ },
+ "Carte nuit": {
+  "en": "Night card",
+  "es": "Tarjeta noche"
+ },
+ "Carte nuit sur bleu": {
+  "en": "Night card on blue",
+  "es": "Tarjeta noche sobre azul"
+ },
+ "Carte nuit à barre bleue": {
+  "en": "Night card with blue bar",
+  "es": "Tarjeta noche con barra azul"
+ },
+ "Centré": {
+  "en": "Centred",
+  "es": "Centrado"
+ },
+ "Centré bleu": {
+  "en": "Centred blue",
+  "es": "Centrado azul"
+ },
+ "Centré nuit": {
+  "en": "Centred night",
+  "es": "Centrado noche"
+ },
+ "Cercle qui s'ouvre": {
+  "en": "Opening circle",
+  "es": "Círculo que se abre"
+ },
+ "Clair, pour une salle lumineuse": {
+  "en": "Light, for a bright room",
+  "es": "Claro, para una sala luminosa"
+ },
+ "Classique": {
+  "en": "Classic",
+  "es": "Clásico"
+ },
+ "Classique : programme et infos": {
+  "en": "Classic: programme and info",
+  "es": "Clásico: programa e información"
+ },
+ "Colonne bleue": {
+  "en": "Blue column",
+  "es": "Columna azul"
+ },
+ "Colonne rouge sur blanc": {
+  "en": "Red column on white",
+  "es": "Columna roja sobre blanco"
+ },
+ "DURÉE DU DIRECT": {
+  "en": "LIVE TIME",
+  "es": "DURACIÓN DEL DIRECTO"
+ },
+ "Deux tons": {
+  "en": "Two tones",
+  "es": "Dos tonos"
+ },
+ "Diagonale": {
+  "en": "Diagonal",
+  "es": "Diagonal"
+ },
+ "Durée du direct en grand": {
+  "en": "Big live time",
+  "es": "Duración del directo en grande"
+ },
+ "Dépliage": {
+  "en": "Unfold",
+  "es": "Despliegue"
+ },
+ "EN DIRECT  ": {
+  "en": "LIVE  ",
+  "es": "EN DIRECTO  "
+ },
+ "Encadré bleu": {
+  "en": "Blue outline",
+  "es": "Recuadro azul"
+ },
+ "Encore 5 minutes, puis la prière": {
+  "en": "5 more minutes, then the prayer",
+  "es": "5 minutos más, luego la oración"
+ },
+ "Filigrane au centre": {
+  "en": "Watermark in the centre",
+  "es": "Marca de agua en el centro"
+ },
+ "Fin de la liste": {
+  "en": "End of the list",
+  "es": "Fin de la lista"
+ },
+ "Fin, sans étiquette": {
+  "en": "Thin, no label",
+  "es": "Fino, sin etiqueta"
+ },
+ "Glisse du bas": {
+  "en": "Slides up",
+  "es": "Desliza desde abajo"
+ },
+ "Glissé avec traîne": {
+  "en": "Slide with trail",
+  "es": "Deslizado con estela"
+ },
+ "Grand au centre (ouverture)": {
+  "en": "Big in the centre (opening)",
+  "es": "Grande en el centro (apertura)"
+ },
+ "Grand numéro, bleu ciel": {
+  "en": "Big number, sky blue",
+  "es": "Número grande, azul cielo"
+ },
+ "Grand numéro, nuit": {
+  "en": "Big number, night",
+  "es": "Número grande, noche"
+ },
+ "Grande référence, bleu": {
+  "en": "Big reference, blue",
+  "es": "Referencia grande, azul"
+ },
+ "Grande référence, nuit": {
+  "en": "Big reference, night",
+  "es": "Referencia grande, noche"
+ },
+ "Guillemets blanc": {
+  "en": "White quote marks",
+  "es": "Comillas blanco"
+ },
+ "Guillemets nuit": {
+  "en": "Night quote marks",
+  "es": "Comillas noche"
+ },
+ "Guillemets, bleu": {
+  "en": "Quote marks, blue",
+  "es": "Comillas, azul"
+ },
+ "Guillemets, nuit": {
+  "en": "Quote marks, night",
+  "es": "Comillas, noche"
+ },
+ "HORS ANTENNE": {
+  "en": "OFF AIR",
+  "es": "FUERA DE ANTENA"
+ },
+ "Horloge géante": {
+  "en": "Giant clock",
+  "es": "Reloj gigante"
+ },
+ "Il est ": {
+  "en": "It is ",
+  "es": "Son las "
+ },
+ "Ligne par ligne": {
+  "en": "Line by line",
+  "es": "Línea por línea"
+ },
+ "Logos (10)": {
+  "en": "Logos (10)",
+  "es": "Logos (10)"
+ },
+ "MODÈLE DE L'ÉCRAN VERSETS": {
+  "en": "VERSE SCREEN TEMPLATE",
+  "es": "PLANTILLA DE LA PANTALLA DE VERSÍCULOS"
+ },
+ "MODÈLE DU RETOUR ORATEUR": {
+  "en": "SPEAKER RETURN TEMPLATE",
+  "es": "PLANTILLA DEL RETORNO DEL ORADOR"
+ },
+ "Machine à écrire": {
+  "en": "Typewriter",
+  "es": "Máquina de escribir"
+ },
+ "Message de la régie en très grand": {
+  "en": "Control room message, very big",
+  "es": "Mensaje de la régie muy grande"
+ },
+ "Minimal rouge": {
+  "en": "Minimal red",
+  "es": "Minimal rojo"
+ },
+ "Minimal, sans fond": {
+  "en": "Minimal, no background",
+  "es": "Minimal, sin fondo"
+ },
+ "Modèle": {
+  "en": "Template",
+  "es": "Plantilla"
+ },
+ "Mot par mot": {
+  "en": "Word by word",
+  "es": "Palabra por palabra"
+ },
+ "Noms (5)": {
+  "en": "Names (5)",
+  "es": "Nombres (5)"
+ },
+ "Nuit classique": {
+  "en": "Classic night",
+  "es": "Noche clásica"
+ },
+ "Nuit fin, en haut": {
+  "en": "Thin night, at the top",
+  "es": "Noche fino, arriba"
+ },
+ "Nuit, sticker rouge": {
+  "en": "Night, red sticker",
+  "es": "Noche, sticker rojo"
+ },
+ "Nuit, étiquette bleue": {
+  "en": "Night, blue label",
+  "es": "Noche, etiqueta azul"
+ },
+ "Nuit, étiquette rouge": {
+  "en": "Night, red label",
+  "es": "Noche, etiqueta roja"
+ },
+ "PNG transparent conseillé. Sa place et son fond se choisissent dans « Modèle ».": {
+  "en": "Transparent PNG recommended. Choose its place and background in “Template”.",
+  "es": "Se recomienda PNG transparente. Su lugar y fondo se eligen en «Plantilla»."
+ },
+ "Pas de message de la régie": {
+  "en": "No message from the control room",
+  "es": "Sin mensaje de la régie"
+ },
+ "Pilule bleue": {
+  "en": "Blue pill",
+  "es": "Píldora azul"
+ },
+ "Pilule nuit": {
+  "en": "Night pill",
+  "es": "Píldora noche"
+ },
+ "Programme en haut, verset en bas": {
+  "en": "Programme on top, verse below",
+  "es": "Programa arriba, versículo abajo"
+ },
+ "Programme plein écran, infos en bas": {
+  "en": "Full-screen programme, info below",
+  "es": "Programa a pantalla completa, información abajo"
+ },
+ "Prompteur : le verset en très grand": {
+  "en": "Prompter: the verse very big",
+  "es": "Teleprompter: el versículo muy grande"
+ },
+ "Rejoue l'entrée et la sortie dans l'aperçu (si le graphique n'est pas à l'antenne)": {
+  "en": "Replays the entrance and exit in the preview (if the graphic is not on air)",
+  "es": "Repite la entrada y la salida en la vista previa (si el gráfico no está al aire)"
+ },
+ "Respiration": {
+  "en": "Breathing",
+  "es": "Respiración"
+ },
+ "Rideau qui s'ouvre": {
+  "en": "Opening curtain",
+  "es": "Telón que se abre"
+ },
+ "Rien à l'écran pour l'instant": {
+  "en": "Nothing on screen for now",
+  "es": "Nada en pantalla por ahora"
+ },
+ "Rotation légère": {
+  "en": "Slight rotation",
+  "es": "Rotación ligera"
+ },
+ "Rouge": {
+  "en": "Red",
+  "es": "Rojo"
+ },
+ "Rouge, en haut": {
+  "en": "Red, at the top",
+  "es": "Rojo, arriba"
+ },
+ "Rouge, étiquette nuit": {
+  "en": "Red, night label",
+  "es": "Rojo, etiqueta noche"
+ },
+ "Ruban bleu qui traverse": {
+  "en": "Blue ribbon sweeping across",
+  "es": "Cinta azul que cruza"
+ },
+ "Ruban dans un rond blanc": {
+  "en": "Ribbon in a white circle",
+  "es": "Cinta en un círculo blanco"
+ },
+ "Ruban incliné bleu": {
+  "en": "Tilted blue ribbon",
+  "es": "Cinta inclinada azul"
+ },
+ "Ruban incliné rouge": {
+  "en": "Tilted red ribbon",
+  "es": "Cinta inclinada roja"
+ },
+ "Ruban seul, discret": {
+  "en": "Ribbon only, discreet",
+  "es": "Solo la cinta, discreta"
+ },
+ "Référence d'abord, puis le texte": {
+  "en": "Reference first, then the text",
+  "es": "Primero la referencia, luego el texto"
+ },
+ "Référence à gauche, bleue": {
+  "en": "Reference on the left, blue",
+  "es": "Referencia a la izquierda, azul"
+ },
+ "Référence à gauche, rouge": {
+  "en": "Reference on the left, red",
+  "es": "Referencia a la izquierda, roja"
+ },
+ "Signature en bas, nuit": {
+  "en": "Signature below, night",
+  "es": "Firma abajo, noche"
+ },
+ "Signature en bas, rouge": {
+  "en": "Signature below, red",
+  "es": "Firma abajo, rojo"
+ },
+ "Sortie": {
+  "en": "Exit",
+  "es": "Salida"
+ },
+ "Souligné, sans fond": {
+  "en": "Underlined, no background",
+  "es": "Subrayado, sin fondo"
+ },
+ "Sticker blanc": {
+  "en": "White sticker",
+  "es": "Sticker blanco"
+ },
+ "Sticker qui se colle": {
+  "en": "Sticker slapped on",
+  "es": "Sticker que se pega"
+ },
+ "Sur une pastille blanche": {
+  "en": "On a white pill",
+  "es": "Sobre una pastilla blanca"
+ },
+ "Sur une pastille nuit": {
+  "en": "On a night pill",
+  "es": "Sobre una pastilla noche"
+ },
+ "Tableau de bord en 4 cases": {
+  "en": "4-panel dashboard",
+  "es": "Panel de 4 casillas"
+ },
+ "Texte en haut (scène devant)": {
+  "en": "Text at the top (stage in front)",
+  "es": "Texto arriba (escenario delante)"
+ },
+ "Tombe et rebondit": {
+  "en": "Drops and bounces",
+  "es": "Cae y rebota"
+ },
+ "Tout": {
+  "en": "All",
+  "es": "Todo"
+ },
+ "VERSET SUIVANT": {
+  "en": "NEXT VERSE",
+  "es": "VERSÍCULO SIGUIENTE"
+ },
+ "Verset et verset suivant": {
+  "en": "Verse and next verse",
+  "es": "Versículo y siguiente"
+ },
+ "Versets (20)": {
+  "en": "Verses (20)",
+  "es": "Versículos (20)"
+ },
+ "Volet bleu": {
+  "en": "Blue wipe panel",
+  "es": "Cortinilla azul"
+ },
+ "Volet du bas": {
+  "en": "Wipe from below",
+  "es": "Cortinilla desde abajo"
+ },
+ "Zoom arrière": {
+  "en": "Zoom out",
+  "es": "Alejar"
+ },
+ "Zoom avant": {
+  "en": "Zoom in",
+  "es": "Acercar"
+ },
+ "Éclat de lumière": {
+  "en": "Flash of light",
+  "es": "Destello de luz"
+ },
+ "Élastique": {
+  "en": "Elastic",
+  "es": "Elástico"
+ },
+ "Élastique de côté": {
+  "en": "Elastic from the side",
+  "es": "Elástico lateral"
+ },
+ "Épais bleu": {
+  "en": "Thick blue",
+  "es": "Azul grueso"
+ },
+ "Étirement": {
+  "en": "Stretch",
+  "es": "Estiramiento"
+ },
+ "▶ Revoir": {
+  "en": "▶ Replay",
+  "es": "▶ Repetir"
+ },
+ "Double-cliquez, ou choisissez-en plusieurs (Ctrl ou Maj) puis « Ajouter ». Tout se modifie ensuite : textes, modèle, entrée et sortie.": {
+  "en": "Double-click, or pick several (Ctrl or Shift) then “Add”. Everything can be changed afterwards: texts, template, entrance and exit.",
+  "es": "Haga doble clic, o elija varios (Ctrl o Mayús) y luego «Añadir». Todo se puede cambiar después: textos, plantilla, entrada y salida."
  }
 }

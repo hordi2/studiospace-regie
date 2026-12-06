@@ -1,4 +1,5 @@
 #include "habillage.h"
+#include "habillagestyles.h"
 #include "undo.h"
 #include "ui/i18n.h"
 #include "overlaysource.h"
@@ -18,108 +19,11 @@
 #include <algorithm>
 #include <cmath>
 
+using namespace hdraw;
+
 namespace {
 
-const QColor kBlue("#1A5BFF");
-const QColor kNight("#070B24");
-const QColor kNightLight("#0D1846");
-const QColor kSky("#7EA6FF");
-const QColor kRed("#FF3D57");
-
-constexpr qint64 kAnimMs = 450;
-
-float ease(float a) { return 1.f - std::pow(1.f - std::clamp(a, 0.f, 1.f), 3.f); }
-
-QFont font(const char *family, double px, QFont::Weight w, double spacing = 0)
-{
-	QFont f(family);
-	f.setPixelSize(std::max(1, int(std::lround(px))));
-	f.setWeight(w);
-	if (spacing != 0)
-		f.setLetterSpacing(QFont::AbsoluteSpacing, spacing);
-	f.setHintingPreference(QFont::PreferNoHinting);
-	return f;
-}
-
-// Lays out wrapped text in a width; returns the lines' total height.
-double wrapHeight(const QString &text, const QFont &f, double width, int *lines = nullptr)
-{
-	QTextLayout layout(text, f);
-	layout.beginLayout();
-	double h = 0;
-	int n = 0;
-	const double lh = QFontMetricsF(f).lineSpacing();
-	while (true) {
-		QTextLine line = layout.createLine();
-		if (!line.isValid())
-			break;
-		line.setLineWidth(width);
-		h += lh;
-		++n;
-	}
-	layout.endLayout();
-	if (lines)
-		*lines = n;
-	return h;
-}
-
-void drawWrapped(QPainter &p, const QString &text, const QFont &f, const QRectF &box, bool center)
-{
-	QTextLayout layout(text, f);
-	QTextOption opt;
-	opt.setAlignment(center ? Qt::AlignHCenter : Qt::AlignLeft);
-	opt.setWrapMode(QTextOption::WordWrap);
-	layout.setTextOption(opt);
-	layout.beginLayout();
-	double y = 0;
-	const double lh = QFontMetricsF(f).lineSpacing();
-	while (true) {
-		QTextLine line = layout.createLine();
-		if (!line.isValid())
-			break;
-		line.setLineWidth(box.width());
-		line.setPosition(QPointF(0, y));
-		y += lh;
-	}
-	layout.endLayout();
-	layout.draw(&p, box.topLeft());
-}
-
-// Biggest font size (down to minPx) at which the text fits the box.
-QFont fitFont(const QString &text, const char *family, QFont::Weight w, double maxPx, double minPx,
-	      const QSizeF &box)
-{
-	double px = maxPx;
-	while (px > minPx) {
-		QFont f = font(family, px, w);
-		if (wrapHeight(text, f, box.width()) <= box.height())
-			return f;
-		px *= 0.93;
-	}
-	return font(family, minPx, w);
-}
-
-// A tilted sticker pill, as in the interface and the documents.
-void sticker(QPainter &p, const QPointF &center, const QString &text, const QColor &bg, const QColor &fg,
-	     double s, double angle)
-{
-	if (text.isEmpty())
-		return;
-	const QFont f = font("Sora", 19 * s, QFont::Bold, 1.5 * s);
-	const QString t = text.toUpper();
-	const double w = QFontMetricsF(f).horizontalAdvance(t) + 34 * s;
-	const double h = 36 * s;
-	p.save();
-	p.translate(center);
-	p.rotate(angle);
-	p.setPen(Qt::NoPen);
-	p.setBrush(bg);
-	p.drawRoundedRect(QRectF(-w / 2, -h / 2, w, h), h / 2, h / 2);
-	p.setPen(fg);
-	p.setFont(f);
-	p.drawText(QRectF(-w / 2, -h / 2, w, h), Qt::AlignCenter, t);
-	p.restore();
-}
+constexpr int kAnimMs = 450;
 
 GraphicKind kindFromId(const QString &id)
 {
@@ -150,15 +54,18 @@ double subtitleBoxHeight(const Graphic &g, double W, double s)
 	return wrapHeight(g.text, f, W * 0.68) + 32 * s;
 }
 
-// Height of the verse card, to keep the name bar above it.
+// Height of the verse graphic, to keep the name bar above it.
 double verseCardHeight(const Graphic &g, double W, double s)
 {
-	const double cw = std::min(1560 * s, W - 160 * s);
-	const double padX = 64 * s;
-	const QFont refF = font("Sora", 26 * s, QFont::DemiBold, 3 * s);
-	const double refH = g.title.isEmpty() ? 0 : QFontMetricsF(refF).height() + 12 * s;
-	const QFont textF = fitFont(g.text, "Sora", QFont::Light, 42 * s, 24 * s, QSizeF(cw - 2 * padX, 168 * s));
-	return 44 * s + refH + wrapHeight(g.text, textF, cw - 2 * padX) + 42 * s;
+	return hstyle::paintVerseLower(nullptr, g.style, g, W, 0, s).height();
+}
+
+// How long a graphic takes to come in or go out.
+float animDuration(const Graphic &g)
+{
+	if (g.kind != GraphicKind::Verse && g.kind != GraphicKind::NameBar)
+		return float(kAnimMs);
+	return float(hstyle::animMs(g.onAir ? g.animIn : g.animOut, kAnimMs));
 }
 
 } // namespace
@@ -168,6 +75,7 @@ Habillage::Habillage(uint32_t width, uint32_t height, QObject *parent)
 {
 	m_logo = QPixmap(":/images/logo_bleu_texteblanc_capsule.png");
 	m_ribbon = QPixmap(":/images/icone_principale_ruban.png");
+	m_logoBlue = QPixmap(":/images/logo_bleu.png");
 	m_frame = QImage(int(m_w), int(m_h), QImage::Format_ARGB32_Premultiplied);
 	m_frame.fill(Qt::transparent);
 	m_source = overlay_source::create("Habillage", m_w, m_h);
@@ -363,6 +271,9 @@ void Habillage::update(int i, const Graphic &g)
 	cur.tag = g.tag;
 	cur.place = g.place;
 	cur.size = g.size;
+	cur.style = g.style;
+	cur.animIn = g.animIn;
+	cur.animOut = g.animOut;
 	cur.kind = g.kind;
 	if (kindChanged && cur.onAir) {
 		cur.onAir = false;
@@ -454,12 +365,13 @@ void Habillage::ensureRunning()
 void Habillage::tick()
 {
 	const qint64 now = m_clock.elapsed();
-	const float step = float(now - m_lastTick) / float(kAnimMs);
+	const float dt = float(now - m_lastTick);
 	m_lastTick = now;
 	bool moving = false, alive = false;
 	for (Graphic &g : m_graphics) {
 		const float target = g.onAir ? 1.f : 0.f;
 		if (g.anim != target) {
+			const float step = dt / std::max(1.f, animDuration(g));
 			g.anim = g.onAir ? std::min(1.f, g.anim + step) : std::max(0.f, g.anim - step);
 			moving = true;
 		}
@@ -522,9 +434,51 @@ float Habillage::bottomInset(const QSize &size) const
 {
 	float inset = 0;
 	for (const Graphic &g : m_graphics)
-		if (g.kind == GraphicKind::Ticker)
-			inset = std::max(inset, ease(g.anim) * 64.f * float(std::min(size.width(), size.height())) / 1080.f);
+		if (g.kind == GraphicKind::Ticker && !hstyle::tickerOnTop(g.style))
+			inset = std::max(inset, ease(g.anim) * float(hstyle::tickerHeight(
+								  g.style, std::min(size.width(), size.height()) / 1080.0)));
 	return inset;
+}
+
+float Habillage::topInset(const QSize &size) const
+{
+	float inset = 0;
+	for (const Graphic &g : m_graphics)
+		if (g.kind == GraphicKind::Ticker && hstyle::tickerOnTop(g.style))
+			inset = std::max(inset, ease(g.anim) * float(hstyle::tickerHeight(
+								  g.style, std::min(size.width(), size.height()) / 1080.0)));
+	return inset;
+}
+
+int Habillage::nextVerse() const
+{
+	QVector<int> verses;
+	for (int i = 0; i < m_graphics.size(); ++i)
+		if (m_graphics[i].kind == GraphicKind::Verse)
+			verses << i;
+	if (verses.isEmpty())
+		return -1;
+	const int cur = verses.indexOf(onAirOfKind(GraphicKind::Verse));
+	const int next = cur + 1;
+	return next < verses.size() ? verses[next] : -1;
+}
+
+void Habillage::setScreenLook(const QString &id)
+{
+	if (id == m_screenLook)
+		return;
+	m_screenLook = id;
+	emit changed();
+	emit looksChanged();
+}
+
+void Habillage::setReturnLook(const QString &id)
+{
+	if (id == m_returnLook)
+		return;
+	m_returnLook = id;
+	emit changed();
+	emit looksChanged();
 }
 
 void Habillage::paint(QPainter &p, const QSize &size) const
@@ -546,7 +500,9 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	// Same size of text on 16:9 and on the vertical 9:16 picture.
 	const double s = std::min(W, H) / 1080.0;
 	const double e = ease(anim);
+	const double anim01 = anim;
 	double inset = bottomInset(size);
+	const double top = topInset(size);
 	const double t = m_clock.elapsed() / 1000.0;
 	if (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse) {
 		// Stay above the subtitles, and the name bar above a verse, when they
@@ -578,75 +534,35 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	// Vertical picture: TikTok, Reels and Shorts cover the bottom with their
 	// own captions and buttons, so the bottom graphics sit higher.
 	if (H > 1.5 * W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
-		      g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Ticker ||
+		      g.kind == GraphicKind::Subtitle || (g.kind == GraphicKind::Ticker && !hstyle::tickerOnTop(g.style)) ||
 		      ((g.kind == GraphicKind::Image || g.kind == GraphicKind::Text) && (g.place == "bg" || g.place == "bd" || g.place == "bc"))))
 		p.translate(0, -0.13 * H);
 
 	switch (g.kind) {
-	case GraphicKind::NameBar: {
-		p.translate(-(1 - e) * 80 * s, 0);
-		const QFont nameF = font("Sora", 46 * s, QFont::Bold);
-		const QFont roleF = font("DM Sans", 28 * s, QFont::Medium);
-		const QString name = g.title.isEmpty() ? QString("Nom") : g.title;
-		const double nw = QFontMetricsF(nameF).horizontalAdvance(name);
-		const double pillH = 88 * s, icon = 66 * s, pad = 11 * s;
-		const double x0 = 96 * s;
-		const double roleH = g.text.isEmpty() ? 0 : 52 * s;
-		const double pillY = H - 140 * s - inset - roleH - pillH;
-		const QRectF pill(x0, pillY, pad + icon + 22 * s + nw + 40 * s, pillH);
-		if (!g.text.isEmpty()) {
-			const double rw = QFontMetricsF(roleF).horizontalAdvance(g.text);
-			const QRectF role(x0 + 44 * s, pill.bottom() - 8 * s, rw + 52 * s, roleH + 8 * s);
-			p.setPen(Qt::NoPen);
-			p.setBrush(kNightLight);
-			p.drawRoundedRect(role, 22 * s, 22 * s);
-			p.setPen(kSky);
-			p.setFont(roleF);
-			p.drawText(role.adjusted(26 * s, 8 * s, 0, 0), Qt::AlignLeft | Qt::AlignVCenter, g.text);
-		}
-		p.setPen(Qt::NoPen);
-		p.setBrush(kBlue);
-		p.drawRoundedRect(pill, pillH / 2, pillH / 2);
-		const QRectF circle(pill.left() + pad, pill.top() + pad, icon, icon);
-		p.setBrush(Qt::white);
-		p.drawEllipse(circle);
-		if (!m_ribbon.isNull())
-			p.drawPixmap(circle.adjusted(12 * s, 12 * s, -12 * s, -12 * s).toRect(), m_ribbon);
-		p.setPen(Qt::white);
-		p.setFont(nameF);
-		p.drawText(QRectF(circle.right() + 22 * s, pill.top(), nw + 10 * s, pillH),
-			   Qt::AlignLeft | Qt::AlignVCenter, name);
-		sticker(p, QPointF(pill.right() - 36 * s, pill.top() - 4 * s), g.tag, kSky, kNight, s, -5);
-		break;
-	}
+	case GraphicKind::NameBar:
 	case GraphicKind::Verse: {
-		p.translate(0, (1 - e) * 50 * s);
-		const double cw = std::min(1560 * s, W - 160 * s);
-		const double padX = 64 * s;
-		const QFont refF = font("Sora", 26 * s, QFont::DemiBold, 3 * s);
-		const QString ref = g.title.toUpper();
-		const double refH = ref.isEmpty() ? 0 : QFontMetricsF(refF).height() + 12 * s;
-		const QFont textF =
-			fitFont(g.text, "Sora", QFont::Light, 42 * s, 24 * s, QSizeF(cw - 2 * padX, 168 * s));
-		const double th = wrapHeight(g.text, textF, cw - 2 * padX);
-		const double ch = 44 * s + refH + th + 42 * s;
-		const QRectF card((W - cw) / 2, H - 92 * s - inset - ch, cw, ch);
-		p.setPen(Qt::NoPen);
-		QColor bg = kNightLight;
-		bg.setAlphaF(0.95);
-		p.setBrush(bg);
-		p.drawRoundedRect(card, 30 * s, 30 * s);
-		p.setBrush(kBlue);
-		p.drawRoundedRect(QRectF(card.left() + 28 * s, card.top() + 38 * s, 9 * s, ch - 76 * s), 4.5 * s,
-				  4.5 * s);
-		p.setPen(kSky);
-		p.setFont(refF);
-		p.drawText(QRectF(card.left() + padX, card.top() + 44 * s, cw - 2 * padX, refH),
-			   Qt::AlignLeft | Qt::AlignTop, ref);
-		p.setPen(Qt::white);
-		drawWrapped(p, g.text, textF,
-			    QRectF(card.left() + padX, card.top() + 44 * s + refH, cw - 2 * padX, th), false);
-		sticker(p, QPointF(card.right() - 150 * s, card.top() - 2 * s), g.tag, kBlue, Qt::white, s, -4);
+		const bool verse = g.kind == GraphicKind::Verse;
+		auto draw = [&](QPainter *q, const hdraw::Reveal &rv) {
+			return verse ? hstyle::paintVerseLower(q, g.style, g, W, H - 92 * s - inset, s, rv)
+				     : hstyle::paintName(q, g.style, g, W, H, s, inset, m_ribbon);
+		};
+		const QRectF box = draw(nullptr, hdraw::Reveal());
+		const QString animId = g.onAir || anim01 >= 1 ? g.animIn : g.animOut;
+		p.setOpacity(1);
+		const hstyle::AnimState st = hstyle::applyAnim(p, animId, anim01, box, QSizeF(W, H), s);
+		if (st.ghost > 0) { // a light trail behind a fast move
+			for (int k = 2; k >= 1; --k) {
+				p.save();
+				p.translate(-st.ghost * k * 0.5, 0);
+				p.setOpacity(st.opacity * 0.18 * (3 - k));
+				draw(&p, st.reveal);
+				p.restore();
+			}
+		}
+		p.setOpacity(st.opacity);
+		draw(&p, st.reveal);
+		p.setOpacity(1);
+		hstyle::drawAnimOverlay(p, st, box, s);
 		break;
 	}
 	case GraphicKind::Subtitle: {
@@ -764,16 +680,16 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		break;
 	}
 	case GraphicKind::Logo: {
-		const QPixmap logo = logoFor(g.tag, m_logo);
-		if (logo.isNull())
-			break;
-		const double lh = 76 * s;
-		const double lw = lh * logo.width() / std::max(1, logo.height());
-		p.setOpacity(e * 0.95);
-		p.drawPixmap(QRectF(W - 52 * s - lw, 48 * s, lw, lh), logo, QRectF(logo.rect()));
+		// On the white pill, the StudioSpace logo in blue (its white letters would vanish).
+		const QPixmap logo = logoFor(g.tag, g.style == "pastille" ? m_logoBlue : m_logo);
+		const bool bottom = g.style == "bd" || g.style == "bg";
+		if (!bottom && g.style != "filigrane" && g.style != "grand")
+			p.translate(0, top);
+		hstyle::paintLogo(p, g.style, logo, m_ribbon, W, H, s, e, inset, t);
 		break;
 	}
 	case GraphicKind::LiveTag: {
+		p.translate(0, top);
 		const QString txt = (g.title.isEmpty() ? QString("En direct") : g.title).toUpper();
 		const QFont f = font("Sora", 24 * s, QFont::Bold, 2 * s);
 		const double h = 52 * s;
@@ -796,81 +712,16 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 			   txt);
 		break;
 	}
-	case GraphicKind::Ticker: {
-		p.setOpacity(1);
-		const double bh = 64 * s;
-		const QRectF band(0, H - bh * e, W, bh);
-		p.setPen(Qt::NoPen);
-		p.setBrush(kBlue);
-		p.drawRect(band);
-		const QString label = (g.title.isEmpty() ? QString("Info") : g.title).toUpper();
-		const QFont lf = font("Sora", 22 * s, QFont::Bold, 2 * s);
-		const double lw = QFontMetricsF(lf).horizontalAdvance(label) + 44 * s;
-		const QRectF chip(32 * s, band.top() + 12 * s, lw, bh - 24 * s);
-		const QFont tf = font("DM Sans", 29 * s, QFont::Medium);
-		const double textLeft = chip.right() + 24 * s;
-		const QString txt = g.text + QStringLiteral("     •     ");
-		const double tw = std::max(1.0, QFontMetricsF(tf).horizontalAdvance(txt));
-		const double off = std::fmod(t * 130 * s, tw);
-		p.save();
-		p.setClipRect(QRectF(textLeft, band.top(), W - textLeft, bh));
-		p.setPen(Qt::white);
-		p.setFont(tf);
-		for (double x = textLeft - off; x < W; x += tw)
-			p.drawText(QRectF(x, band.top(), tw + 4, bh), Qt::AlignLeft | Qt::AlignVCenter, txt);
-		p.restore();
-		p.setBrush(kNight);
-		p.drawRoundedRect(chip, chip.height() / 2, chip.height() / 2);
-		p.setPen(Qt::white);
-		p.setFont(lf);
-		p.drawText(chip, Qt::AlignCenter, label);
+	case GraphicKind::Ticker:
+		hstyle::paintTicker(p, g.style, g, W, H, s, e, t);
 		break;
-	}
 	}
 	p.restore();
 }
 
 void Habillage::paintVerseFull(QPainter &p, const QSize &size, const Graphic *verse) const
 {
-	const double W = size.width(), H = size.height();
-	const double s = H / 1080.0;
-	p.save();
-	p.setRenderHint(QPainter::Antialiasing);
-	p.setRenderHint(QPainter::TextAntialiasing);
-	p.setRenderHint(QPainter::SmoothPixmapTransform);
-	p.fillRect(QRectF(0, 0, W, H), kNight);
-	if (!m_ribbon.isNull()) {
-		p.setOpacity(0.07);
-		const double rh = H * 1.1;
-		const double rw = rh * m_ribbon.width() / std::max(1, m_ribbon.height());
-		p.drawPixmap(QRectF(W - rw * 0.75, H * -0.05, rw, rh), m_ribbon, QRectF(m_ribbon.rect()));
-		p.setOpacity(1);
-	}
-	if (verse && !verse->text.isEmpty()) {
-		const double e = ease(verse->anim);
-		p.setOpacity(e);
-		const QFont refF = font("Sora", 40 * s, QFont::DemiBold, 5 * s);
-		p.setPen(kSky);
-		p.setFont(refF);
-		p.drawText(QRectF(0, H * 0.14, W, 60 * s), Qt::AlignCenter, verse->title.toUpper());
-		p.setBrush(kBlue);
-		p.setPen(Qt::NoPen);
-		p.drawRoundedRect(QRectF(W / 2 - 40 * s, H * 0.14 + 76 * s, 80 * s, 6 * s), 3 * s, 3 * s);
-		const QSizeF box(W * 0.78, H * 0.56);
-		const QFont tf = fitFont(verse->text, "Sora", QFont::Light, 84 * s, 30 * s, box);
-		const double th = wrapHeight(verse->text, tf, box.width());
-		p.setPen(Qt::white);
-		drawWrapped(p, verse->text, tf,
-			    QRectF((W - box.width()) / 2, H * 0.27 + (box.height() - th) / 2, box.width(), th), true);
-	}
-	if (!m_logo.isNull()) {
-		p.setOpacity(verse ? 0.55 : 0.9);
-		const double lh = (verse ? 54 : 120) * s;
-		const double lw = lh * m_logo.width() / std::max(1, m_logo.height());
-		const double y = verse ? H - 54 * s - lh : (H - lh) / 2;
-		p.drawPixmap(QRectF((W - lw) / 2, y, lw, lh), m_logo, QRectF(m_logo.rect()));
-	}
-	p.restore();
+	hstyle::paintScreen(p, size, m_screenLook, verse, verse ? double(verse->anim) : 0, m_logo, m_ribbon);
 }
 
 bool Habillage::save(const QString &path) const
@@ -882,8 +733,15 @@ bool Habillage::save(const QString &path) const
 					{"texte", g.text},
 					{"etiquette", g.tag},
 					{"place", g.place},
-					{"taille", g.size}});
-	QJsonObject root{{"version", 1}, {"graphiques", list}, {"noteOrateur", m_note}};
+					{"taille", g.size},
+					{"style", g.style},
+					{"entree", g.animIn},
+					{"sortie", g.animOut}});
+	QJsonObject root{{"version", 1},
+			 {"graphiques", list},
+			 {"noteOrateur", m_note},
+			 {"modeleSalle", m_screenLook},
+			 {"modeleRetour", m_returnLook}};
 	QFile f(path);
 	if (!f.open(QIODevice::WriteOnly))
 		return false;
@@ -907,9 +765,14 @@ bool Habillage::load(const QString &path)
 		g.tag = o["etiquette"].toString();
 		g.place = o["place"].toString(g.place);
 		g.size = o["taille"].toInt(g.size);
+		g.style = o["style"].toString();
+		g.animIn = o["entree"].toString();
+		g.animOut = o["sortie"].toString();
 		m_graphics.append(g);
 	}
 	m_note = root["noteOrateur"].toString();
+	m_screenLook = root["modeleSalle"].toString();
+	m_returnLook = root["modeleRetour"].toString();
 	render();
 	return true;
 }

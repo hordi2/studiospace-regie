@@ -6,6 +6,7 @@
 #include "core/nettest.h"
 #include "core/camfinder.h"
 #include "core/habillage.h"
+#include "ui/catalogue.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
 #include "core/undo.h"
@@ -85,8 +86,10 @@ int main(int argc, char **argv)
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
 	QCommandLineOption cutTest("couper", "Avec --direct-test : coupe la 1re destination au tiers du direct puis la remet aux deux tiers (tests).");
 	QCommandLineOption netTest("reseau-test", "Mesure l'envoi (ou prend v Mb/s si v > 0) et affiche la qualité conseillée pour les destinations de --serveurs (tests).", "v");
+	QCommandLineOption catOpt("catalogue", "Enregistre les images de tous les modèles d'habillage et des animations dans ce dossier, puis quitte (tests).", "dossier");
+	QCommandLineOption catBack("fond", "Avec --catalogue : photo mise derrière les graphiques.", "fichier");
 	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
-	cli.addOptions({cutTest, netTest, camSearch});
+	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
 	cli.addOption(modeOpt);
@@ -208,6 +211,15 @@ int main(int argc, char **argv)
 	else if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
 		for (int k : {0, 1, 2, 3, 4, 5, int(GraphicKind::Text)})
 			habillage->add(Habillage::example(GraphicKind(k)));
+	if (cli.isSet(catOpt)) {
+		const int c = writeCatalogue(habillage, cli.value(catOpt), QImage(cli.value(catBack)));
+		delete broadcaster;
+		delete habillage;
+		delete mixer;
+		delete studio;
+		delete guestHub;
+		return c;
+	}
 	auto *modes = new Modes(studio, broadcaster, habillage);
 	const QString modesPath = QFileInfo(projectPath).absolutePath() + "/modes.json";
 	if (!useDemo)
