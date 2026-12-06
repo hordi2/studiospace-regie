@@ -22,6 +22,7 @@ signals:
 	void removeRequested(int index);
 	void frameRequested(int index);
 	void viewRequested(int index);
+	void tuneRequested(int index);
 protected:
 	void contextMenuEvent(class QContextMenuEvent *e) override;
 	void mousePressEvent(class QMouseEvent *e) override;

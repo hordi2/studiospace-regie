@@ -68,6 +68,23 @@ bool AudioMixer::addMic(const QString &name, const QString &deviceId)
 	return true;
 }
 
+bool AudioMixer::addComputerSound()
+{
+	if (m_mics.size() >= kMaxMics)
+		return false;
+	const SourceCategory c = catalog::computerSoundCategory();
+	if (c.kind == SourceCategory::Unavailable)
+		return false;
+	obs_data_t *d = catalog::computerSoundSettings(c);
+	obs_source_t *src = obs_source_create(c.sourceId.toUtf8().constData(), T("Son de l'ordinateur").toUtf8().constData(), d, nullptr);
+	obs_data_release(d);
+	if (!src)
+		return false;
+	attachMic(src);
+	emit changed();
+	return true;
+}
+
 bool AudioMixer::addGuestAudio(const QString &name, const QString &room)
 {
 	if (m_mics.size() >= kMaxMics)
@@ -181,7 +198,10 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])),
 			     QString(obs_source_get_id(m_mics[i])) == "studiospace_desk_input" ? T("Console numérique")
 			     : isGuest(m_mics[i])                                                ? T("Invité")
-												  : T("Micro"),
+			     : QString(obs_source_get_id(m_mics[i])).contains("output_capture") ||
+					     QString(obs_source_get_id(m_mics[i])) == "sck_audio_capture"
+				     ? T("Ordinateur")
+				     : T("Micro"),
 			     i};
 	QVector<obs_source_t *> seen;
 	for (const Shot &s : m_studio->shots()) {

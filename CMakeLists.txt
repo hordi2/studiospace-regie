@@ -35,6 +35,8 @@ set(SOURCES
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
   src/ui/vumeter.cpp src/ui/vumeter.h
   src/ui/shotbar.cpp src/ui/shotbar.h
+  src/ui/sourcetunedialog.cpp src/ui/sourcetunedialog.h
+  src/core/virtualcam.cpp src/core/virtualcam.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h
   src/ui/audioconsole.cpp src/ui/audioconsole.h

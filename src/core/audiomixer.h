@@ -26,6 +26,8 @@ public:
 	// Inputs of a digital desk on one USB cable, each on its own strip
 	// (channels counted from 0; stereo = pairs 1-2, 3-4…).
 	int addDeskInputs(const QString &device, const QVector<int> &channels, bool stereo);
+	// Everything the computer plays (videos, music, a call), on its own strip.
+	bool addComputerSound();
 	void removeMic(int i);
 	// Voice of a remote guest (its own strip, always in the mix).
 	bool addGuestAudio(const QString &name, const QString &room);

@@ -17,6 +17,7 @@
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include "ui/i18n.h"
+#include "ui/sourcetunedialog.h"
 #include "core/platform.h"
 #include <QApplication>
 #include <QCommandLineParser>
@@ -63,8 +64,9 @@ int main(int argc, char **argv)
 	QCommandLineOption liveTest("direct-test", "Direct de n secondes vers les serveurs donnés par --serveurs, rapport sur la sortie, puis quitte (tests).", "n");
 	QCommandLineOption liveDest("serveurs", "Liste rtmp://hôte/app/clé=hauteurmax séparée par des virgules (tests).", "liste");
 	QCommandLineOption srcTest("source-test", "Crée une source « catégorie=valeur » (ex. link=https://…/a.mp4), attend, enregistre son image dans --report puis quitte (tests).", "cat=valeur");
+	QCommandLineOption keyTest("fond-vert", "Avec --source-test : retire le fond vert de la source.");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -277,6 +279,13 @@ int main(int argc, char **argv)
 				obs_data_release(st);
 				if (!src)
 					break;
+				if (cli.isSet(keyTest)) {
+					// Through the real program chain: the keyed shot over the first test shot.
+					SourceTuneDialog::setGreenScreen(src, true);
+					obs_scene_add(obs_scene_from_source(studio->shotSource(0)), src);
+					studio->setPreview(0);
+					studio->cut();
+				}
 				obs_source_inc_active(src);
 				QElapsedTimer t;
 				t.start();
@@ -288,7 +297,7 @@ int main(int argc, char **argv)
 				const uint32_t h = obs_source_get_height(src);
 				printf("source %s : %ux%u après %lld ms\n", qPrintable(key), w, h, t.elapsed());
 				if (w && h) {
-					const QImage img = engine.grabSource(src, int(w), int(h));
+					const QImage img = cli.isSet(keyTest) ? engine.grabProgram(false) : engine.grabSource(src, int(w), int(h));
 					code = !img.isNull() && img.save(cli.value(report)) ? 0 : 1;
 				}
 				obs_source_dec_active(src);

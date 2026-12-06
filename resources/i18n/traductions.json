@@ -2650,5 +2650,177 @@
  "ÉCRANS DE CET ORDINATEUR": {
   "en": "SCREENS OF THIS COMPUTER",
   "es": "PANTALLAS DE ESTE ORDENADOR"
+ },
+ "Fond vert, couleurs, recadrage…": {
+  "en": "Green screen, colours, crop…",
+  "es": "Fondo verde, colores, recorte…"
+ },
+ "Décalage %1 ms": {
+  "en": "Offset %1 ms",
+  "es": "Desfase %1 ms"
+ },
+ "Décalage : aucun": {
+  "en": "Offset: none",
+  "es": "Desfase: ninguno"
+ },
+ "Si les lèvres et la voix ne vont pas ensemble : retardez le son (+) quand l'image arrive en retard.": {
+  "en": "If lips and voice don't match: delay the sound (+) when the picture arrives late.",
+  "es": "Si los labios y la voz no coinciden: retrase el sonido (+) cuando la imagen llega tarde."
+ },
+ "Décalage son / image": {
+  "en": "Audio / video sync",
+  "es": "Sincronía audio / imagen"
+ },
+ "Retard du son en millisecondes (+ = le son attend l'image) :": {
+  "en": "Sound delay in milliseconds (+ = sound waits for the picture):",
+  "es": "Retraso del sonido en milisegundos (+ = el sonido espera a la imagen):"
+ },
+ "Son de l'ordinateur (vidéos, musique, appel)": {
+  "en": "Computer sound (videos, music, call)",
+  "es": "Sonido del ordenador (vídeos, música, llamada)"
+ },
+ "Son de l'ordinateur": {
+  "en": "Computer sound",
+  "es": "Sonido del ordenador"
+ },
+ "Impossible de capter le son de l'ordinateur. Sur Mac, autorisez StudioSpace dans Réglages Système › Confidentialité › Enregistrement de l'écran et audio.": {
+  "en": "Cannot capture the computer sound. On Mac, allow StudioSpace in System Settings › Privacy › Screen & System Audio Recording.",
+  "es": "No se puede capturar el sonido del ordenador. En Mac, autorice StudioSpace en Ajustes del Sistema › Privacidad › Grabación de pantalla y audio."
+ },
+ "Fond vert et image": {
+  "en": "Green screen and picture",
+  "es": "Fondo verde e imagen"
+ },
+ "Fond vert et image · <b>%1</b>": {
+  "en": "Green screen and picture · <b>%1</b>",
+  "es": "Fondo verde e imagen · <b>%1</b>"
+ },
+ "Les réglages s'appliquent tout de suite, à l'antenne aussi, et restent enregistrés avec la source.": {
+  "en": "Settings apply at once, on air too, and are saved with the source.",
+  "es": "Los ajustes se aplican al instante, también en antena, y se guardan con la fuente."
+ },
+ "Fond vert": {
+  "en": "Green screen",
+  "es": "Fondo verde"
+ },
+ "Retirer le fond (vert, bleu…)": {
+  "en": "Remove the background (green, blue…)",
+  "es": "Quitar el fondo (verde, azul…)"
+ },
+ "Couleur du fond": {
+  "en": "Background colour",
+  "es": "Color del fondo"
+ },
+ "Vert": {
+  "en": "Green",
+  "es": "Verde"
+ },
+ "Bleu": {
+  "en": "Blue",
+  "es": "Azul"
+ },
+ "Magenta": {
+  "en": "Magenta",
+  "es": "Magenta"
+ },
+ "Tolérance": {
+  "en": "Tolerance",
+  "es": "Tolerancia"
+ },
+ "Douceur des bords": {
+  "en": "Edge softness",
+  "es": "Suavidad de bordes"
+ },
+ "Reflets verts sur la peau": {
+  "en": "Green spill on skin",
+  "es": "Reflejos verdes en la piel"
+ },
+ "Couleurs": {
+  "en": "Colours",
+  "es": "Colores"
+ },
+ "Luminosité": {
+  "en": "Brightness",
+  "es": "Brillo"
+ },
+ "Aucun « look » (LUT)": {
+  "en": "No \"look\" (LUT)",
+  "es": "Sin «look» (LUT)"
+ },
+ "Choisir un LUT…": {
+  "en": "Choose a LUT…",
+  "es": "Elegir un LUT…"
+ },
+ "Fichier LUT": {
+  "en": "LUT file",
+  "es": "Archivo LUT"
+ },
+ "LUT (*.cube *.png *.CUBE *.PNG)": {
+  "en": "LUT (*.cube *.png *.CUBE *.PNG)",
+  "es": "LUT (*.cube *.png *.CUBE *.PNG)"
+ },
+ "Recadrage (pixels retirés)": {
+  "en": "Crop (pixels removed)",
+  "es": "Recorte (píxeles quitados)"
+ },
+ "Haut": {
+  "en": "Top",
+  "es": "Arriba"
+ },
+ "Bas": {
+  "en": "Bottom",
+  "es": "Abajo"
+ },
+ "Caméra virtuelle": {
+  "en": "Virtual camera",
+  "es": "Cámara virtual"
+ },
+ "Le programme devient une webcam dans Zoom, Teams, Meet ou WhatsApp.": {
+  "en": "The programme becomes a webcam in Zoom, Teams, Meet or WhatsApp.",
+  "es": "El programa se convierte en una webcam en Zoom, Teams, Meet o WhatsApp."
+ },
+ "Caméra virtuelle · active": {
+  "en": "Virtual camera · on",
+  "es": "Cámara virtual · activa"
+ },
+ "C'est parti. Dans Zoom, Teams ou Meet, choisissez la caméra « OBS Virtual Camera » : c'est le programme de StudioSpace.": {
+  "en": "Done. In Zoom, Teams or Meet, choose the camera \"OBS Virtual Camera\": it is the StudioSpace programme.",
+  "es": "Listo. En Zoom, Teams o Meet, elija la cámara «OBS Virtual Camera»: es el programa de StudioSpace."
+ },
+ "Sur Mac, la caméra virtuelle demande une signature Apple (compte développeur). Elle sera ajoutée avec la version signée.": {
+  "en": "On Mac, the virtual camera needs an Apple signature (developer account). It will come with the signed version.",
+  "es": "En Mac, la cámara virtual necesita una firma de Apple (cuenta de desarrollador). Llegará con la versión firmada."
+ },
+ "Le module de caméra virtuelle n'est pas dans cette version.": {
+  "en": "The virtual camera module is not in this version.",
+  "es": "El módulo de cámara virtual no está en esta versión."
+ },
+ "Fichier de la caméra virtuelle introuvable.": {
+  "en": "Virtual camera file not found.",
+  "es": "Archivo de la cámara virtual no encontrado."
+ },
+ "Installation refusée. Acceptez la demande de Windows (administrateur) puis réessayez.": {
+  "en": "Installation refused. Accept the Windows (administrator) prompt and try again.",
+  "es": "Instalación rechazada. Acepte la solicitud de Windows (administrador) y vuelva a intentarlo."
+ },
+ "La caméra virtuelle n'a pas pu être créée.": {
+  "en": "The virtual camera could not be created.",
+  "es": "No se pudo crear la cámara virtual."
+ },
+ "La caméra virtuelle n'a pas démarré.": {
+  "en": "The virtual camera did not start.",
+  "es": "La cámara virtual no arrancó."
+ },
+ "Ordinateur": {
+  "en": "Computer",
+  "es": "Ordenador"
+ },
+ "Vidéos, musique, appel en cours sur cet ordinateur": {
+  "en": "Videos, music, a call on this computer",
+  "es": "Vídeos, música, llamada en este ordenador"
+ },
+ "La capture du son de l'ordinateur n'est pas disponible sur cette machine.": {
+  "en": "Computer sound capture is not available on this machine.",
+  "es": "La captura del sonido del ordenador no está disponible en este equipo."
  }
 }

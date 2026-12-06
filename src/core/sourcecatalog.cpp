@@ -131,6 +131,27 @@ SourceCategory micCategory()
 	return mic;
 }
 
+SourceCategory computerSoundCategory()
+{
+	SourceCategory c{"computer", T("Son de l'ordinateur"), T("Vidéos, musique, appel en cours sur cet ordinateur")};
+	// Mac: ScreenCaptureKit audio (macOS 13 and later); Windows: WASAPI loopback.
+	c.sourceId = firstAvailable({"sck_audio_capture", "wasapi_output_capture", "pulse_output_capture"});
+	c.missing = T("La capture du son de l'ordinateur n'est pas disponible sur cette machine.");
+	if (c.sourceId.isEmpty())
+		c.kind = SourceCategory::Unavailable;
+	return c;
+}
+
+obs_data_t *computerSoundSettings(const SourceCategory &c)
+{
+	obs_data_t *d = obs_data_create();
+	if (c.sourceId == "sck_audio_capture")
+		obs_data_set_int(d, "type", 0); // whole computer, not one application
+	else
+		obs_data_set_string(d, "device_id", "default");
+	return d;
+}
+
 QVector<SourceDevice> devices(const SourceCategory &c)
 {
 	QVector<SourceDevice> out;

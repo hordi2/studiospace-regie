@@ -27,6 +27,7 @@
 #include "core/modes.h"
 #include <QGuiApplication>
 #include <QMenu>
+#include "core/virtualcam.h"
 #include <QScreen>
 #include "core/habillage.h"
 #include "core/broadcaster.h"
@@ -284,6 +285,30 @@ QWidget *RegieWindow::buildTopBar()
 	montage->setToolTip(T("Studio de montage : couper, étalonner, exporter un enregistrement (touche F)."));
 	connect(montage, &QPushButton::clicked, this, &RegieWindow::openMontage);
 	h->addWidget(montage);
+	// The programme as a webcam for Zoom, Teams, Meet…
+	auto *vcam = new QPushButton(T("Caméra virtuelle"));
+	vcam->setObjectName("topChip");
+	vcam->setCheckable(true);
+	vcam->setCursor(Qt::PointingHandCursor);
+	vcam->setToolTip(T("Le programme devient une webcam dans Zoom, Teams, Meet ou WhatsApp."));
+	connect(vcam, &QPushButton::clicked, this, [this, vcam](bool on) {
+		if (!on) {
+			virtualcam::stop();
+			vcam->setText(T("Caméra virtuelle"));
+			return;
+		}
+		QString why;
+		if (!virtualcam::start(&why)) {
+			vcam->setChecked(false);
+			QMessageBox::information(this, T("Caméra virtuelle"), why);
+			return;
+		}
+		vcam->setText(T("Caméra virtuelle · active"));
+		QMessageBox::information(this, T("Caméra virtuelle"),
+					 T("C'est parti. Dans Zoom, Teams ou Meet, choisissez la caméra « OBS Virtual Camera » : "
+					   "c'est le programme de StudioSpace."));
+	});
+	h->addWidget(vcam);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;

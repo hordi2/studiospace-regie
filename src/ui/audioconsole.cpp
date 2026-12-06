@@ -11,6 +11,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QStyle>
+#include <QInputDialog>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSlider>
@@ -219,6 +222,33 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 	});
 	v->addWidget(track);
 
+	// Sound early or late against the picture (a camera that lags behind the mic).
+	auto syncText = [](obs_source_t *s) {
+		const int ms = int(obs_source_get_sync_offset(s) / 1000000);
+		return ms ? QString(T("Décalage %1 ms")).arg(ms > 0 ? "+" + QString::number(ms) : QString::number(ms))
+			  : T("Décalage : aucun");
+	};
+	auto *sync = new QPushButton(syncText(src));
+	sync->setObjectName("track");
+	sync->setProperty("on", obs_source_get_sync_offset(src) != 0);
+	sync->setCursor(Qt::PointingHandCursor);
+	sync->setToolTip(T("Si les lèvres et la voix ne vont pas ensemble : retardez le son (+) quand l'image arrive en retard."));
+	connect(sync, &QPushButton::clicked, this, [this, src, sync, syncText] {
+		bool ok = false;
+		const int cur = int(obs_source_get_sync_offset(src) / 1000000);
+		const int ms = QInputDialog::getInt(this, T("Décalage son / image"),
+						    T("Retard du son en millisecondes (+ = le son attend l'image) :"), cur,
+						    -950, 5000, 10, &ok);
+		if (!ok)
+			return;
+		obs_source_set_sync_offset(src, int64_t(ms) * 1000000);
+		sync->setText(syncText(src));
+		sync->setProperty("on", ms != 0);
+		sync->style()->unpolish(sync);
+		sync->style()->polish(sync);
+	});
+	v->addWidget(sync);
+
 	for (int e = 0; e < AudioMixer::EffectCount; ++e) {
 		auto *fx = new QPushButton(AudioMixer::effectLabel(AudioMixer::Effect(e)));
 		fx->setObjectName("fx");
@@ -249,6 +279,19 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 void AudioConsole::addMicMenu()
 {
 	QMenu menu(this);
+	// What the computer plays: a video, music, a call (Zoom, WhatsApp…).
+	const SourceCategory pc = catalog::computerSoundCategory();
+	auto *pcAct = menu.addAction(T("Son de l'ordinateur (vidéos, musique, appel)"), this, [this] {
+		if (!m_mixer->addComputerSound())
+			QMessageBox::information(this, T("Son de l'ordinateur"),
+						 T("Impossible de capter le son de l'ordinateur. Sur Mac, autorisez StudioSpace "
+						   "dans Réglages Système › Confidentialité › Enregistrement de l'écran et audio."));
+	});
+	if (pc.kind == SourceCategory::Unavailable) {
+		pcAct->setEnabled(false);
+		pcAct->setToolTip(pc.missing);
+	}
+	menu.addSeparator();
 	const SourceCategory c = catalog::micCategory();
 	const auto list = catalog::devices(c);
 	for (const SourceDevice &d : list) {
