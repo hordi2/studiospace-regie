@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "guests.h"
 #include "appsettings.h"
 #include "guestpeer.h"
@@ -406,9 +407,18 @@ void GuestHub::poll()
 	if (QDateTime::currentMSecsSinceEpoch() - m_iceFetchedMs > 10 * 60 * 1000)
 		fetchIce();
 	QStringList rooms;
+	QVector<QPair<QString, QJsonObject>> tallies;
 	{
 		std::lock_guard<std::mutex> g(m_lock);
 		for (auto it = m_guests.begin(); it != m_guests.end(); ++it) {
+			// Tally: the guest's page (or phone) shows when its picture is on air.
+			const bool onAir = it->state == Connected && it->video && m_onAirTest && m_onAirTest(it->video);
+			if (it->state == Connected && onAir != it->onAir) {
+				it->onAir = onAir;
+				tallies.append({it.key(), QJsonObject{{"type", "tally"}, {"on", onAir}, {"sid", it->sid}}});
+			} else if (it->state != Connected) {
+				it->onAir = false;
+			}
 			if (!it->video && !it->audio) {
 				// Shot and strip removed: end the call.
 				if (it->peer) {
@@ -423,6 +433,8 @@ void GuestHub::poll()
 			}
 		}
 	}
+	for (const auto &t : tallies)
+		post(t.first, t.second);
 	for (const QString &room : rooms) {
 		qint64 after = 0;
 		{
@@ -646,14 +658,53 @@ void GuestHub::hangUp(const QString &room)
 void GuestHub::onReturnAudio(void *param, size_t, struct audio_data *data)
 {
 	auto *self = static_cast<GuestHub *>(param);
-	std::vector<std::shared_ptr<GuestPeer>> peers;
+	struct Voice {
+		std::shared_ptr<GuestPeer> peer; // null for a phone camera: it hears nothing
+		std::vector<float> pcm;          // interleaved stereo
+		float gain = 0;                  // the strip's fader and mute in the régie
+	};
+	std::vector<Voice> voices;
+	const size_t frames = data->frames;
 	{
 		std::lock_guard<std::mutex> g(self->m_lock);
-		for (const Guest &gs : self->m_guests)
-			if (gs.peer && gs.state == Connected && !gs.camera)
-				peers.push_back(gs.peer);
+		for (const Guest &gs : self->m_guests) {
+			if (!gs.sink || gs.state != Connected)
+				continue;
+			Voice v;
+			v.peer = gs.camera ? nullptr : gs.peer;
+			v.pcm.resize(frames * 2);
+			gs.sink->takeVoice(v.pcm.data(), frames);
+			if (gs.audio && !gs.camera)
+				v.gain = obs_source_muted(gs.audio) ? 0.0f : obs_source_get_volume(gs.audio);
+			voices.push_back(std::move(v));
+		}
 	}
-	for (auto &p : peers)
-		p->sendAudio(reinterpret_cast<const float *>(data->data[0]),
-			     reinterpret_cast<const float *>(data->data[1]), data->frames);
+	const float *studioL = reinterpret_cast<const float *>(data->data[0]);
+	const float *studioR = reinterpret_cast<const float *>(data->data[1]);
+	// Each guest: the studio (the retour has no guest in it) plus the other
+	// guests, never his own voice, so nobody hears himself come back.
+	std::vector<float> l(frames), r(frames);
+	for (size_t me = 0; me < voices.size(); ++me) {
+		if (!voices[me].peer)
+			continue;
+		for (size_t i = 0; i < frames; ++i) {
+			l[i] = studioL ? studioL[i] : 0.0f;
+			r[i] = studioR ? studioR[i] : l[i];
+		}
+		for (size_t o = 0; o < voices.size(); ++o) {
+			if (o == me || voices[o].gain <= 0)
+				continue;
+			const float gn = voices[o].gain;
+			const float *pcm = voices[o].pcm.data();
+			for (size_t i = 0; i < frames; ++i) {
+				l[i] += gn * pcm[2 * i];
+				r[i] += gn * pcm[2 * i + 1];
+			}
+		}
+		for (size_t i = 0; i < frames; ++i) {
+			l[i] = std::clamp(l[i], -1.0f, 1.0f);
+			r[i] = std::clamp(r[i], -1.0f, 1.0f);
+		}
+		voices[me].peer->sendAudio(l.data(), r.data(), frames);
+	}
 }

@@ -2,6 +2,7 @@
 #include "i18n.h"
 #include "sourcedisplay.h"
 #include "theme.h"
+#include "core/camfinder.h"
 #include "core/ndi.h"
 #include "core/ptz.h"
 #include "core/studio.h"
@@ -11,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QSlider>
 #include <QSpinBox>
@@ -188,7 +190,49 @@ QComboBox, QLineEdit, QSpinBox { background: #070B24; color: white; border: 1px 
 	m_port->setValue(52381);
 	addr->addWidget(m_host, 1);
 	addr->addWidget(m_port);
+	m_search = new QPushButton(T("Rechercher"));
+	m_search->setObjectName("store");
+	m_search->setToolTip(T("Trouve les caméras PTZ et IP du réseau, sans taper d'adresse."));
+	addr->addWidget(m_search);
 	cv->addLayout(addr);
+	m_finder = new CamFinder(this);
+	connect(m_search, &QPushButton::clicked, this, [this] {
+		m_search->setEnabled(false);
+		m_search->setText(T("Recherche…"));
+		m_finder->search();
+	});
+	connect(m_finder, &CamFinder::finished, this, [this] {
+		m_search->setEnabled(true);
+		m_search->setText(T("Rechercher"));
+		const QVector<FoundCamera> &found = m_finder->found();
+		if (found.isEmpty()) {
+			m_state->setText(T("Aucune caméra n'a répondu. Vérifiez qu'elle est sur le même réseau que l'ordinateur."));
+			return;
+		}
+		QMenu menu(this);
+		for (const FoundCamera &c : found)
+			menu.addAction(QString("%1 · %2%3").arg(c.name, c.ip, c.kind == "visca" ? " · VISCA" : " · ONVIF"), this,
+				       [this, c] {
+					       // ONVIF-only cameras: VISCA UDP is the usual way to move them.
+					       const QSignalBlocker b1(m_protocol), b2(m_port);
+					       m_protocol->setCurrentIndex(m_protocol->findData(
+						       c.kind == "visca" ? PtzSettings::ViscaIp : PtzSettings::ViscaUdp));
+					       m_port->setValue(c.kind == "visca" ? 52381 : 1259);
+					       m_host->setText(c.ip);
+					       saveSettings();
+				       });
+		menu.exec(m_search->mapToGlobal(QPoint(0, m_search->height())));
+	});
+
+	// Shots of this camera: the position each one goes to in preview.
+	cv->addSpacing(6);
+	cv->addWidget(plbl(T("POSITION PAR PLAN"), "eyebrow"));
+	auto *shotHelp = plbl(T("Quand le plan passe en aperçu, la caméra y va toute seule (jamais pendant qu'elle est à l'antenne)."), "muted");
+	shotHelp->setWordWrap(true);
+	cv->addWidget(shotHelp);
+	m_shotBox = new QVBoxLayout;
+	m_shotBox->setSpacing(6);
+	cv->addLayout(m_shotBox);
 	connect(m_protocol, &QComboBox::currentIndexChanged, this, [this] {
 		const int p = m_protocol->currentData().toInt();
 		if (p == PtzSettings::ViscaIp && m_port->value() == 1259)
@@ -255,6 +299,7 @@ void PtzDialog::selectCamera(int i)
 	m_host->setEnabled(visca);
 	m_port->setEnabled(visca);
 	m_ptz->setCamera(cam);
+	rebuildShotPresets();
 	if (s.protocol == PtzSettings::Ndi)
 		m_state->setText(ndi::available() ? T("Caméra NDI : les commandes passent par le réseau NDI.")
 						  : ndi::missingText());
@@ -276,4 +321,37 @@ void PtzDialog::saveSettings()
 	s.port = m_port->value();
 	Ptz::setSettings(m_cameras[i], s);
 	selectCamera(i);
+}
+
+void PtzDialog::rebuildShotPresets()
+{
+	while (QLayoutItem *it = m_shotBox->takeAt(0)) {
+		if (QLayout *l = it->layout())
+			while (QLayoutItem *c = l->takeAt(0)) {
+				delete c->widget();
+				delete c;
+			}
+		delete it->widget();
+		delete it;
+	}
+	const int ci = m_camera->currentIndex();
+	if (ci < 0 || ci >= m_cameras.size())
+		return;
+	obs_source_t *cam = m_cameras[ci];
+	for (const Shot &shot : m_studio->shots()) {
+		if (shot.input != cam)
+			continue;
+		auto *row = new QHBoxLayout;
+		row->addWidget(plbl(shot.name, "muted"), 1);
+		auto *box = new QComboBox;
+		box->addItem(T("Ne bouge pas"), -1);
+		for (int i = 0; i < 8; ++i)
+			box->addItem(QString(T("Position %1")).arg(i + 1), i);
+		box->setCurrentIndex(std::max(0, box->findData(Ptz::shotPreset(cam, shot.name))));
+		const QString name = shot.name;
+		connect(box, &QComboBox::currentIndexChanged, this,
+			[cam, name, box](int) { Ptz::setShotPreset(cam, name, box->currentData().toInt()); });
+		row->addWidget(box);
+		m_shotBox->addLayout(row);
+	}
 }

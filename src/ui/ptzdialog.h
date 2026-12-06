@@ -36,4 +36,9 @@ private:
 	QSlider *m_speed = nullptr;
 	QPushButton *m_store = nullptr;
 	QLabel *m_state = nullptr;
+	class CamFinder *m_finder = nullptr;
+	QPushButton *m_search = nullptr;
+	QVector<QComboBox *> m_shotPresets; // one per shot of the selected camera
+	class QVBoxLayout *m_shotBox = nullptr;
+	void rebuildShotPresets();
 };

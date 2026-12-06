@@ -28,6 +28,14 @@ struct GuestSink {
 	void setAudio(obs_source_t *s);
 	obs_source_t *getVideo();
 	obs_source_t *getAudio();
+
+	// The guest's voice, kept a moment for the other guests' return
+	// (each guest hears the studio and the other guests, never himself).
+	std::mutex voiceLock;
+	std::vector<float> voice; // interleaved stereo, 48 kHz
+	void pushVoice(const float *left, const float *right, size_t frames);
+	// Takes `frames` (zeros where nothing came in time) into out[2*frames].
+	void takeVoice(float *out, size_t frames);
 };
 
 // One WebRTC call with a guest's browser.

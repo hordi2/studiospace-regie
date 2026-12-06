@@ -13,6 +13,7 @@
 #include "verticaldialog.h"
 #include "momentsdialog.h"
 #include "ptzdialog.h"
+#include "core/ptz.h"
 #include "guestsdialog.h"
 #include "montagedialog.h"
 #include "core/guests.h"
@@ -130,6 +131,20 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	setCentralWidget(root);
 
 	connect(studio, &Studio::previewChanged, this, &RegieWindow::refreshTitles);
+	// A PTZ shot put in preview: its camera goes to the shot's position,
+	// unless that camera is on air right now.
+	connect(studio, &Studio::previewChanged, this, [this](int i) {
+		if (i < 0 || i >= m_studio->shots().size())
+			return;
+		const Shot &s = m_studio->shots()[i];
+		const int preset = Ptz::shotPreset(s.input, s.name);
+		if (preset < 0 || !Ptz::controllable(s.input) || m_studio->onProgram(s.input))
+			return;
+		if (!m_shotPtz)
+			m_shotPtz = new Ptz(this);
+		m_shotPtz->setCamera(s.input);
+		m_shotPtz->preset(preset, false);
+	});
 	connect(studio, &Studio::programChanged, this, [this] {
 		refreshTitles();
 		m_tbar->blockSignals(true);

@@ -80,6 +80,8 @@ public:
 	// Preview / program -------------------------------------------------
 	int preview() const { return m_preview; }
 	int program() const { return m_program; }
+	// Is this input in the shot on air (alone, or inside a duo / layout)?
+	bool onProgram(obs_source_t *input) const;
 	void setPreview(int i);
 	void cut();              // preview goes on air at once
 	void autoTransition();   // preview goes on air with the current transition

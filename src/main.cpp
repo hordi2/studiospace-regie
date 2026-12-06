@@ -4,6 +4,7 @@
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/nettest.h"
+#include "core/camfinder.h"
 #include "core/habillage.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
@@ -81,7 +82,8 @@ int main(int argc, char **argv)
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
 	QCommandLineOption cutTest("couper", "Avec --direct-test : coupe la 1re destination au tiers du direct puis la remet aux deux tiers (tests).");
 	QCommandLineOption netTest("reseau-test", "Mesure l'envoi (ou prend v Mb/s si v > 0) et affiche la qualité conseillée pour les destinations de --serveurs (tests).", "v");
-	cli.addOptions({cutTest, netTest});
+	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
+	cli.addOptions({cutTest, netTest, camSearch});
 	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt, scriptTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
@@ -129,7 +131,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -141,6 +143,8 @@ int main(int argc, char **argv)
 	auto *mixer = new AudioMixer(studio);
 	QObject::connect(guestHub, &GuestHub::audioWanted, mixer,
 			 [mixer](const QString &room, const QString &name) { mixer->addGuestAudio(name, room); });
+	// Guests and phone cameras see on their screen when they are on air.
+	guestHub->setOnAirTest([studio](obs_source_t *src) { return studio->onProgram(src); });
 	if (cli.isSet(inviteTest)) {
 		// Guest "essai" on the built-in relay, for a browser test.
 		guestHub->useLocalRelay();
@@ -151,6 +155,22 @@ int main(int argc, char **argv)
 		studio->addShot("Invité test", T("Invité à distance"), T("Avec invité"), g);
 		obs_source_release(g);
 		mixer->addGuestAudio("Invité test", "essai");
+		// Second guest: each one must hear the other, never himself.
+		obs_data_t *d2 = obs_data_create();
+		obs_data_set_string(d2, "room", "essai2");
+		obs_source_t *g2 = obs_source_create(guests::kVideoId, "Invité test 2", d2, nullptr);
+		obs_data_release(d2);
+		studio->addShot("Invité test 2", T("Invité à distance"), T("Avec invité"), g2);
+		obs_source_release(g2);
+		mixer->addGuestAudio("Invité test 2", "essai2");
+		// After 25 s the first guest goes on air (tally test).
+		QTimer::singleShot(25000, studio, [studio] {
+			for (int i = 0; i < studio->shots().size(); ++i)
+				if (studio->shots()[i].name == "Invité test") {
+					studio->setPreview(i);
+					studio->cut();
+				}
+		});
 		obs_data_t *dc = obs_data_create();
 		obs_data_set_string(dc, "room", "camera");
 		obs_data_set_string(dc, "mode", "camera");
@@ -404,6 +424,21 @@ int main(int argc, char **argv)
 				obs_source_release(src);
 				break;
 			}
+	} else if (cli.isSet(camSearch)) {
+		CamFinder finder;
+		bool done = false;
+		QObject::connect(&finder, &CamFinder::finished, [&] { done = true; });
+		finder.search();
+		while (!done)
+			QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+		printf("[");
+		for (int i = 0; i < finder.found().size(); ++i) {
+			const FoundCamera &c = finder.found()[i];
+			printf("%s{\"type\": \"%s\", \"ip\": \"%s\", \"nom\": \"%s\", \"modele\": \"%s\"}", i ? ", " : "",
+			       qPrintable(c.kind), qPrintable(c.ip), qPrintable(c.name), qPrintable(c.model));
+		}
+		printf("]\n");
+		fflush(stdout);
 	} else if (cli.isSet(netTest)) {
 		// Recommended quality per platform for a measured (or given) speed.
 		double up = cli.value(netTest).toDouble() * 1000;

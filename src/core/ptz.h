@@ -26,6 +26,10 @@ public:
 	static bool isNdi(obs_source_t *camera);
 	// Can this camera be moved (NDI PTZ, or VISCA address set)?
 	static bool controllable(obs_source_t *camera);
+	// Position the camera goes to when a shot is put in preview (-1 = none).
+	// Several shots can use one PTZ camera: "Plan large" = 1, "Gros plan" = 2.
+	static int shotPreset(obs_source_t *camera, const QString &shot);
+	static void setShotPreset(obs_source_t *camera, const QString &shot, int preset);
 
 	void setCamera(obs_source_t *camera); // weak: only read when commands are sent
 	void move(float pan, float tilt);     // speeds -1..1, 0 = stop

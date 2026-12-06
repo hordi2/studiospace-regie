@@ -30,6 +30,11 @@
   .seg button { flex:1; background:var(--night); border:1px solid rgba(126,166,255,.45); padding:12px 0; }
   .seg button.on { background:var(--blue); border-color:var(--blue); }
   .video .tag { position:absolute; left:12px; bottom:12px; }
+  .video .onair { position:absolute; right:12px; top:12px; }
+  body.onair .video { border-color:var(--red); box-shadow:0 0 0 4px rgba(255,61,87,.35); }
+  .zoom { display:flex; align-items:center; gap:10px; margin-top:12px; color:#AFC3FF; font-size:13px; }
+  .zoom input[type=range] { flex:1; padding:0; accent-color:var(--blue); }
+  select { width:100%; padding:12px 14px; border-radius:14px; border:1px solid rgba(126,166,255,.45); background:var(--night); color:#fff; font:inherit; font-size:15px; margin-bottom:10px; }
   .card { background:var(--card); border-radius:18px; padding:16px; margin-top:16px; }
   label { display:block; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:var(--sky); font-weight:700; margin-bottom:8px; }
   input { width:100%; padding:14px 16px; border-radius:14px; border:1px solid rgba(126,166,255,.45); background:var(--night); color:#fff; font:inherit; font-size:17px; }
@@ -54,12 +59,14 @@
     <div id="state" class="pill"><i></i><span id="stateText">Invité</span></div>
   </header>
   <h1 id="title">Vous êtes <b>invité</b> en direct</h1>
-  <p class="muted" id="intro">Autorisez la caméra et le micro, écrivez votre nom, puis rejoignez la régie. Mettez un casque ou des écouteurs pour éviter l'écho.</p>
-  <div class="video"><video id="me" autoplay playsinline muted></video><div class="tag pill" id="meName">Vous</div></div>
+  <p class="muted" id="intro">Autorisez la caméra et le micro, écrivez votre nom, puis rejoignez la régie. Vous entendez le studio et les autres invités, jamais votre propre voix. Des écouteurs donnent le meilleur son.</p>
+  <div class="video"><video id="me" autoplay playsinline muted></video><div class="tag pill" id="meName">Vous</div><div class="onair pill live hidden" id="onair"><i></i><span id="onairText">À L'ANTENNE</span></div></div>
   <div class="meter"><div id="level"></div></div>
   <div class="card" id="joinCard">
     <div id="nameBox"><label for="name">Votre nom à l'écran</label>
     <input id="name" maxlength="40" autocomplete="name" placeholder="Prénom Nom"></div>
+    <div id="devBox" class="hidden"><label id="devLabel">Caméra et micro</label>
+    <select id="camSel"></select><select id="micSel"></select></div>
     <div id="qualityBox" class="hidden"><label>Qualité de l'image</label>
     <div class="seg"><button data-h="720">720p</button><button data-h="1080" class="on">1080p</button><button data-h="2160">4K</button></div></div>
     <div class="row"><button id="join">Rejoindre la régie</button></div>
@@ -69,7 +76,9 @@
       <button id="mic" class="ghost">Couper le micro</button>
       <button id="flip" class="ghost hidden">Changer d'objectif</button>
       <button id="cam" class="ghost">Couper la caméra</button>
+      <button id="torch" class="ghost hidden">Lampe</button>
     </div>
+    <div class="zoom hidden" id="zoomBox"><span>Zoom</span><input type="range" id="zoom" min="1" max="1" step="0.1" value="1"><b id="zoomVal">1×</b></div>
     <div class="row"><button id="leave" class="off">Quitter</button></div>
   </div>
   <div class="status" id="status"></div>
@@ -85,16 +94,17 @@
   const $ = (id) => document.getElementById(id);
   const en = !(navigator.language || 'fr').startsWith('fr');
   const camera = params.get('mode') === 'camera';
-  let height = 1080, facing = camera ? 'environment' : 'user', wake = null;
+  let height = 1080, facing = camera ? 'environment' : 'user', wake = null, camId = '', micId = '', torch = false;
   const tr = (fr, enText) => (en ? enText : fr);
   if (en) {
     $('title').innerHTML = 'You are a <b>live</b> guest';
-    $('intro').textContent = 'Allow camera and microphone, type your name, then join the control room. Use headphones to avoid echo.';
+    $('intro').textContent = 'Allow camera and microphone, type your name, then join the control room. You hear the studio and the other guests, never your own voice. Earphones give the best sound.';
     $('join').textContent = 'Join the control room';
     $('stateText').textContent = 'Guest';
     document.querySelector('label[for=name]').textContent = 'Your name on screen';
     $('mic').textContent = 'Mute'; $('cam').textContent = 'Camera off'; $('leave').textContent = 'Leave';
     $('foot').textContent = 'StudioSpace · picture and sound go straight to the control room.';
+    $('devLabel').textContent = 'Camera and microphone'; $('onairText').textContent = 'ON AIR'; $('torch').textContent = 'Torch';
   }
   if (camera) {
     document.body.classList.add('camera');
@@ -123,11 +133,16 @@
 
   async function openMedia() {
     try {
-      const h = camera ? height : 720;
-      stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 }, facingMode: facing },
-        audio: camera ? false : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      });
+      // Guests on a computer or phone: 1080p when the camera has it (the
+      // bitrate adapts to the network); phone cameras: the quality chosen.
+      const h = camera ? height : 1080;
+      const video = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } };
+      if (camId) video.deviceId = { exact: camId }; else video.facingMode = facing;
+      const audio = camera ? false : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      if (audio && micId) audio.deviceId = { exact: micId };
+      stream = await navigator.mediaDevices.getUserMedia({ video, audio });
+      listDevices();
+      setupZoom();
       $('me').srcObject = stream;
       $('meName').textContent = camera ? (stream.getVideoTracks()[0].getSettings().height || '') + 'p' : ($('name').value || tr('Vous', 'You'));
       if (camera) return;
@@ -144,12 +159,55 @@
     }
   }
 
+  // Choice of camera and microphone (computers often have several).
+  async function listDevices() {
+    if (camera || !navigator.mediaDevices.enumerateDevices) return;
+    const all = await navigator.mediaDevices.enumerateDevices();
+    const cams = all.filter((d) => d.kind === 'videoinput'), mics = all.filter((d) => d.kind === 'audioinput');
+    const curCam = stream && stream.getVideoTracks()[0] ? stream.getVideoTracks()[0].getSettings().deviceId : '';
+    const curMic = stream && stream.getAudioTracks()[0] ? stream.getAudioTracks()[0].getSettings().deviceId : '';
+    const fill = (sel, list, cur, word) => {
+      sel.innerHTML = '';
+      list.forEach((d, i) => { const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `${word} ${i + 1}`; o.selected = d.deviceId === cur; sel.appendChild(o); });
+    };
+    fill($('camSel'), cams, curCam, tr('Caméra', 'Camera'));
+    fill($('micSel'), mics, curMic, tr('Micro', 'Microphone'));
+    $('devBox').classList.toggle('hidden', cams.length + mics.length <= 2);
+  }
+  $('camSel').onchange = async () => { camId = $('camSel').value; await reopen(); };
+  $('micSel').onchange = async () => { micId = $('micSel').value; await reopen(); };
+
+  // Phone camera: zoom and torch when the phone allows them.
+  function setupZoom() {
+    const v = stream && stream.getVideoTracks()[0];
+    const caps = v && v.getCapabilities ? v.getCapabilities() : {};
+    if (camera && caps.zoom && caps.zoom.max > caps.zoom.min) {
+      const z = $('zoom'); z.min = caps.zoom.min; z.max = caps.zoom.max; z.step = caps.zoom.step || 0.1;
+      z.value = v.getSettings().zoom || caps.zoom.min; $('zoomVal').textContent = (+z.value).toFixed(1) + '×';
+      $('zoomBox').classList.remove('hidden');
+    } else $('zoomBox').classList.add('hidden');
+    $('torch').classList.toggle('hidden', !(camera && caps.torch));
+  }
+  $('zoom').oninput = async () => {
+    const v = stream && stream.getVideoTracks()[0]; if (!v) return;
+    $('zoomVal').textContent = (+$('zoom').value).toFixed(1) + '×';
+    try { await v.applyConstraints({ advanced: [{ zoom: +$('zoom').value }] }); } catch (e) {}
+  };
+  $('torch').onclick = async () => {
+    const v = stream && stream.getVideoTracks()[0]; if (!v) return;
+    torch = !torch;
+    try { await v.applyConstraints({ advanced: [{ torch }] }); } catch (e) { torch = false; }
+    $('torch').className = torch ? '' : 'ghost';
+  };
+
   async function reopen() {
     const old = stream; stream = null;
     if (old) old.getTracks().forEach((t) => t.stop());
     await openMedia();
-    if (pc && stream) for (const sd of pc.getSenders()) if (sd.track === null || sd.track.kind === 'video') {
-      const v = stream.getVideoTracks()[0]; if (v && (!sd.track || sd.track.kind === 'video')) await sd.replaceTrack(v);
+    if (pc && stream) for (const t of pc.getTransceivers()) {
+      const kind = t.receiver.track.kind;
+      const nt = kind === 'video' ? stream.getVideoTracks()[0] : stream.getAudioTracks()[0];
+      if (nt && t.direction !== 'inactive') await t.sender.replaceTrack(nt);
     }
     if (pc) tuneBitrate();
   }
@@ -170,6 +228,8 @@
     if (msg.type === 'offer') {
       clearInterval(helloTimer);
       await answer(msg.sdp);
+    } else if (msg.type === 'tally') {
+      onAir(!!msg.on);
     } else if (msg.type === 'bye') {
       endCall(tr("La régie a terminé l'appel. Vous pouvez la rejoindre à nouveau.", 'The control room ended the call. You can join again.'));
     }
@@ -187,7 +247,7 @@
     pc.ontrack = (e) => { $('retour').srcObject = e.streams[0] || new MediaStream([e.track]); $('retour').play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { setState(tr('En régie', 'In the control room'), 'live'); status(tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
+      if (s === 'connected') { setState(tr('En régie', 'In the control room'), 'ok'); status(tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
       else if (s === 'failed') { status(tr('La connexion a échoué, nouvel essai…', 'Connection failed, retrying…'), true); setTimeout(() => joined && hello(true), 1500); }
       else if (s === 'disconnected') status(tr('Connexion instable…', 'Unstable connection…'), true);
     };
@@ -214,10 +274,17 @@
       if (!s.track || s.track.kind !== 'video') continue;
       const p = s.getParameters();
       p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
-      p.encodings[0].maxBitrate = camera ? (height >= 2160 ? 20000000 : height >= 1080 ? 8000000 : 4000000) : 2500000;
+      p.encodings[0].maxBitrate = camera ? (height >= 2160 ? 20000000 : height >= 1080 ? 8000000 : 4000000) : 4000000;
       p.degradationPreference = 'maintain-resolution';
       try { await s.setParameters(p); } catch (e) {}
     }
+  }
+
+  function onAir(on) {
+    document.body.classList.toggle('onair', on);
+    $('onair').classList.toggle('hidden', !on);
+    if (on) { setState(tr("À l'antenne", 'On air'), 'live'); status(tr("Vous êtes à l'antenne.", 'You are on air.')); if (navigator.vibrate) navigator.vibrate(200); }
+    else if (pc && pc.connectionState === 'connected') { setState(tr('En régie', 'In the control room'), 'ok'); status(tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); }
   }
 
   function hello(fresh) {
@@ -229,7 +296,7 @@
   }
 
   function endCall(text) {
-    joined = false; clearInterval(helloTimer); clearTimeout(pollTimer);
+    joined = false; clearInterval(helloTimer); clearTimeout(pollTimer); onAir(false);
     if (pc) { pc.close(); pc = null; }
     $('joinCard').classList.remove('hidden'); $('liveCard').classList.add('hidden');
     setState(camera ? tr('Caméra', 'Camera') : tr('Invité', 'Guest')); status(text || '');

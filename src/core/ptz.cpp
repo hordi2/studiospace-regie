@@ -35,6 +35,37 @@ void Ptz::setSettings(obs_source_t *camera, const PtzSettings &s)
 	obs_data_release(p);
 }
 
+int Ptz::shotPreset(obs_source_t *camera, const QString &shot)
+{
+	if (!camera)
+		return -1;
+	obs_data_t *p = obs_source_get_private_settings(camera);
+	obs_data_t *m = obs_data_get_obj(p, "ptz_shot_presets");
+	const QByteArray key = shot.toUtf8();
+	const int n = m && obs_data_has_user_value(m, key.constData()) ? int(obs_data_get_int(m, key.constData())) : -1;
+	obs_data_release(m);
+	obs_data_release(p);
+	return n;
+}
+
+void Ptz::setShotPreset(obs_source_t *camera, const QString &shot, int preset)
+{
+	if (!camera)
+		return;
+	obs_data_t *p = obs_source_get_private_settings(camera);
+	obs_data_t *m = obs_data_get_obj(p, "ptz_shot_presets");
+	if (!m)
+		m = obs_data_create();
+	const QByteArray key = shot.toUtf8();
+	if (preset < 0)
+		obs_data_unset_user_value(m, key.constData());
+	else
+		obs_data_set_int(m, key.constData(), preset);
+	obs_data_set_obj(p, "ptz_shot_presets", m);
+	obs_data_release(m);
+	obs_data_release(p);
+}
+
 bool Ptz::controllable(obs_source_t *camera)
 {
 	const PtzSettings s = settings(camera);

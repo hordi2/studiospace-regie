@@ -21,6 +21,7 @@ set(SOURCES
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
   src/core/nettest.cpp src/core/nettest.h
+  src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h
   src/core/habillage.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
   src/core/modes.cpp src/core/modes.h

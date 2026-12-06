@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QVector>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -25,7 +26,8 @@ struct IceServer;
 // link) and then talk directly with WebRTC. The guest's camera becomes a shot
 // ("studiospace_guest" source) and the guest's voice a strip of the console
 // ("studiospace_guest_audio"), always in the mix like a microphone. The guest
-// hears the studio through track 6, the "retour": every sound except guests.
+// hears the studio through track 6, the "retour": every sound except guests,
+// plus the other guests' voices (never his own: no echo of himself).
 namespace guests {
 void registerSources();
 constexpr int kReturnMix = 5; // libobs mix index of the retour (track 6)
@@ -69,6 +71,9 @@ public:
 	bool useLocalRelay(int port = 8787);
 
 	void hangUp(const QString &room);
+	// Tells whether a guest's picture is on air (set by the régie: the
+	// guest is in the programme shot). Without it, nobody is shown on air.
+	void setOnAirTest(std::function<bool(obs_source_t *)> test) { m_onAirTest = std::move(test); }
 	// A guest shot was added: its voice gets a strip of the console.
 	void requestAudio(const QString &room, const QString &name) { emit audioWanted(room, name); }
 
@@ -97,6 +102,7 @@ private:
 		bool caughtUp = false; // first poll only skips old messages
 		QString sid;           // page load of the guest this call is for
 		int generation = 0;
+		bool onAir = false; // last "à l'antenne" sent to the guest's page
 	};
 	void poll();
 	void handle(const QString &room, const QJsonObject &msg);
@@ -106,6 +112,7 @@ private:
 	std::vector<rtc::IceServer> iceServers() const;
 	static void onReturnAudio(void *param, size_t mix, struct audio_data *data);
 
+	std::function<bool(obs_source_t *)> m_onAirTest;
 	mutable std::mutex m_lock;
 	QHash<QString, Guest> m_guests;
 	QNetworkAccessManager *m_net;

@@ -35,6 +35,7 @@ private:
 	QListWidget *m_devices;
 	QLabel *m_devicesTitle, *m_info, *m_phoneUrl, *m_netHelp, *m_netKey, *m_fileHelp, *m_linkHelp, *m_guestLink, *m_guestQr, *m_guestHelp, *m_guestVoice;
 	QLineEdit *m_name, *m_link;
+	QPushButton *m_findCams = nullptr;
 	QPushButton *m_pick;
 	QComboBox *m_group;
 	SourceDisplay *m_preview;

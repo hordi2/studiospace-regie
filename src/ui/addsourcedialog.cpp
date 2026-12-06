@@ -1,4 +1,5 @@
 #include "addsourcedialog.h"
+#include "core/camfinder.h"
 #include "i18n.h"
 #include "core/appsettings.h"
 #include "core/guests.h"
@@ -16,6 +17,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSpinBox>
@@ -178,9 +180,41 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	lv->addWidget(m_link);
 	auto *connectLink = new QPushButton(T("Connecter"));
 	connectLink->setObjectName("pill");
-	lv->addWidget(connectLink, 0, Qt::AlignLeft);
+	auto *linkButtons = new QHBoxLayout;
+	linkButtons->addWidget(connectLink);
+	// IP cameras: find them on the network, the address is written for you.
+	auto *find = m_findCams = new QPushButton(T("Trouver les caméras du réseau"));
+	find->setObjectName("pill");
+	linkButtons->addWidget(find);
+	linkButtons->addStretch();
+	lv->addLayout(linkButtons);
 	lv->addStretch();
 	m_middle->addWidget(linkPage);
+	auto *finder = new CamFinder(this);
+	connect(find, &QPushButton::clicked, this, [find, finder] {
+		find->setEnabled(false);
+		find->setText(T("Recherche…"));
+		finder->search();
+	});
+	connect(finder, &CamFinder::finished, this, [this, find, finder] {
+		find->setEnabled(true);
+		find->setText(T("Trouver les caméras du réseau"));
+		if (finder->found().isEmpty()) {
+			m_linkHelp->setText(T("Aucune caméra n'a répondu. Vérifiez qu'elle est sur le même réseau que l'ordinateur, ou tapez son adresse."));
+			return;
+		}
+		QMenu menu(this);
+		for (const FoundCamera &c : finder->found())
+			menu.addAction(QString("%1 · %2").arg(c.name, c.ip), this, [this, c] {
+				// The usual RTSP address; the login and the path are in the camera's notice.
+				m_link->setText("rtsp://" + c.ip + ":554/");
+				m_linkHelp->setText(T("Complétez l'adresse avec l'identifiant et le chemin du flux de la caméra, "
+						      "ex. rtsp://admin:motdepasse@") + c.ip + ":554/stream1");
+				m_link->setFocus();
+			});
+		menu.exec(find->mapToGlobal(QPoint(0, find->height())));
+	});
+
 	auto openLink = [this] {
 		QString url = m_link->text().trimmed();
 		if (url.isEmpty())
@@ -327,6 +361,7 @@ void AddSourceDialog::selectCategory(int row)
 		break;
 	case SourceCategory::Link:
 		m_link->clear();
+		m_findCams->setVisible(c.key == "ipcam");
 		if (c.key == "ipcam") {
 			m_devicesTitle->setText(T("ADRESSE RTSP DE LA CAMÉRA"));
 			m_linkHelp->setText(T("Elle est dans la notice ou l'appli de la caméra. Exemple : "

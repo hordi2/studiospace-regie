@@ -424,6 +424,10 @@ void GuestPeer::onAudioRtp(const uint8_t *p, size_t n)
 				a.samples_per_sec = uint32_t(f->sample_rate);
 				a.timestamp = os_gettime_ns();
 				obs_source_output_audio(src, &a);
+				if (f->sample_rate == 48000)
+					m_sink->pushVoice(reinterpret_cast<const float *>(f->data[0]),
+							  reinterpret_cast<const float *>(ch > 1 ? f->data[1] : f->data[0]),
+							  size_t(f->nb_samples));
 				obs_source_release(src);
 			}
 		}
@@ -432,6 +436,31 @@ void GuestPeer::onAudioRtp(const uint8_t *p, size_t n)
 }
 
 // --- Audio out (retour) ----------------------------------------------------
+
+void GuestSink::pushVoice(const float *left, const float *right, size_t frames)
+{
+	std::lock_guard<std::mutex> g(voiceLock);
+	const size_t old = voice.size();
+	voice.resize(old + frames * 2);
+	for (size_t i = 0; i < frames; ++i) {
+		voice[old + 2 * i] = left[i];
+		voice[old + 2 * i + 1] = right[i];
+	}
+	// More than 200 ms waiting: the network sent a burst, drop the oldest so
+	// the delay does not grow.
+	const size_t maxSamples = 48000 / 5 * 2;
+	if (voice.size() > maxSamples)
+		voice.erase(voice.begin(), voice.begin() + long(voice.size() - maxSamples));
+}
+
+void GuestSink::takeVoice(float *out, size_t frames)
+{
+	std::lock_guard<std::mutex> g(voiceLock);
+	const size_t n = std::min(voice.size(), frames * 2);
+	std::copy(voice.begin(), voice.begin() + long(n), out);
+	std::fill(out + n, out + frames * 2, 0.0f);
+	voice.erase(voice.begin(), voice.begin() + long(n));
+}
 
 void GuestPeer::sendAudio(const float *left, const float *right, size_t frames)
 {

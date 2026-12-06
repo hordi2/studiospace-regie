@@ -3490,5 +3490,49 @@
  "À l'antenne": {
   "en": "On air",
   "es": "Al aire"
+ },
+ "Aucune caméra n'a répondu. Vérifiez qu'elle est sur le même réseau que l'ordinateur, ou tapez son adresse.": {
+  "en": "No camera answered. Check it is on the same network as the computer, or type its address.",
+  "es": "Ninguna cámara respondió. Compruebe que está en la misma red que el ordenador, o escriba su dirección."
+ },
+ "Aucune caméra n'a répondu. Vérifiez qu'elle est sur le même réseau que l'ordinateur.": {
+  "en": "No camera answered. Check it is on the same network as the computer.",
+  "es": "Ninguna cámara respondió. Compruebe que está en la misma red que el ordenador."
+ },
+ "Ne bouge pas": {
+  "en": "Stays put",
+  "es": "No se mueve"
+ },
+ "POSITION PAR PLAN": {
+  "en": "POSITION PER SHOT",
+  "es": "POSICIÓN POR PLANO"
+ },
+ "Position %1": {
+  "en": "Position %1",
+  "es": "Posición %1"
+ },
+ "Quand le plan passe en aperçu, la caméra y va toute seule (jamais pendant qu'elle est à l'antenne).": {
+  "en": "When the shot goes to preview, the camera moves there by itself (never while it is on air).",
+  "es": "Cuando el plano pasa a vista previa, la cámara va sola (nunca mientras está al aire)."
+ },
+ "Rechercher": {
+  "en": "Search",
+  "es": "Buscar"
+ },
+ "Recherche…": {
+  "en": "Searching…",
+  "es": "Buscando…"
+ },
+ "Trouve les caméras PTZ et IP du réseau, sans taper d'adresse.": {
+  "en": "Finds the PTZ and IP cameras on the network, no address to type.",
+  "es": "Encuentra las cámaras PTZ e IP de la red, sin escribir direcciones."
+ },
+ "Trouver les caméras du réseau": {
+  "en": "Find network cameras",
+  "es": "Buscar cámaras de la red"
+ },
+ "Complétez l'adresse avec l'identifiant et le chemin du flux de la caméra, ex. rtsp://admin:motdepasse@": {
+  "en": "Complete the address with the camera's login and stream path, e.g. rtsp://admin:password@",
+  "es": "Complete la dirección con el usuario y la ruta del flujo de la cámara, p. ej. rtsp://admin:contraseña@"
  }
 }

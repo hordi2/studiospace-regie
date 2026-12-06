@@ -32,6 +32,7 @@ protected:
 	void paintEvent(class QPaintEvent *e) override;
 
 private:
+	class Ptz *m_shotPtz = nullptr;
 	QWidget *buildTopBar();
 	QWidget *buildProgram();
 	QWidget *buildPreview();

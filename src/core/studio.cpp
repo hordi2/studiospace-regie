@@ -600,3 +600,35 @@ bool Studio::load(const QString &path)
 	obs_data_release(root);
 	return true;
 }
+
+static bool sceneHas(obs_scene_t *scene, obs_source_t *input, int depth = 0)
+{
+	if (!scene || depth > 4)
+		return false;
+	struct Ctx {
+		obs_source_t *input;
+		int depth;
+		bool found;
+	} ctx{input, depth, false};
+	obs_scene_enum_items(
+		scene,
+		[](obs_scene_t *, obs_sceneitem_t *item, void *p) {
+			auto *c = static_cast<Ctx *>(p);
+			obs_source_t *src = obs_sceneitem_get_source(item);
+			if (src == c->input && obs_sceneitem_visible(item))
+				c->found = true;
+			else if (obs_scene_t *sub = obs_scene_from_source(src))
+				c->found = sceneHas(sub, c->input, c->depth + 1);
+			return !c->found;
+		},
+		&ctx);
+	return ctx.found;
+}
+
+bool Studio::onProgram(obs_source_t *input) const
+{
+	if (!input || m_program < 0 || m_program >= m_shots.size())
+		return false;
+	const Shot &s = m_shots[m_program];
+	return s.input == input || sceneHas(s.scene, input);
+}
