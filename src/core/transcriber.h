@@ -39,6 +39,16 @@ public:
 	void setLanguage(const QString &l) { m_lang = l; }
 	bool translate() const { return m_translate; } // into English
 	void setTranslate(bool on) { m_translate = on; }
+	// Languages the recognition understands (id, name).
+	static QVector<QPair<QString, QString>> languages();
+	// Names and words to spell right ("StudioSpace, Pasteur Mukendi, Gombe"):
+	// they guide the recognition and fix the spelling of what is heard.
+	QString vocabulary() const { return m_vocab; }
+	void setVocabulary(const QString &v) { m_vocab = v; }
+	QString fixSpelling(const QString &text) const;
+	// The lines also go into the live picture as captions (CC) for the platforms.
+	bool captions() const { return m_captions; }
+	void setCaptions(bool on) { m_captions = on; }
 
 	bool start(QString *error = nullptr);
 	void stop();
@@ -71,6 +81,8 @@ private:
 	QString m_modelFile;
 	QString m_lang = "fr";
 	bool m_translate = false;
+	QString m_vocab;
+	bool m_captions = true;
 	void *m_ctx = nullptr; // whisper_context
 	std::thread m_thread;
 	std::atomic<bool> m_running{false};

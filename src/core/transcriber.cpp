@@ -27,6 +27,30 @@ QVector<Transcriber::Model> Transcriber::models()
 		{"tiny", T("Très léger (petit ordinateur)"), "ggml-tiny-q5_1.bin", 31}};
 }
 
+QVector<QPair<QString, QString>> Transcriber::languages()
+{
+	return {{"fr", T("Français")},  {"en", T("Anglais")},   {"ln", T("Lingala")},
+		{"sw", T("Swahili")},   {"pt", T("Portugais")}, {"es", T("Espagnol")},
+		{"ar", T("Arabe")},     {"de", T("Allemand")},  {"auto", T("Détecter tout seul")}};
+}
+
+QString Transcriber::fixSpelling(const QString &text) const
+{
+	// Each word of the vocabulary keeps its spelling, whatever the case heard.
+	QString out = text;
+	for (QString w : m_vocab.split(QRegularExpression("[,;\\n]"), Qt::SkipEmptyParts)) {
+		w = w.trimmed();
+		if (w.size() < 2)
+			continue;
+		QString loose = QRegularExpression::escape(w);
+		loose.replace("\\ ", "[\\s-]?"); // "Studio Space" → StudioSpace
+		const QRegularExpression re("\\b" + loose + "\\b", QRegularExpression::CaseInsensitiveOption |
+										QRegularExpression::UseUnicodePropertiesOption);
+		out.replace(re, w);
+	}
+	return out;
+}
+
 Transcriber::Transcriber(QObject *parent) : QObject(parent) {}
 
 Transcriber::~Transcriber()
@@ -235,6 +259,9 @@ QString Transcriber::run(const float *pcm, size_t n)
 	p.language = lang.constData();
 	p.translate = m_translate;
 	p.no_context = true;
+	const QByteArray prompt = m_vocab.simplified().toUtf8();
+	if (!prompt.isEmpty())
+		p.initial_prompt = prompt.constData();
 	p.single_segment = false;
 	p.print_progress = false;
 	p.print_realtime = false;
@@ -250,7 +277,7 @@ QString Transcriber::run(const float *pcm, size_t n)
 	// Sound labels ("[Musique]", "(applaudissements)") are not words.
 	static const QRegularExpression labels(R"(\[[^\]]*\]|\([^)]*\)|\*[^*]*\*)");
 	text.remove(labels);
-	return text.simplified();
+	return fixSpelling(text.simplified());
 #else
 	Q_UNUSED(pcm);
 	Q_UNUSED(n);
@@ -320,7 +347,11 @@ bool Transcriber::save(const QString &path) const
 	QFile f(path);
 	if (!f.open(QIODevice::WriteOnly))
 		return false;
-	f.write(QJsonDocument(QJsonObject{{"modele", m_model}, {"langue", m_lang}, {"traduire", m_translate}}).toJson());
+	f.write(QJsonDocument(QJsonObject{{"modele", m_model},
+					      {"langue", m_lang},
+					      {"traduire", m_translate},
+					      {"vocabulaire", m_vocab},
+					      {"plateformes", m_captions}}).toJson());
 	return true;
 }
 
@@ -333,5 +364,7 @@ bool Transcriber::load(const QString &path)
 	m_model = o["modele"].toString("base");
 	m_lang = o["langue"].toString("fr");
 	m_translate = o["traduire"].toBool(false);
+	m_vocab = o["vocabulaire"].toString();
+	m_captions = o["plateformes"].toBool(true);
 	return true;
 }

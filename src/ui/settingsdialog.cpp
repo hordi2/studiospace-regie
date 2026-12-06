@@ -145,7 +145,8 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 		{"V", T("Cadrer la vue en aperçu")},      {"C", T("Console audio")},
 		{"H", T("Studio d'habillage")},           {"D", T("Diffusion")},
 		{"R", T("Enregistrer")},                  {"W", T("Multiview")},
-		{"O", T("Modes")},                        {", ", T("Réglages")}};
+		{"O", T("Modes")},                        {", ", T("Réglages")},
+		{"U", T("Réalisateur auto")},             {"S", T("Sous-titres")}};
 	for (int i = 0; i < list.size(); ++i) {
 		grid->addWidget(slbl(list[i].first, "key"), i, 0, Qt::AlignLeft);
 		grid->addWidget(slbl(list[i].second, "muted"), i, 1);

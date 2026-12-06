@@ -3534,5 +3534,225 @@
  "Complétez l'adresse avec l'identifiant et le chemin du flux de la caméra, ex. rtsp://admin:motdepasse@": {
   "en": "Complete the address with the camera's login and stream path, e.g. rtsp://admin:password@",
   "es": "Complete la dirección con el usuario y la ruta del flujo de la cámara, p. ej. rtsp://admin:contraseña@"
+ },
+ "%1 parle → plan large, la caméra tourne": {
+  "en": "%1 speaks → wide shot while the camera turns",
+  "es": "%1 habla → plano general mientras gira la cámara"
+ },
+ "%1 parle → la caméra suit (position %2)": {
+  "en": "%1 speaks → the camera follows (position %2)",
+  "es": "%1 habla → la cámara sigue (posición %2)"
+ },
+ "%1 · position %2": {
+  "en": "%1 · position %2",
+  "es": "%1 · posición %2"
+ },
+ "Plan de coupe pendant que %1 parle": {
+  "en": "Cutaway while %1 speaks",
+  "es": "Plano de corte mientras %1 habla"
+ },
+ "large": {
+  "en": "wide",
+  "es": "general"
+ },
+ "Réalisateur auto · calme": {
+  "en": "Auto director · calm",
+  "es": "Realizador automático · tranquilo"
+ },
+ "Réalisateur auto · normal": {
+  "en": "Auto director · normal",
+  "es": "Realizador automático · normal"
+ },
+ "Réalisateur auto · vif": {
+  "en": "Auto director · lively",
+  "es": "Realizador automático · vivo"
+ },
+ "Réalisation à la main": {
+  "en": "Manual directing",
+  "es": "Realización manual"
+ },
+ "réalisation à la main": {
+  "en": "manual directing",
+  "es": "realización manual"
+ },
+ "réalisateur auto : associez les voix aux plans (Règles)": {
+  "en": "auto director: pair voices with shots (Rules)",
+  "es": "realizador automático: asocie voces y planos (Reglas)"
+ },
+ "sous-titres lancés": {
+  "en": "subtitles started",
+  "es": "subtítulos iniciados"
+ },
+ "sous-titres : téléchargez le modèle (touche S)": {
+  "en": "subtitles: download the model (S key)",
+  "es": "subtítulos: descargue el modelo (tecla S)"
+ },
+ "sous-titres arrêtés": {
+  "en": "subtitles stopped",
+  "es": "subtítulos detenidos"
+ },
+ "Lingala": {
+  "en": "Lingala",
+  "es": "Lingala"
+ },
+ "Swahili": {
+  "en": "Swahili",
+  "es": "Suajili"
+ },
+ "Portugais": {
+  "en": "Portuguese",
+  "es": "Portugués"
+ },
+ "Arabe": {
+  "en": "Arabic",
+  "es": "Árabe"
+ },
+ "Allemand": {
+  "en": "German",
+  "es": "Alemán"
+ },
+ "Reconnaissance sur cet ordinateur · marche sans Internet": {
+  "en": "Recognition on this computer · works without Internet",
+  "es": "Reconocimiento en este ordenador · funciona sin Internet"
+ },
+ "NOMS ET MOTS À BIEN ÉCRIRE": {
+  "en": "NAMES AND WORDS TO SPELL RIGHT",
+  "es": "NOMBRES Y PALABRAS A ESCRIBIR BIEN"
+ },
+ "StudioSpace, Pasteur Mukendi, Gombe, Alléluia…": {
+  "en": "StudioSpace, Pastor Mukendi, Gombe, Hallelujah…",
+  "es": "StudioSpace, Pastor Mukendi, Gombe, Aleluya…"
+ },
+ "Séparés par des virgules. Ils guident la reconnaissance et gardent leur orthographe.": {
+  "en": "Separated by commas. They guide the recognition and keep their spelling.",
+  "es": "Separados por comas. Guían el reconocimiento y conservan su ortografía."
+ },
+ "OÙ LES MONTRER": {
+  "en": "WHERE TO SHOW THEM",
+  "es": "DÓNDE MOSTRARLOS"
+ },
+ "À l'antenne, dans l'image (habillage « Sous-titres »)": {
+  "en": "On air, in the picture (\"Subtitles\" graphic)",
+  "es": "Al aire, en la imagen (grafismo «Subtítulos»)"
+ },
+ "Sur les plateformes : sous-titres que chaque spectateur active (bouton CC de YouTube, Facebook, Twitch…)": {
+  "en": "On the platforms: captions each viewer turns on (CC button on YouTube, Facebook, Twitch…)",
+  "es": "En las plataformas: subtítulos que cada espectador activa (botón CC de YouTube, Facebook, Twitch…)"
+ },
+ "Associer automatiquement": {
+  "en": "Pair automatically",
+  "es": "Asociar automáticamente"
+ },
+ "Chaque voix prend le plan du même nom : caméras avec son, invités, micro nommé comme un plan.": {
+  "en": "Each voice takes the shot with the same name: cameras with sound, guests, a mic named like a shot.",
+  "es": "Cada voz toma el plano del mismo nombre: cámaras con sonido, invitados, micro llamado como un plano."
+ },
+ "QUAND CETTE VOIX PARLE": {
+  "en": "WHEN THIS VOICE SPEAKS",
+  "es": "CUANDO ESTA VOZ HABLA"
+ },
+ "LA CAMÉRA PTZ VA EN": {
+  "en": "THE PTZ CAMERA GOES TO",
+  "es": "LA CÁMARA PTZ VA A"
+ },
+ "Une seule caméra peut filmer plusieurs personnes : elle tourne vers celle qui parle.": {
+  "en": "One camera can film several people: it turns to the one speaking.",
+  "es": "Una sola cámara puede filmar a varias personas: gira hacia quien habla."
+ },
+ "Ce plan n'a pas de caméra PTZ pilotable (réglage dans Caméras PTZ).": {
+  "en": "This shot has no controllable PTZ camera (set it in PTZ cameras).",
+  "es": "Este plano no tiene cámara PTZ controlable (ajústelo en Cámaras PTZ)."
+ },
+ "Voix prioritaire (pasteur, animateur)": {
+  "en": "Priority voice (pastor, host)",
+  "es": "Voz prioritaria (pastor, presentador)"
+ },
+ "Aucune": {
+  "en": "None",
+  "es": "Ninguna"
+ },
+ "Quand elle parle, elle passe à l'antenne même si d'autres parlent aussi.": {
+  "en": "When it speaks, it goes on air even if others speak too.",
+  "es": "Cuando habla, sale al aire aunque otros hablen también."
+ },
+ "RYTHME": {
+  "en": "PACE",
+  "es": "RITMO"
+ },
+ "Calme · culte, interview": {
+  "en": "Calm · service, interview",
+  "es": "Tranquilo · culto, entrevista"
+ },
+ "Normal": {
+  "en": "Normal",
+  "es": "Normal"
+ },
+ "Vif · débat, live": {
+  "en": "Lively · debate, live",
+  "es": "Vivo · debate, directo"
+ },
+ "jamais": {
+  "en": "never",
+  "es": "nunca"
+ },
+ "Plan de coupe quand une personne parle depuis": {
+  "en": "Cutaway when one person has spoken for",
+  "es": "Plano de corte cuando una persona habla desde hace"
+ },
+ "Temps pour que la caméra PTZ tourne": {
+  "en": "Time for the PTZ camera to turn",
+  "es": "Tiempo para que gire la cámara PTZ"
+ },
+ "%1 voix associée(s)": {
+  "en": "%1 voice(s) paired",
+  "es": "%1 voz(ces) asociada(s)"
+ },
+ "Rien de nouveau à associer": {
+  "en": "Nothing new to pair",
+  "es": "Nada nuevo que asociar"
+ },
+ "Sans plan de coupe": {
+  "en": "No cutaway",
+  "es": "Sin plano de corte"
+ },
+ "Plan de coupe toutes les %1 s": {
+  "en": "Cutaway every %1 s",
+  "es": "Plano de corte cada %1 s"
+ },
+ "Quand une personne parle longtemps, un court plan large, puis retour sur elle.": {
+  "en": "When someone speaks for long, a short wide shot, then back to them.",
+  "es": "Cuando alguien habla mucho, un breve plano general y vuelta a esa persona."
+ },
+ "Réalisation": {
+  "en": "Directing",
+  "es": "Realización"
+ },
+ "Sous-titres automatiques (à l'antenne et sur les plateformes)": {
+  "en": "Automatic subtitles (on air and on the platforms)",
+  "es": "Subtítulos automáticos (al aire y en las plataformas)"
+ },
+ "Intelligence": {
+  "en": "Intelligence",
+  "es": "Inteligencia"
+ },
+ "Enregistrer en même temps que le direct": {
+  "en": "Record along with the live",
+  "es": "Grabar a la vez que el directo"
+ },
+ "Règles  (U)": {
+  "en": "Rules  (U)",
+  "es": "Reglas  (U)"
+ },
+ "Culte en direct : versets à l'antenne et en salle, fondus doux, réalisateur auto calme, sous-titres.": {
+  "en": "Live service: verses on air and in the room, soft fades, calm auto director, subtitles.",
+  "es": "Culto en directo: versículos al aire y en la sala, fundidos suaves, realizador automático tranquilo, subtítulos."
+ },
+ "Live réseaux sociaux : coupes rapides, réalisateur auto vif, étiquette direct, sous-titres.": {
+  "en": "Social media live: quick cuts, lively auto director, live tag, subtitles.",
+  "es": "Directo en redes: cortes rápidos, realizador automático vivo, etiqueta directo, subtítulos."
+ },
+ "Débat à plusieurs voix : la caméra suit qui parle, plans de coupe, sous-titres, multiview à côté.": {
+  "en": "Multi-voice debate: the camera follows who speaks, cutaways, subtitles, multiview alongside.",
+  "es": "Debate a varias voces: la cámara sigue a quien habla, planos de corte, subtítulos, multiview al lado."
  }
 }

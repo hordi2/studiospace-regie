@@ -1028,3 +1028,21 @@ void Broadcaster::emitMomentFile(obs_output_t *out, bool vertical)
 	QMetaObject::invokeMethod(self, [self, path, vertical] { emit self->momentFileSaved(path, vertical); },
 				  Qt::QueuedConnection);
 }
+
+int Broadcaster::sendCaption(const QString &text, double seconds)
+{
+	if (!m_streaming || text.trimmed().isEmpty())
+		return 0;
+	// 608 captions hold 32 characters a row: keep the end of long sentences.
+	QString t = text.simplified();
+	if (t.size() > 96)
+		t = "…" + t.right(95);
+	const QByteArray utf8 = t.toUtf8();
+	int n = 0;
+	for (const Destination &d : std::as_const(m_dest))
+		if (d.output && obs_output_active(d.output)) {
+			obs_output_output_caption_text2(d.output, utf8.constData(), seconds);
+			++n;
+		}
+	return n;
+}

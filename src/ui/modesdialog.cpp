@@ -211,6 +211,33 @@ void ModesDialog::buildEditor(int i)
 	connect(tag, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.liveTagWhenLive = on; }); });
 	form->addRow(QString(), tag);
 
+	auto *dirRow = new QHBoxLayout;
+	auto *dir = new QComboBox;
+	for (const char *id : {"manuel", "calme", "normal", "vif"})
+		dir->addItem(Modes::directorLabel(id), id);
+	dir->setCurrentIndex(std::max(0, dir->findData(m.director)));
+	connect(dir, &QComboBox::currentIndexChanged, this,
+		[apply, dir](int) { apply([&](Mode &c) { c.director = dir->currentData().toString(); }); });
+	auto *cut = new QComboBox;
+	cut->addItem(T("Sans plan de coupe"), 0);
+	for (int sec : {15, 25, 40, 60})
+		cut->addItem(QString(T("Plan de coupe toutes les %1 s")).arg(sec), sec);
+	cut->setCurrentIndex(std::max(0, cut->findData(m.cutawayS)));
+	cut->setToolTip(T("Quand une personne parle longtemps, un court plan large, puis retour sur elle."));
+	connect(cut, &QComboBox::currentIndexChanged, this,
+		[apply, cut](int) { apply([&](Mode &c) { c.cutawayS = cut->currentData().toInt(); }); });
+	dirRow->addWidget(dir, 1);
+	dirRow->addWidget(cut, 1);
+	form->addRow(mlbl(T("Réalisation"), "formLabel"), dirRow);
+	auto *subs = new QCheckBox(T("Sous-titres automatiques (à l'antenne et sur les plateformes)"));
+	subs->setChecked(m.subtitles);
+	connect(subs, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.subtitles = on; }); });
+	form->addRow(mlbl(T("Intelligence"), "formLabel"), subs);
+	auto *rec = new QCheckBox(T("Enregistrer en même temps que le direct"));
+	rec->setChecked(m.autoRecord);
+	connect(rec, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.autoRecord = on; }); });
+	form->addRow(QString(), rec);
+
 	auto *quickRow = new QGridLayout;
 	quickRow->setSpacing(6);
 	for (int k = 0; k <= int(GraphicKind::Image); ++k) {

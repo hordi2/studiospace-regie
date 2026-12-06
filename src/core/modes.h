@@ -7,6 +7,8 @@
 class Studio;
 class Broadcaster;
 class Habillage;
+class AutoDirector;
+class Transcriber;
 
 // A working mode of the régie: Studio, Église, Événement, Live, Panel, or one
 // made by the team. All modes share the same look; a mode only changes the
@@ -24,6 +26,11 @@ struct Mode {
 	bool liveTagWhenLive = true; // "En direct" tag while streaming
 	QStringList quick;           // habillage kinds shown first in the régie
 	int videoKbps = 6000;
+	// The AI of the mode, set when the mode is chosen.
+	QString director = "manuel"; // "manuel", or the auto director's pace: "calme", "normal", "vif"
+	int cutawayS = 0;            // auto director: cutaway after this long on one face (0 = never)
+	bool subtitles = false;      // live subtitles start (on air and on the platforms)
+	bool autoRecord = false;     // recording starts with the live
 };
 
 class Modes : public QObject {
@@ -33,6 +40,9 @@ public:
 
 	static QVector<Mode> presets();
 	static QString screensLabel(const QString &screens);
+	static QString directorLabel(const QString &director);
+	// The auto director and the subtitles follow the chosen mode.
+	void setAi(AutoDirector *director, Transcriber *transcriber);
 
 	const QVector<Mode> &list() const { return m_modes; }
 	int currentIndex() const { return m_current; }
@@ -50,9 +60,15 @@ public:
 signals:
 	void currentChanged();
 	void changed();
+	void aiApplied(const QString &summary); // "Réalisateur auto calme · sous-titres lancés"
 
 private:
 	void applyLiveTag();
+	void applyLook(const Mode &m);
+	void applyAi(const Mode &m);
+	AutoDirector *m_director = nullptr;
+	Transcriber *m_transcriber = nullptr;
+	bool m_wasStreaming = false;
 
 	Studio *m_studio;
 	Broadcaster *m_b;

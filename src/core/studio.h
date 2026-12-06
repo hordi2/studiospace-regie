@@ -82,6 +82,7 @@ public:
 	int program() const { return m_program; }
 	// Is this input in the shot on air (alone, or inside a duo / layout)?
 	bool onProgram(obs_source_t *input) const;
+	bool shotShows(int shot, obs_source_t *input) const; // the shot shows this input (alone or in a composition)
 	void setPreview(int i);
 	void cut();              // preview goes on air at once
 	void autoTransition();   // preview goes on air with the current transition

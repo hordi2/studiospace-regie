@@ -3,6 +3,8 @@
 #include "broadcaster.h"
 #include "habillage.h"
 #include "studio.h"
+#include "autodirector.h"
+#include "transcriber.h"
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -21,7 +23,11 @@ QJsonObject toJson(const Mode &m)
 			   {"logo", m.logo},
 			   {"etiquetteDirect", m.liveTagWhenLive},
 			   {"raccourcis", QJsonArray::fromStringList(m.quick)},
-			   {"debitKbps", m.videoKbps}};
+			   {"debitKbps", m.videoKbps},
+			   {"realisateur", m.director},
+			   {"planDeCoupeS", m.cutawayS},
+			   {"sousTitres", m.subtitles},
+			   {"enregistrerAvecDirect", m.autoRecord}};
 }
 
 Mode fromJson(const QJsonObject &o, Mode m)
@@ -40,6 +46,10 @@ Mode fromJson(const QJsonObject &o, Mode m)
 			m.quick << v.toString();
 	}
 	m.videoKbps = o["debitKbps"].toInt(m.videoKbps);
+	m.director = o["realisateur"].toString(m.director);
+	m.cutawayS = o["planDeCoupeS"].toInt(m.cutawayS);
+	m.subtitles = o["sousTitres"].toBool(m.subtitles);
+	m.autoRecord = o["enregistrerAvecDirect"].toBool(m.autoRecord);
 	return m;
 }
 
@@ -59,16 +69,24 @@ QVector<Mode> Modes::presets()
 	m.screens = "un";
 	m.quick = {"nom", "logo", "direct", "soustitre"};
 	m.videoKbps = 6000;
+	m.director = "normal";
+	m.cutawayS = 0;
+	m.subtitles = false;
+	m.autoRecord = true;
 	list << m;
 
 	m.id = "eglise";
 	m.name = "Église";
-	m.description = "Culte en direct : versets à l'antenne et en salle, fondus doux, multiview sur le 2e écran.";
+	m.description = "Culte en direct : versets à l'antenne et en salle, fondus doux, réalisateur auto calme, sous-titres.";
 	m.transition = "fade_transition";
 	m.durationMs = 1200;
 	m.screens = "deux";
 	m.quick = {"verset", "soustitre", "nom", "logo"};
 	m.videoKbps = 6000;
+	m.director = "calme";
+	m.cutawayS = 40;
+	m.subtitles = true;
+	m.autoRecord = true;
 	list << m;
 
 	m.id = "evenement";
@@ -79,28 +97,57 @@ QVector<Mode> Modes::presets()
 	m.screens = "multi";
 	m.quick = {"nom", "defilant", "verset", "logo"};
 	m.videoKbps = 9000;
+	m.director = "manuel";
+	m.cutawayS = 0;
+	m.subtitles = false;
+	m.autoRecord = true;
 	list << m;
 
 	m.id = "live";
 	m.name = "Live";
-	m.description = "Live réseaux sociaux : coupes rapides, étiquette direct, sous-titres.";
+	m.description = "Live réseaux sociaux : coupes rapides, réalisateur auto vif, étiquette direct, sous-titres.";
 	m.transition = "slide_transition";
 	m.durationMs = 500;
 	m.screens = "un";
 	m.quick = {"direct", "soustitre", "defilant", "nom"};
 	m.videoKbps = 6000;
+	m.director = "vif";
+	m.cutawayS = 0;
+	m.subtitles = true;
+	m.autoRecord = false;
 	list << m;
 
 	m.id = "panel";
 	m.name = "Panel";
-	m.description = "Débat à plusieurs voix : un bandeau par intervenant, plans composés, multiview à côté.";
+	m.description = "Débat à plusieurs voix : la caméra suit qui parle, plans de coupe, sous-titres, multiview à côté.";
 	m.transition = "fade_transition";
 	m.durationMs = 600;
 	m.screens = "deux";
 	m.quick = {"nom", "soustitre", "logo", "direct"};
 	m.videoKbps = 6000;
+	m.director = "normal";
+	m.cutawayS = 25;
+	m.subtitles = true;
+	m.autoRecord = true;
 	list << m;
 	return list;
+}
+
+QString Modes::directorLabel(const QString &director)
+{
+	if (director == "calme")
+		return T("Réalisateur auto · calme");
+	if (director == "normal")
+		return T("Réalisateur auto · normal");
+	if (director == "vif")
+		return T("Réalisateur auto · vif");
+	return T("Réalisation à la main");
+}
+
+void Modes::setAi(AutoDirector *director, Transcriber *transcriber)
+{
+	m_director = director;
+	m_transcriber = transcriber;
 }
 
 QString Modes::screensLabel(const QString &screens)
@@ -115,7 +162,13 @@ QString Modes::screensLabel(const QString &screens)
 Modes::Modes(Studio *studio, Broadcaster *broadcaster, Habillage *habillage, QObject *parent)
 	: QObject(parent), m_studio(studio), m_b(broadcaster), m_h(habillage), m_modes(presets())
 {
-	connect(m_b, &Broadcaster::stateChanged, this, &Modes::applyLiveTag);
+	connect(m_b, &Broadcaster::stateChanged, this, [this] {
+		applyLiveTag();
+		// The live just started: record it too when the mode says so.
+		if (m_b->streaming() && !m_wasStreaming && current().autoRecord && !m_b->recording())
+			m_b->startRecording();
+		m_wasStreaming = m_b->streaming();
+	});
 }
 
 void Modes::apply(int i)
@@ -123,7 +176,14 @@ void Modes::apply(int i)
 	if (i < 0 || i >= m_modes.size())
 		return;
 	m_current = i;
-	const Mode &m = m_modes[i];
+	applyLook(m_modes[i]);
+	applyAi(m_modes[i]);
+	emit currentChanged();
+	emit changed();
+}
+
+void Modes::applyLook(const Mode &m)
+{
 	m_studio->setTransition(m.transition);
 	m_studio->setDurationMs(m.durationMs);
 	if (!m_b->streaming())
@@ -134,8 +194,44 @@ void Modes::apply(int i)
 			break;
 		}
 	applyLiveTag();
-	emit currentChanged();
-	emit changed();
+}
+
+void Modes::applyAi(const Mode &m)
+{
+	QStringList done;
+	if (m_director) {
+		if (m.director == "manuel") {
+			if (m_director->enabled()) {
+				m_director->setEnabled(false);
+				done << T("réalisation à la main");
+			}
+		} else {
+			AutoDirector::applyPace(m_director->rules(), m.director);
+			m_director->rules().cutawayMs = m.cutawayS * 1000;
+			if (m_director->rules().voiceShot.isEmpty())
+				m_director->autoPair(); // voices and shots of the same name
+			m_director->rulesChanged();
+			if (!m_director->rules().voiceShot.isEmpty()) {
+				m_director->setEnabled(true);
+				done << directorLabel(m.director);
+			} else {
+				done << T("réalisateur auto : associez les voix aux plans (Règles)");
+			}
+		}
+	}
+	if (m_transcriber) {
+		if (m.subtitles && !m_transcriber->running()) {
+			if (Transcriber::builtIn() && m_transcriber->modelReady() && m_transcriber->start())
+				done << T("sous-titres lancés");
+			else if (Transcriber::builtIn())
+				done << T("sous-titres : téléchargez le modèle (touche S)");
+		} else if (!m.subtitles && m_transcriber->running()) {
+			m_transcriber->stop();
+			done << T("sous-titres arrêtés");
+		}
+	}
+	if (!done.isEmpty())
+		emit aiApplied(done.join(" · "));
 }
 
 void Modes::applyLiveTag()
@@ -156,11 +252,15 @@ void Modes::update(int i, const Mode &m)
 	Mode copy = m;
 	copy.id = m_modes[i].id;
 	copy.builtin = m_modes[i].builtin;
+	const Mode before = m_modes[i];
 	m_modes[i] = copy;
-	if (i == m_current)
-		apply(i);
-	else
-		emit changed();
+	if (i == m_current) {
+		applyLook(copy);
+		if (before.director != copy.director || before.cutawayS != copy.cutawayS || before.subtitles != copy.subtitles)
+			applyAi(copy);
+		emit currentChanged();
+	}
+	emit changed();
 }
 
 int Modes::duplicate(int i)

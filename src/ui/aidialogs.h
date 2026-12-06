@@ -23,6 +23,7 @@ private:
 	Transcriber *m_t;
 	QComboBox *m_model = nullptr, *m_lang = nullptr;
 	QCheckBox *m_translate = nullptr;
+	class QLineEdit *m_vocab = nullptr;
 	QPushButton *m_download = nullptr, *m_start = nullptr;
 	QProgressBar *m_progress = nullptr;
 	QLabel *m_state = nullptr, *m_now = nullptr, *m_last = nullptr;

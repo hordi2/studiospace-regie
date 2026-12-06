@@ -81,6 +81,10 @@ public:
 	bool startStreaming(QString *error = nullptr);
 	void stopStreaming();
 	bool streaming() const { return m_streaming; }
+	// Subtitles inside the live picture (CEA-608 captions): viewers turn them
+	// on with the CC button on YouTube, Facebook, Twitch… Returns how many
+	// platforms got the line.
+	int sendCaption(const QString &text, double seconds = 4.0);
 	qint64 streamMs() const { return m_streaming ? m_streamClock.elapsed() : 0; }
 	int videoKbps() const { return m_videoKbps; }
 	void setVideoKbps(int kbps);

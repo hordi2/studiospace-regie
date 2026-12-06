@@ -632,3 +632,10 @@ bool Studio::onProgram(obs_source_t *input) const
 	const Shot &s = m_shots[m_program];
 	return s.input == input || sceneHas(s.scene, input);
 }
+
+bool Studio::shotShows(int shot, obs_source_t *input) const
+{
+	if (!input || shot < 0 || shot >= m_shots.size())
+		return false;
+	return m_shots[shot].input == input || sceneHas(m_shots[shot].scene, input);
+}

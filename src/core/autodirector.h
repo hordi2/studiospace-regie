@@ -26,7 +26,21 @@ public:
 		int duoMs = 2500;       // two voices this long: wide shot
 		float thresholdDb = -38.0f;
 		bool smooth = true;     // transition (else a cut)
+		// The camera follows: a PTZ camera turns to this position (from 0)
+		// when this voice speaks, so one camera can film several people.
+		QHash<QString, int> voicePreset;
+		int moveMs = 1500;      // time the camera takes to turn before it goes on air
+		QString priorityVoice;  // wins over the others (pastor, host): no wide shot when it speaks
+		int cutawayMs = 0;      // same face this long: a short cutaway to the wide shot (0 = never)
+		int cutawayLenMs = 4000;
 	};
+	// Ready-made timings: "calme", "normal", "vif".
+	static void applyPace(Rules &r, const QString &pace);
+	static QString paceOf(const Rules &r);
+
+	// Pairs every voice with the shot of the same name (cameras with sound,
+	// guests, a micro called like a shot). Returns how many were paired.
+	int autoPair();
 
 	AutoDirector(Studio *studio, AudioMixer *mixer, QObject *parent = nullptr);
 	~AutoDirector() override;
@@ -55,7 +69,8 @@ private:
 	void unlisten();
 	void tick();
 	int shotIndex(const QString &name) const;
-	void take(int shot, const QString &why);
+	void take(int shot, const QString &why, const QString &voice = QString());
+	void goOnAir(int shot, const QString &why);
 
 	Studio *m_studio;
 	AudioMixer *m_mixer;
@@ -67,4 +82,10 @@ private:
 	qint64 m_lastSwitchMs = -100000;
 	qint64 m_duoSinceMs = -1;
 	qint64 m_silenceSinceMs = 0;
+	QString m_onAirVoice;          // whose shot is on air ("" = wide or by hand)
+	qint64 m_voiceSinceMs = -1;    // since when that voice's shot is on air
+	qint64 m_cutawayUntilMs = -1;  // in a cutaway until then
+	qint64 m_pendingUntilMs = -1;  // a camera is turning: no decision until then
+	QHash<obs_source_t *, int> m_camAt; // last position sent to each PTZ camera
+	class Ptz *m_ptz = nullptr;
 };

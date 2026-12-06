@@ -174,7 +174,11 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		m_directorToggle->setChecked(m_director->enabled());
 	});
 	connect(m_transcriber, &Transcriber::partial, this, [this](const QString &t) { showSubtitle(t, false); });
-	connect(m_transcriber, &Transcriber::line, this, [this](const QString &t) { showSubtitle(t, true); });
+	connect(m_transcriber, &Transcriber::line, this, [this](const QString &t) {
+		showSubtitle(t, true);
+		if (m_transcriber->captions())
+			m_broadcaster->sendCaption(t); // CC on the platforms
+	});
 	connect(m_broadcaster, &Broadcaster::stateChanged, this, [this] {
 		// While recording, the subtitles also go to an .srt next to the video.
 		QString srt;
@@ -215,6 +219,11 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		applyScreens();
 	});
 	connect(m_modes, &Modes::changed, this, &RegieWindow::refreshMode);
+	connect(m_modes, &Modes::aiApplied, this, [this](const QString &summary) {
+		if (m_modes->current().subtitles)
+			m_subtitlesOnAir = true;
+		m_directorInfo->setText(T("Mode ") + T(m_modes->current().name) + " : " + summary);
+	});
 	refreshMode();
 	QTimer::singleShot(0, this, &RegieWindow::applyScreens);
 
@@ -539,7 +548,7 @@ QWidget *RegieWindow::buildDirectorPanel()
 	pv->addWidget(m_directorInfo);
 	pv->addStretch();
 	auto *aiRow = new QHBoxLayout;
-	auto *rules = new QPushButton(T("Règles"));
+	auto *rules = new QPushButton(T("Règles  (U)"));
 	rules->setObjectName("markerAlt");
 	rules->setCursor(Qt::PointingHandCursor);
 	connect(rules, &QPushButton::clicked, this, [this] {
@@ -1200,6 +1209,9 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openMontage();
 	} else if (k == Qt::Key_S) {
 		openSubtitles();
+	} else if (k == Qt::Key_U) {
+		DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
+		dlg.exec();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
 	} else if (k == Qt::Key_A) {

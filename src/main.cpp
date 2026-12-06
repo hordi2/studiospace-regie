@@ -65,6 +65,9 @@ int main(int argc, char **argv)
 	QCommandLineOption vertOn("vertical", "Allume l'image verticale 9:16 au démarrage (tests).");
 	QCommandLineOption deskTest("console-test", "Branche la console de test : 4 entrées, dont 2 sur des pistes séparées (tests).");
 	QCommandLineOption ptzTest("ptz-test", "Envoie des commandes VISCA sur IP à 127.0.0.1:port puis quitte (tests).", "port");
+	QCommandLineOption followOpt("suivi", "Avec --realisateur-test : la caméra du plan 2 est une PTZ (VISCA sur 127.0.0.1:port) qui suit les entrées 1 et 2 (tests).", "port");
+	QCommandLineOption captionOpt("legende", "Avec --direct-test : envoie ce texte en sous-titres CC toutes les 2 secondes (tests).", "texte");
+	QCommandLineOption modeOpt("mode", "Choisit ce mode au démarrage, avec son réalisateur auto et ses sous-titres (studio, eglise, evenement, live, panel).", "id");
 	QCommandLineOption dirTest("realisateur-test", "Réalisateur auto sur la console de test pendant n secondes, puis quitte (tests).", "n");
 	QCommandLineOption sttTest("transcrire-test", "Transcrit un fichier WAV 16 kHz mono float avec le modèle donné par --modele, puis quitte (tests).", "wav");
 	QCommandLineOption sttModel("modele", "Fichier du modèle de reconnaissance (tests).", "fichier");
@@ -84,6 +87,9 @@ int main(int argc, char **argv)
 	QCommandLineOption netTest("reseau-test", "Mesure l'envoi (ou prend v Mb/s si v > 0) et affiche la qualité conseillée pour les destinations de --serveurs (tests).", "v");
 	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
 	cli.addOptions({cutTest, netTest, camSearch});
+	cli.addOption(followOpt);
+	cli.addOption(captionOpt);
+	cli.addOption(modeOpt);
 	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt, scriptTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
@@ -214,7 +220,7 @@ int main(int argc, char **argv)
 	if (cli.isSet(vertOn))
 		vertical->setEnabled(true);
 	broadcaster->setVertical(vertical);
-	if (cli.isSet(deskTest) || cli.isSet(recTest) || cli.isSet(dirTest) || cli.isSet(liveTest)) {
+	if (cli.isSet(deskTest) || cli.isSet(recTest) || cli.isSet(dirTest) || cli.isSet(followOpt) || cli.isSet(liveTest)) {
 		// Inputs 1 and 2 of the test desk also go alone on tracks 2 and 3.
 		const int first = int(mixer->mics().size());
 		if (mixer->addDeskInputs(desk::testDeviceName(), {0, 1, 2, 3}, false) == 4) {
@@ -231,6 +237,33 @@ int main(int argc, char **argv)
 	const QString directorPath = QFileInfo(projectPath).absolutePath() + "/realisateur.json";
 	if (!useDemo)
 		director->load(directorPath);
+	if (cli.isSet(dirTest) || cli.isSet(followOpt)) {
+		// Input n of the test desk calls shot n+1; shot 1 is the wide shot.
+		auto &r = director->rules();
+		const auto &shots = studio->shots();
+		for (int i = 0; i < 4 && i + 1 < shots.size(); ++i)
+			r.voiceShot[QString(T("Entrée %1")).arg(i + 1)] = shots[i + 1].name;
+		r.wideShot = shots.isEmpty() ? QString() : shots[0].name;
+		r.minShotMs = 1500;
+		if (cli.isSet(followOpt) && shots.size() > 1) {
+			// One PTZ camera films inputs 1 and 2: it turns to the one speaking.
+			Ptz::setSettings(shots[1].input, {PtzSettings::ViscaIp, "127.0.0.1", cli.value(followOpt).toInt()});
+			r.voiceShot[QString(T("Entrée %1")).arg(2)] = shots[1].name;
+			r.voicePreset[QString(T("Entrée %1")).arg(1)] = 0;
+			r.voicePreset[QString(T("Entrée %1")).arg(2)] = 1;
+			r.moveMs = 1000;
+		}
+	}
+	modes->setAi(director, transcriber); // from now on, choosing a mode sets the AI too
+	if (cli.isSet(modeOpt)) {
+		QObject::connect(modes, &Modes::aiApplied, modes, [](const QString &s) {
+			printf("mode : %s\n", qPrintable(s));
+			fflush(stdout);
+		});
+		for (int i = 0; i < modes->list().size(); ++i)
+			if (modes->list()[i].id == cli.value(modeOpt))
+				modes->apply(i);
+	}
 	broadcaster->setRecordTracks(mixer->usedTracks());
 	QObject::connect(mixer, &AudioMixer::changed, broadcaster,
 			 [mixer, broadcaster] { broadcaster->setRecordTracks(mixer->usedTracks()); });
@@ -265,13 +298,6 @@ int main(int argc, char **argv)
 
 	int code = 0;
 	if (cli.isSet(dirTest)) {
-		// Input n of the test desk calls shot n+1; shot 1 is the wide shot.
-		auto &r = director->rules();
-		const auto &shots = studio->shots();
-		for (int i = 0; i < 4 && i + 1 < shots.size(); ++i)
-			r.voiceShot[QString(T("Entrée %1")).arg(i + 1)] = shots[i + 1].name;
-		r.wideShot = shots.isEmpty() ? QString() : shots[0].name;
-		r.minShotMs = 1500;
 		QObject::connect(director, &AutoDirector::decided, director, [studio](const QString &why) {
 			printf("%s  (antenne : %s)\n", qPrintable(why), qPrintable(studio->shots()[studio->program()].name));
 			fflush(stdout);
@@ -512,8 +538,14 @@ int main(int argc, char **argv)
 			int n = 0;
 			QStringList cutLog; // states seen around the cut and the comeback
 			int cutStep = 0;
+			qint64 nextCaption = 1000;
+			int captionsSent = 0;
 			while (t.elapsed() < secs * 1000) {
 				QCoreApplication::processEvents();
+				if (cli.isSet(captionOpt) && t.elapsed() > nextCaption) {
+					nextCaption += 2000;
+					captionsSent += broadcaster->sendCaption(QString("%1 %2").arg(cli.value(captionOpt)).arg(nextCaption / 2000), 1.8);
+				}
 				if (cli.isSet(cutTest) && broadcaster->destinations().size() > 1) {
 					auto states = [&] {
 						QStringList l;
@@ -560,6 +592,8 @@ int main(int argc, char **argv)
 				       d.output ? obs_output_get_frames_dropped(d.output) : 0);
 			}
 			printf("]}\n");
+			if (cli.isSet(captionOpt))
+				printf("sous-titres CC envoyes : %d\n", captionsSent);
 			for (const QString &l : cutLog)
 				printf("%s\n", qPrintable(l));
 			fflush(stdout);
