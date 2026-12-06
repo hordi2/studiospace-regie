@@ -4562,5 +4562,161 @@
  "Le design du verset, en grand": {
   "en": "The verse design, large",
   "es": "El diseño del versículo, en grande"
+ },
+ "Mot par mot, en fondu": {
+  "en": "Word by word, fading in",
+  "es": "Palabra por palabra, en fundido"
+ },
+ "Les mots montent": {
+  "en": "Words rise",
+  "es": "Las palabras suben"
+ },
+ "Les mots descendent": {
+  "en": "Words drop down",
+  "es": "Las palabras bajan"
+ },
+ "Les mots arrivent de la gauche": {
+  "en": "Words come from the left",
+  "es": "Las palabras llegan por la izquierda"
+ },
+ "Les mots arrivent de la droite": {
+  "en": "Words come from the right",
+  "es": "Las palabras llegan por la derecha"
+ },
+ "Les mots grandissent": {
+  "en": "Words grow",
+  "es": "Las palabras crecen"
+ },
+ "Les mots rétrécissent": {
+  "en": "Words shrink in",
+  "es": "Las palabras se encogen"
+ },
+ "Les mots rebondissent": {
+  "en": "Words bounce",
+  "es": "Las palabras rebotan"
+ },
+ "Les mots pivotent": {
+  "en": "Words rotate",
+  "es": "Las palabras giran"
+ },
+ "Vague de mots": {
+  "en": "Wave of words",
+  "es": "Ola de palabras"
+ },
+ "Mots dans le désordre": {
+  "en": "Words in random order",
+  "es": "Palabras en desorden"
+ },
+ "Du centre vers les bords": {
+  "en": "From the centre outwards",
+  "es": "Del centro hacia los bordes"
+ },
+ "Surligneur": {
+  "en": "Highlighter",
+  "es": "Marcador"
+ },
+ "Les mots s'allument en couleur": {
+  "en": "Words light up in colour",
+  "es": "Las palabras se encienden en color"
+ },
+ "Les mots se rejoignent": {
+  "en": "Words come together",
+  "es": "Las palabras se juntan"
+ },
+ "Lettre par lettre": {
+  "en": "Letter by letter",
+  "es": "Letra por letra"
+ },
+ "Les lettres tombent": {
+  "en": "Letters fall",
+  "es": "Las letras caen"
+ },
+ "Les lettres se rassemblent": {
+  "en": "Letters gather",
+  "es": "Las letras se reúnen"
+ },
+ "Ligne par ligne, en glissant": {
+  "en": "Line by line, sliding",
+  "es": "Línea por línea, deslizando"
+ },
+ "Ligne par ligne, par le bas": {
+  "en": "Line by line, from below",
+  "es": "Línea por línea, desde abajo"
+ },
+ "Classique 4:3": {
+  "en": "Classic 4:3",
+  "es": "Clásico 4:3"
+ },
+ "Position et taille : glissez le graphique dans l'aperçu, molette = taille, Maj + molette = rotation.": {
+  "en": "Position and size: drag the graphic in the preview, wheel = size, Shift + wheel = rotation.",
+  "es": "Posición y tamaño: arrastre el gráfico en la vista previa, rueda = tamaño, Mayús + rueda = rotación."
+ },
+ "Gauche / droite": {
+  "en": "Left / right",
+  "es": "Izquierda / derecha"
+ },
+ "Haut / bas": {
+  "en": "Up / down",
+  "es": "Arriba / abajo"
+ },
+ "Rotation": {
+  "en": "Rotation",
+  "es": "Rotación"
+ },
+ "Rétablir la place d'origine": {
+  "en": "Restore original position",
+  "es": "Restablecer la posición original"
+ },
+ "Celui du modèle (avec vos couleurs)": {
+  "en": "The template's (with your colours)",
+  "es": "El de la plantilla (con sus colores)"
+ },
+ "Couleur unie": {
+  "en": "Solid colour",
+  "es": "Color sólido"
+ },
+ "Dégradé (fond 1 → fond 2)": {
+  "en": "Gradient (background 1 → background 2)",
+  "es": "Degradado (fondo 1 → fondo 2)"
+ },
+ "Transparent": {
+  "en": "Transparent",
+  "es": "Transparente"
+ },
+ "Fond de la carte": {
+  "en": "Card background",
+  "es": "Fondo de la tarjeta"
+ },
+ "Image du fond": {
+  "en": "Background image",
+  "es": "Imagen de fondo"
+ },
+ "Cliquez pour choisir une couleur. Clic droit : celle du modèle.": {
+  "en": "Click to pick a colour. Right-click: the template's colour.",
+  "es": "Haga clic para elegir un color. Clic derecho: el de la plantilla."
+ },
+ "Le texte reste lisible : si une couleur se lit mal sur le fond, il passe en blanc ou en foncé tout seul.": {
+  "en": "Text stays readable: if a colour is hard to read on the background, it switches to white or dark by itself.",
+  "es": "El texto sigue legible: si un color se lee mal sobre el fondo, pasa solo a blanco u oscuro."
+ },
+ "Celle du modèle": {
+  "en": "The template's",
+  "es": "La de la plantilla"
+ },
+ "Police": {
+  "en": "Font",
+  "es": "Fuente"
+ },
+ "Durées": {
+  "en": "Durations",
+  "es": "Duraciones"
+ },
+ "Tout rétablir par défaut": {
+  "en": "Reset everything to default",
+  "es": "Restablecer todo por defecto"
+ },
+ "Couleurs, fond, police, durées, place, taille et animations du texte d'origine": {
+  "en": "Original colours, background, font, durations, position, size and text animations",
+  "es": "Colores, fondo, fuente, duraciones, posición, tamaño y animaciones del texto originales"
  }
 }

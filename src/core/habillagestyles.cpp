@@ -66,10 +66,287 @@ double wrapHeight(const QString &text, const QFont &f, double width, int *lines)
 	return h;
 }
 
+namespace {
+QString g_tmId;
+double g_tmProg = 1;
+bool g_tmIn = true;
+
+double clampd(double a) { return std::clamp(a, 0.0, 1.0); }
+double eOut(double a) { return 1 - std::pow(1 - clampd(a), 3); }
+double backOut(double a)
+{
+	a = clampd(a);
+	const double c1 = 1.70158, c3 = c1 + 1;
+	return 1 + c3 * std::pow(a - 1, 3) + c1 * std::pow(a - 1, 2);
+}
+double bounceOut(double x)
+{
+	x = clampd(x);
+	const double n1 = 7.5625, d1 = 2.75;
+	if (x < 1 / d1)
+		return n1 * x * x;
+	if (x < 2 / d1) {
+		x -= 1.5 / d1;
+		return n1 * x * x + 0.75;
+	}
+	if (x < 2.5 / d1) {
+		x -= 2.25 / d1;
+		return n1 * x * x + 0.9375;
+	}
+	x -= 2.625 / d1;
+	return n1 * x * x + 0.984375;
+}
+uint32_t hash(uint32_t x)
+{
+	x ^= x >> 16;
+	x *= 0x7feb352d;
+	x ^= x >> 15;
+	x *= 0x846ca68b;
+	x ^= x >> 16;
+	return x;
+}
+
+enum class Unit { Word, Letter, Line };
+Unit unitOf(const QString &id)
+{
+	if (id.startsWith("lettres") || id == "machine" || id == "espacement")
+		return Unit::Letter;
+	if (id.startsWith("lignes"))
+		return Unit::Line;
+	return Unit::Word;
+}
+
+// Text drawn piece by piece: each word (or letter, or line) has its own
+// moment and its own movement.
+void drawMoving(QPainter &p, const QString &text, const QFont &f, const QRectF &box, bool center, double opacity)
+{
+	QTextLayout layout(text, f);
+	QTextOption opt;
+	opt.setAlignment(center ? Qt::AlignHCenter : Qt::AlignLeft);
+	opt.setWrapMode(QTextOption::WordWrap);
+	layout.setTextOption(opt);
+	layout.beginLayout();
+	const double lh = QFontMetricsF(f).lineSpacing();
+	double y = 0;
+	struct Piece {
+		QString s;
+		QRectF r; // in box coordinates
+		int line;
+	};
+	QVector<Piece> pieces;
+	const Unit unit = unitOf(g_tmId);
+	int lineNo = 0;
+	QVector<QTextLine> lines;
+	while (true) {
+		QTextLine line = layout.createLine();
+		if (!line.isValid())
+			break;
+		line.setLineWidth(box.width());
+		line.setPosition(QPointF(0, y));
+		y += lh;
+		lines << line;
+	}
+	layout.endLayout();
+	for (const QTextLine &line : lines) {
+		const int a = line.textStart(), b = a + line.textLength();
+		if (unit == Unit::Line) {
+			const QString s = text.mid(a, b - a).trimmed();
+			const int lead = text.mid(a, b - a).indexOf(s);
+			const double x0 = line.cursorToX(a + std::max(0, lead));
+			pieces.push_back({s, QRectF(x0, line.y(), line.naturalTextWidth(), lh), lineNo});
+		} else {
+			int i = a;
+			while (i < b) {
+				if (text[i].isSpace()) {
+					++i;
+					continue;
+				}
+				int j = i + 1;
+				if (unit == Unit::Word)
+					while (j < b && !text[j].isSpace())
+						++j;
+				const double x0 = line.cursorToX(i), x1 = line.cursorToX(j);
+				pieces.push_back({text.mid(i, j - i), QRectF(x0, line.y(), x1 - x0, lh), lineNo});
+				i = j;
+			}
+		}
+		++lineNo;
+	}
+	const int n = int(pieces.size());
+	if (!n)
+		return;
+	const QString id = g_tmId.isEmpty() ? QStringLiteral("fondu_mots") : g_tmId;
+	// Order in which the pieces move.
+	QVector<double> order(n);
+	for (int i = 0; i < n; ++i) {
+		double k = double(i) / std::max(1, n - 1);
+		if (id == "aleatoire")
+			k = (hash(uint32_t(i) * 2654435761u + 7) % 1000) / 999.0;
+		else if (id == "centre")
+			k = std::abs(i - (n - 1) / 2.0) / std::max(1.0, (n - 1) / 2.0);
+		order[i] = k;
+	}
+	const double spread = unit == Unit::Line ? 0.55 : (unit == Unit::Letter ? 0.8 : 0.7);
+	const QFontMetricsF fm(f);
+	const QColor textColor = p.pen().color();
+	const QColor accent = pick(Role::Accent, kBlue);
+	p.save();
+	p.setFont(f);
+	for (int i = 0; i < n; ++i) {
+		const Piece &pc = pieces[i];
+		// This piece's own progress, 0 = not there, 1 = in place.
+		double u;
+		if (g_tmIn)
+			u = clampd((g_tmProg * (1 + spread) - order[i] * spread));
+		else // going out: the first pieces leave first
+			u = 1 - clampd(((1 - g_tmProg) * (1 + spread) - order[i] * spread));
+		if (u <= 0)
+			continue;
+		const double e = eOut(u);
+		const QPointF base(box.left() + pc.r.left(), box.top() + pc.r.top() + fm.ascent());
+		const QPointF mid(box.left() + pc.r.center().x(), box.top() + pc.r.center().y());
+		double op = e, dx = 0, dy = 0, sc = 1, rot = 0, spacing = 0;
+		QColor col = textColor;
+		bool clipLine = false;
+		if (id == "montent") {
+			dy = (1 - e) * lh * 0.7;
+		} else if (id == "descendent") {
+			dy = -(1 - e) * lh * 0.7;
+		} else if (id == "gauche") {
+			dx = -(1 - e) * lh * 1.2;
+		} else if (id == "droite") {
+			dx = (1 - e) * lh * 1.2;
+		} else if (id == "zoom") {
+			sc = 0.2 + 0.8 * backOut(u);
+			op = std::min(1.0, u * 2.5);
+		} else if (id == "retrecir") {
+			sc = 1 + (1 - e) * 1.4;
+			op = e;
+		} else if (id == "rebond") {
+			dy = -(1 - bounceOut(u)) * lh * 1.1;
+			op = std::min(1.0, u * 4);
+		} else if (id == "rotation") {
+			rot = -(1 - e) * 35;
+			op = e;
+		} else if (id == "vague") {
+			dy = (1 - e) * lh * 0.5 - std::sin(u * 3.14159) * lh * 0.3;
+		} else if (id == "lettres_fondu" || id == "aleatoire" || id == "centre") {
+			op = e;
+		} else if (id == "machine") {
+			op = u > 0.35 ? 1 : 0;
+		} else if (id == "lettres_tombent") {
+			dy = -(1 - bounceOut(u)) * lh * 0.9;
+			op = std::min(1.0, u * 3);
+		} else if (id == "lignes_glissent") {
+			dx = -(1 - e) * lh * 2.5;
+		} else if (id == "lignes_masque") {
+			dy = (1 - e) * lh;
+			op = 1;
+			clipLine = true;
+		} else if (id == "surligneur") {
+			// a coloured bar sweeps the word, the word stays behind it
+			const QRectF wr(box.left() + pc.r.left() - 4, box.top() + pc.r.top() + lh * 0.12, pc.r.width() + 8, lh * 0.8);
+			const double grow = clampd(u * 2), shrink = clampd(u * 2 - 1);
+			if (shrink < 1) {
+				p.setPen(Qt::NoPen);
+				p.setBrush(accent);
+				p.drawRect(QRectF(wr.left() + wr.width() * shrink, wr.top(), wr.width() * (grow - shrink), wr.height()));
+			}
+			op = shrink > 0 ? 1 : 0;
+		} else if (id == "couleur") {
+			op = std::min(1.0, u * 3);
+			const double k = clampd(u * 1.4 - 0.4);
+			col = QColor::fromRgbF(accent.redF() + (textColor.redF() - accent.redF()) * k,
+					       accent.greenF() + (textColor.greenF() - accent.greenF()) * k,
+					       accent.blueF() + (textColor.blueF() - accent.blueF()) * k, textColor.alphaF());
+		} else if (id == "espacement") {
+			dx = (order[i] - 0.5) * (1 - e) * lh * 6;
+			op = e;
+		} else if (id == "flou") { // soft: several faint copies coming together
+			op = e;
+			spacing = (1 - e);
+		} else { // fondu_mots
+			op = e;
+			dy = (1 - e) * lh * 0.15;
+		}
+		if (op <= 0)
+			continue;
+		p.save();
+		p.setOpacity(p.opacity() * opacity * op);
+		if (clipLine)
+			p.setClipRect(QRectF(box.left() - 8, box.top() + pc.r.top(), box.width() + 16, lh), Qt::IntersectClip);
+		p.translate(dx, dy);
+		if (sc != 1 || rot != 0) {
+			p.translate(mid);
+			p.rotate(rot);
+			p.scale(sc, sc);
+			p.translate(-mid);
+		}
+		p.setPen(col);
+		if (spacing > 0) {
+			const double d = spacing * lh * 0.35;
+			p.setOpacity(p.opacity() * 0.4);
+			p.drawText(base + QPointF(-d, 0), pc.s);
+			p.drawText(base + QPointF(d, 0), pc.s);
+			p.setOpacity(p.opacity() / 0.4);
+		}
+		p.drawText(base, pc.s);
+		p.restore();
+	}
+	p.restore();
+}
+} // namespace
+
+const QVector<TextAnim> &textAnimations()
+{
+	static const QVector<TextAnim> list = {
+		{"", T("Mot par mot, en fondu")},
+		{"montent", T("Les mots montent")},
+		{"descendent", T("Les mots descendent")},
+		{"gauche", T("Les mots arrivent de la gauche")},
+		{"droite", T("Les mots arrivent de la droite")},
+		{"zoom", T("Les mots grandissent")},
+		{"retrecir", T("Les mots rétrécissent")},
+		{"rebond", T("Les mots rebondissent")},
+		{"rotation", T("Les mots pivotent")},
+		{"vague", T("Vague de mots")},
+		{"aleatoire", T("Mots dans le désordre")},
+		{"centre", T("Du centre vers les bords")},
+		{"surligneur", T("Surligneur")},
+		{"couleur", T("Les mots s'allument en couleur")},
+		{"flou", T("Les mots se rejoignent")},
+		{"lettres_fondu", T("Lettre par lettre")},
+		{"machine", T("Machine à écrire")},
+		{"lettres_tombent", T("Les lettres tombent")},
+		{"espacement", T("Les lettres se rassemblent")},
+		{"lignes_glissent", T("Ligne par ligne, en glissant")},
+		{"lignes_masque", T("Ligne par ligne, par le bas")},
+	};
+	return list;
+}
+
+void setTextMotion(const QString &id, double progress, bool entering)
+{
+	g_tmId = id;
+	g_tmProg = std::clamp(progress, 0.0, 1.0);
+	g_tmIn = entering;
+}
+
+void clearTextMotion()
+{
+	g_tmId.clear();
+	g_tmProg = 1;
+}
+
 void drawWrapped(QPainter &p, const QString &text, const QFont &f, const QRectF &box, bool center, const Reveal &r)
 {
 	if (r.opacity <= 0 || r.chars <= 0 || r.lines <= 0)
 		return;
+	if (g_tmProg < 1 && r.chars >= 1 && r.lines >= 1) {
+		if (g_tmProg > 0 || !g_tmIn)
+			drawMoving(p, text, f, box, center, r.opacity);
+		return;
+	}
 	QTextLayout layout(text, f);
 	QTextOption opt;
 	opt.setAlignment(center ? Qt::AlignHCenter : Qt::AlignLeft);
@@ -236,7 +513,7 @@ bool Perso::isEmpty() const
 {
 	return !fill.isValid() && !fill2.isValid() && !accent.isValid() && !accent2.isValid() && !light.isValid() &&
 	       !text.isValid() && !ref.isValid() && fond.isEmpty() && icone.isEmpty() && police.isEmpty() && echelle == 100 &&
-	       dx == 0 && dy == 0 && msIn == 0 && msOut == 0;
+	       dx == 0 && dy == 0 && angle == 0 && msIn == 0 && msOut == 0;
 }
 
 QJsonObject Perso::toJson() const
@@ -267,6 +544,8 @@ QJsonObject Perso::toJson() const
 		o["dx"] = dx;
 	if (dy)
 		o["dy"] = dy;
+	if (angle)
+		o["angle"] = angle;
 	if (msIn)
 		o["msEntree"] = msIn;
 	if (msOut)
@@ -292,6 +571,7 @@ Perso Perso::fromJson(const QJsonObject &o)
 	p.echelle = o["echelle"].toInt(100);
 	p.dx = o["dx"].toInt();
 	p.dy = o["dy"].toInt();
+	p.angle = o["angle"].toInt();
 	p.msIn = o["msEntree"].toInt();
 	p.msOut = o["msSortie"].toInt();
 	return p;
@@ -633,7 +913,11 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 {
 	if (isVerseDesign(lookId))
 		return paintVerseDesign(p, lookId, g, W, bottom, s, rv);
-	const VerseLook &L = verseLook(lookId);
+	VerseLook L = verseLook(lookId); // with the team's colours
+	L.card = pick(Role::Fill, L.card);
+	L.accent = pick(Role::Accent, L.accent);
+	L.text = pick(Role::Text, L.text);
+	L.ref = pick(Role::Ref, L.ref);
 	const double cw = std::min(1560 * s, W - 160 * s);
 	const double x0 = (W - cw) / 2;
 	const QString ref = g.title.toUpper();
@@ -644,6 +928,12 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		p->setPen(Qt::NoPen);
 		p->setBrush(c);
 		p->drawRoundedRect(r, radius, radius);
+	};
+	// The card itself follows the team's choice: colour, gradient, image or none.
+	auto cardFill = [&](const QRectF &r, double radius) {
+		QPainterPath path;
+		path.addRoundedRect(r, radius, radius);
+		fillShape(*p, path, withAlpha(L.card, L.alpha));
 	};
 	switch (L.shape) {
 	case 1: { // pill: reference chip, then the text
@@ -657,7 +947,7 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		const QRectF box(x0, bottom - h, cw, h);
 		if (!p)
 			return box;
-		fill(box, std::min(h / 2, 56 * s), withAlpha(L.card, L.alpha));
+		cardFill(box, std::min(h / 2, 56 * s));
 		if (chipW > 0) {
 			const QRectF chip(box.left() + 20 * s, box.center().y() - 26 * s, chipW, 52 * s);
 			fill(chip, 26 * s, L.accent);
@@ -679,9 +969,7 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		const QRectF box(0, bottom - h, W, h);
 		if (!p)
 			return box;
-		p->setPen(Qt::NoPen);
-		p->setBrush(withAlpha(L.card, L.alpha));
-		p->drawRect(box);
+		cardFill(box, 0);
 		QPainterPath block;
 		block.moveTo(box.left(), box.top());
 		block.lineTo(box.left() + blockW + 40 * s, box.top());
@@ -735,7 +1023,7 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		const QRectF box(x0, bottom - h, cw, h);
 		if (!p)
 			return box;
-		fill(box, 28 * s, withAlpha(L.card, L.alpha));
+		cardFill(box, 28 * s);
 		p->save();
 		p->setClipRect(QRectF(box.left(), box.top(), blockW, h), Qt::IntersectClip);
 		fill(box, 28 * s, L.accent);
@@ -762,7 +1050,7 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		const QRectF box(x0, bottom - h, cw, h);
 		if (!p)
 			return box;
-		fill(box, 26 * s, withAlpha(L.card, L.alpha));
+		cardFill(box, 26 * s);
 		p->save();
 		p->setClipRect(QRectF(box.left(), box.top(), cw, strip), Qt::IntersectClip);
 		fill(box, 26 * s, L.accent);
@@ -785,7 +1073,7 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 		const QRectF box(x0, bottom - h, cw, h);
 		if (!p)
 			return box;
-		fill(box, 34 * s, withAlpha(L.card, L.alpha));
+		cardFill(box, 34 * s);
 		p->setPen(L.text);
 		drawWrapped(*p, g.text, tf, QRectF(box.left() + padX, box.top() + 40 * s, cw - 2 * padX, th), true, rv);
 		const double y = box.top() + 40 * s + th + 22 * s;
@@ -817,12 +1105,12 @@ QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, dou
 			p->translate(-box.center());
 		}
 		if (L.shape == 8) {
-			fill(box, 26 * s, withAlpha(L.card, L.alpha));
+			cardFill(box, 26 * s);
 			p->setPen(QPen(L.accent, 3.5 * s));
 			p->setBrush(Qt::NoBrush);
 			p->drawRoundedRect(box.adjusted(1.75 * s, 1.75 * s, -1.75 * s, -1.75 * s), 25 * s, 25 * s);
 		} else {
-			fill(box, 30 * s, withAlpha(L.card, L.alpha));
+			cardFill(box, 30 * s);
 		}
 		if (L.shape == 0)
 			fill(QRectF(box.left() + 28 * s, box.top() + 38 * s, 9 * s, h - 76 * s), 4.5 * s, L.accent);

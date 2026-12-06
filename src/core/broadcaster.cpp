@@ -167,11 +167,12 @@ Vertical *Broadcaster::formatPicture(const QString &format)
 {
 	if (format == "9:16")
 		return m_vertical;
-	if (!m_vertical || (format != "1:1" && format != "4:5"))
+	if (!m_vertical || (format != "1:1" && format != "4:5" && format != "4:3"))
 		return nullptr;
 	Vertical *&v = m_formats[format];
 	if (!v) {
-		v = m_vertical->sibling(format == "1:1" ? 1 : 4, format == "1:1" ? 1 : 5, this);
+		const int rw = format == "1:1" ? 1 : 4, rh = format == "1:1" ? 1 : (format == "4:3" ? 3 : 5);
+		v = m_vertical->sibling(rw, rh, this);
 		// Same framing as the 9:16 picture, chosen once in « Vertical ».
 		connect(m_vertical, &Vertical::changed, v, [this, v] { v->setFraming(m_vertical->framing()); });
 	}

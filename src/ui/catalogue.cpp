@@ -222,6 +222,30 @@ int writeDesigns(Habillage *h, const QString &dir, const QImage &backdrop)
 			count += save(img, QString("%1/designs/salle/%2.png").arg(dir).arg(++n, 2, 10, QChar('0')));
 		}
 	}
+	// Every picture shape: the verse (with its subtitles under it) adapts.
+	{
+		const QStringList ids = {"aurore", "duo", "nuit_puce", "medaille_bleue", "billet", "bandeau_plein",
+					 "grand_titre", "citation"};
+		const QVector<QSize> shapes = {QSize(1920, 1080), QSize(1080, 1920), QSize(1440, 1080), QSize(1080, 1080),
+					       QSize(1080, 1350)};
+		const QStringList names = {"16x9", "9x16", "4x3", "1x1", "4x5"};
+		Graphic sub = Habillage::example(GraphicKind::Subtitle);
+		sub.text = "Nous allons lire ensemble le verset du jour.";
+		sub.onAir = true;
+		for (int f = 0; f < shapes.size(); ++f)
+			for (int i = 0; i < ids.size(); ++i) {
+				Graphic g = v;
+				g.style = ids[i];
+				h->setFixedClock(1.7);
+				QImage img = canvasWith(shapes[f], backdrop);
+				{
+					QPainter p(&img);
+					h->paintOne(p, shapes[f], sub, 1);
+					h->paintOne(p, shapes[f], g, 1);
+				}
+				count += save(img, QString("%1/designs/formats/%2_%3.png").arg(dir, names[f]).arg(i + 1));
+			}
+	}
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_SANS_CLIP")) {
 		h->setFixedClock(-1);
 		printf("designs : %d images dans %s\n", count, qPrintable(dir));

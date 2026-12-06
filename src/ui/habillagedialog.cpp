@@ -21,6 +21,7 @@
 #include <QRegularExpression>
 #include <QStyle>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -34,8 +35,17 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QIcon>
+#include <QPixmap>
+#include <QAbstractSpinBox>
+#include <QCoreApplication>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <QColorDialog>
+#include <QFontDatabase>
+#include <QSpinBox>
+#include <functional>
 
 static QLabel *lbl(const QString &text, const char *name)
 {
@@ -66,8 +76,48 @@ public:
 	}
 	// Plays the selected graphic's entrance, holds it, then its exit.
 	void replay() { m_replay.start(); }
+	// Dragging the graphic in the preview moves it; the wheel makes it bigger
+	// or smaller, Shift + wheel turns it. Moves are in pixels of a 1080 picture.
+	std::function<void(double dx, double dy, double zoom, double turn, bool done)> onAdjust;
 
 protected:
+	void mousePressEvent(QMouseEvent *e) override
+	{
+		m_drag = e->position();
+		m_dragging = m_selected >= 0;
+		if (m_dragging)
+			setCursor(Qt::ClosedHandCursor);
+	}
+	void mouseMoveEvent(QMouseEvent *e) override
+	{
+		if (!m_dragging || !onAdjust || m_view.isEmpty())
+			return;
+		const double k = 1080.0 / std::min(m_view.width(), m_view.height());
+		const QPointF d = (e->position() - m_drag) * k;
+		m_drag = e->position();
+		onAdjust(d.x(), d.y(), 0, 0, false);
+	}
+	void mouseReleaseEvent(QMouseEvent *) override
+	{
+		if (m_dragging && onAdjust)
+			onAdjust(0, 0, 0, 0, true);
+		m_dragging = false;
+		unsetCursor();
+	}
+	void wheelEvent(QWheelEvent *e) override
+	{
+		if (m_selected < 0 || !onAdjust)
+			return;
+		// Shift + wheel often arrives as a sideways scroll (Mac, Linux).
+		const QPoint a = e->angleDelta();
+		const double steps = (a.y() != 0 ? a.y() : a.x()) / 120.0;
+		if (e->modifiers() & Qt::ShiftModifier)
+			onAdjust(0, 0, 0, steps * 2, true);
+		else
+			onAdjust(0, 0, steps * 5, 0, true);
+		e->accept();
+	}
+
 	void paintEvent(QPaintEvent *) override
 	{
 		QPainter p(this);
@@ -76,6 +126,7 @@ protected:
 		const QSize canvas = m_h->canvasSize();
 		QSizeF fit = QSizeF(canvas).scaled(QSizeF(size()), Qt::KeepAspectRatio);
 		const QRectF r((width() - fit.width()) / 2, (height() - fit.height()) / 2, fit.width(), fit.height());
+		m_view = r;
 		QPainterPath clip;
 		clip.addRoundedRect(r, 14, 14);
 		p.setClipPath(clip);
@@ -91,7 +142,7 @@ protected:
 			Graphic g = list[m_selected];
 			float a = 1;
 			if (m_replay.isValid()) {
-				const double in = hstyle::animMs(g.animIn, 450), out = hstyle::animMs(g.animOut, 450);
+				const double in = Habillage::animMsFor(g, true), out = Habillage::animMsFor(g, false);
 				const double t = double(m_replay.elapsed());
 				if (t < in) {
 					g.onAir = true;
@@ -135,6 +186,9 @@ private:
 	QImage m_backdrop;
 	int m_selected = -1;
 	QElapsedTimer m_replay;
+	QRectF m_view;
+	QPointF m_drag;
+	bool m_dragging = false;
 };
 
 // The ready-made graphics, as thumbnails over the programme: pick some and add them.
@@ -267,7 +321,8 @@ QPushButton#hideAll { background: transparent; border: 1px solid rgba(255,61,87,
 QPushButton#project { background: #1A5BFF; border: none; border-radius: 14px; padding: 10px 14px; font-weight: 700; }
 QPushButton#remove { background: transparent; border: none; color: rgba(255,255,255,0.5); }
 QPushButton#remove:hover { color: #FF3D57; }
-QLineEdit, QComboBox, QPlainTextEdit { background: #070B24; border: 1px solid rgba(126,166,255,0.45); border-radius: 10px; padding: 6px 10px; }
+QLineEdit, QComboBox, QPlainTextEdit, QSpinBox { background: #070B24; color: white; border: 1px solid rgba(126,166,255,0.45); border-radius: 10px; padding: 6px 10px; }
+QComboBox QAbstractItemView { background: #0B1238; color: white; selection-background-color: #1E5BFF; selection-color: white; border: 1px solid rgba(126,166,255,0.45); outline: 0; padding: 4px; }
 QFrame#editor { background: #0D1846; border-radius: 16px; }
 QScrollArea { background: transparent; border: none; }
 QLabel#formLabel { color: #8A95C9; font-size: 12px; }
@@ -335,7 +390,19 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	auto *mid = new QVBoxLayout;
 	mid->setSpacing(12);
 	m_preview = new PreviewPane(m_h, m_engine);
-	mid->addWidget(m_preview, 3);
+	m_preview->onAdjust = [this](double dx, double dy, double zoom, double turn, bool done) {
+		if (m_selected < 0 || m_selected >= m_h->graphics().size())
+			return;
+		Graphic c = m_h->graphics()[m_selected];
+		c.perso.dx = std::clamp(int(std::lround(c.perso.dx + dx)), -1920, 1920);
+		c.perso.dy = std::clamp(int(std::lround(c.perso.dy + dy)), -1080, 1080);
+		c.perso.echelle = std::clamp(int(std::lround(c.perso.echelle + zoom)), 30, 250);
+		c.perso.angle = std::clamp(int(std::lround(c.perso.angle + turn)), -45, 45);
+		m_h->update(m_selected, c);
+		if (done) // the sliders follow
+			QTimer::singleShot(0, this, [this] { buildEditor(); });
+	};
+	mid->addWidget(m_preview, 5);
 	auto *editor = new QFrame;
 	editor->setObjectName("editor");
 	auto *ev = new QVBoxLayout(editor);
@@ -344,9 +411,17 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	m_editorTitle = lbl("", "eyebrow");
 	ev->addWidget(m_editorTitle);
 	m_editorHost = new QWidget;
-	ev->addWidget(m_editorHost);
-	ev->addStretch();
-	mid->addWidget(editor, 2);
+	m_editorHost->setObjectName("editorHost");
+	m_editorHost->setStyleSheet("QWidget#editorHost { background: transparent; }");
+	auto *editorScroll = new QScrollArea; // the settings can be long
+	m_editorScroll = editorScroll;
+	editorScroll->setWidgetResizable(true);
+	editorScroll->setFrameShape(QFrame::NoFrame);
+	editorScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	editorScroll->viewport()->setAutoFillBackground(false);
+	editorScroll->setWidget(m_editorHost);
+	ev->addWidget(editorScroll, 1);
+	mid->addWidget(editor, 4);
 	cols->addLayout(mid, 1);
 
 	// Right: projection in the room.
@@ -493,6 +568,15 @@ void HabillageDialog::refreshRows()
 
 bool HabillageDialog::eventFilter(QObject *o, QEvent *e)
 {
+	// In the editor, the wheel scrolls the settings; it changes a list or a
+	// slider only once that control has been clicked.
+	if (e->type() == QEvent::Wheel && o->property("wheelGuard").toBool() && m_editorScroll) {
+		auto *w = qobject_cast<QWidget *>(o);
+		if (w && !w->hasFocus()) {
+			QCoreApplication::sendEvent(m_editorScroll->verticalScrollBar(), e);
+			return true;
+		}
+	}
 	if (e->type() == QEvent::MouseButtonPress) {
 		const QVariant row = o->property("row");
 		if (row.isValid()) {
@@ -513,6 +597,20 @@ void HabillageDialog::select(int i)
 
 void HabillageDialog::buildEditor()
 {
+	QTimer::singleShot(0, this, [this] {
+		const auto widgets = m_editorHost->findChildren<QWidget *>();
+		for (QWidget *w : widgets)
+			if (qobject_cast<QComboBox *>(w) || qobject_cast<QAbstractSpinBox *>(w) ||
+			    qobject_cast<QAbstractSlider *>(w)) {
+				w->setFocusPolicy(Qt::StrongFocus);
+				w->setProperty("wheelGuard", true);
+				if (auto *cb = qobject_cast<QComboBox *>(w)) { // long names must not widen the panel
+					cb->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+					cb->setMinimumContentsLength(10);
+				}
+				w->installEventFilter(this);
+			}
+	});
 	delete m_editorHost->layout();
 	for (QObject *c : m_editorHost->children())
 		if (c->isWidgetType())
@@ -772,6 +870,213 @@ void HabillageDialog::buildEditor()
 			m_preview->replay();
 		});
 		connect(play, &QPushButton::clicked, this, [this] { m_preview->replay(); });
+
+		// The text's own entrance and exit (20 of each).
+		auto textCombo = [&](const QString &value) {
+			auto *c = new QComboBox;
+			for (const hdraw::TextAnim &a : hdraw::textAnimations())
+				c->addItem(a.label, a.id);
+			c->setCurrentIndex(std::max(0, c->findData(value)));
+			c->setMaxVisibleItems(21);
+			return c;
+		};
+		auto *trow = new QHBoxLayout;
+		auto *tin = textCombo(g.textIn), *tout = textCombo(g.textOut);
+		trow->addWidget(lbl(T("Entrée"), "formLabel"));
+		trow->addWidget(tin, 1);
+		trow->addWidget(lbl(T("Sortie"), "formLabel"));
+		trow->addWidget(tout, 1);
+		form->addRow(lbl(T("Texte"), "formLabel"), trow);
+		connect(tin, &QComboBox::currentIndexChanged, this, [this, apply, tin](int) {
+			const QString id = tin->currentData().toString();
+			apply([&](Graphic &c) { c.textIn = id; });
+			m_preview->replay();
+		});
+		connect(tout, &QComboBox::currentIndexChanged, this, [this, apply, tout](int) {
+			const QString id = tout->currentData().toString();
+			apply([&](Graphic &c) { c.textOut = id; });
+			m_preview->replay();
+		});
+	}
+
+	// Place, size and angle: sliders, or drag it in the preview (wheel =
+	// size, Shift + wheel = angle).
+	{
+		auto slider = [&](const QString &label, int lo, int hi, int value, const QString &unit, auto set) {
+			auto *row = new QHBoxLayout;
+			auto *sl = new QSlider(Qt::Horizontal);
+			sl->setRange(lo, hi);
+			sl->setValue(value);
+			auto *val = lbl(QString::number(value) + unit, "muted");
+			val->setFixedWidth(56);
+			row->addWidget(sl, 1);
+			row->addWidget(val);
+			form->addRow(lbl(label, "formLabel"), row);
+			connect(sl, &QSlider::valueChanged, this, [apply, set, val, unit](int v) {
+				val->setText(QString::number(v) + unit);
+				apply([&](Graphic &c) { set(c, v); });
+			});
+		};
+		auto *how = lbl(T("Position et taille : glissez le graphique dans l'aperçu, molette = taille, "
+				  "Maj + molette = rotation."),
+				"muted");
+		how->setWordWrap(true);
+		form->addRow(QString(), how);
+		slider(T("Gauche / droite"), -960, 960, g.perso.dx, " px", [](Graphic &c, int v) { c.perso.dx = v; });
+		slider(T("Haut / bas"), -540, 540, g.perso.dy, " px", [](Graphic &c, int v) { c.perso.dy = v; });
+		slider(T("Taille"), 30, 250, g.perso.echelle, " %", [](Graphic &c, int v) { c.perso.echelle = v; });
+		slider(T("Rotation"), -45, 45, g.perso.angle, "°", [](Graphic &c, int v) { c.perso.angle = v; });
+		auto *resetPos = new QPushButton(T("Rétablir la place d'origine"));
+		resetPos->setObjectName("pill");
+		connect(resetPos, &QPushButton::clicked, this, [this, apply] {
+			apply([](Graphic &c) {
+				c.perso.dx = c.perso.dy = c.perso.angle = 0;
+				c.perso.echelle = 100;
+			});
+			QTimer::singleShot(0, this, [this] { buildEditor(); });
+		});
+		form->addRow(QString(), resetPos);
+	}
+
+	// Colours, background, font and durations of the verse designs.
+	if (g.kind == GraphicKind::Verse) {
+		auto *mode = new QComboBox;
+		mode->addItem(T("Celui du modèle (avec vos couleurs)"), QString());
+		mode->addItem(T("Couleur unie"), QString("couleur"));
+		mode->addItem(T("Dégradé (fond 1 → fond 2)"), QString("degrade"));
+		mode->addItem(T("Image"), QString("image"));
+		mode->addItem(T("Transparent"), QString("transparent"));
+		mode->setCurrentIndex(std::max(0, mode->findData(g.perso.fond)));
+		form->addRow(lbl(T("Fond de la carte"), "formLabel"), mode);
+		connect(mode, &QComboBox::currentIndexChanged, this, [this, apply, mode](int) {
+			const QString v = mode->currentData().toString();
+			if (v == "image" && m_h->graphics()[m_selected].perso.image.isEmpty()) {
+				const QString f = QFileDialog::getOpenFileName(this, T("Image du fond"), QString(),
+									       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
+				if (!f.isEmpty()) {
+					const QString copy = Habillage::importImage(f);
+					apply([&](Graphic &c) { c.perso.image = copy; });
+				}
+			}
+			apply([&](Graphic &c) { c.perso.fond = v; });
+		});
+		struct ColorField {
+			const char *label;
+			QColor Perso::*field;
+			QColor def;
+		};
+		const QVector<ColorField> fields = {
+			{"Fond 1", &Perso::fill, hdraw::kNight},
+			{"Fond 2 (dégradé)", &Perso::fill2, QColor("#123A9C")},
+			{"Accent", &Perso::accent, hdraw::kBlue},
+			{"Accent 2", &Perso::accent2, hdraw::kRed},
+			{"Couleur claire", &Perso::light, hdraw::kSky},
+			{"Texte", &Perso::text, Qt::white},
+			{"Référence", &Perso::ref, hdraw::kSky},
+		};
+		auto *grid = new QGridLayout;
+		grid->setHorizontalSpacing(8);
+		grid->setVerticalSpacing(6);
+		for (int i = 0; i < fields.size(); ++i) {
+			const ColorField fdef = fields[i];
+			const QColor cur = g.perso.*(fdef.field);
+			auto *b = new QPushButton(T(fdef.label));
+			b->setObjectName("pill");
+			b->setToolTip(T("Cliquez pour choisir une couleur. Clic droit : celle du modèle."));
+			auto paint = [b](const QColor &c) { // a round dot of the chosen colour
+				if (!c.isValid()) {
+					b->setIcon(QIcon());
+					return;
+				}
+				QPixmap dot(36, 36);
+				dot.fill(Qt::transparent);
+				QPainter dp(&dot);
+				dp.setRenderHint(QPainter::Antialiasing);
+				dp.setPen(QPen(QColor(255, 255, 255, 200), 3));
+				dp.setBrush(c);
+				dp.drawEllipse(QRectF(2, 2, 32, 32));
+				dp.end();
+				dot.setDevicePixelRatio(2);
+				b->setIcon(QIcon(dot));
+				b->setIconSize(QSize(18, 18));
+			};
+			paint(cur);
+			b->setContextMenuPolicy(Qt::CustomContextMenu);
+			connect(b, &QPushButton::clicked, this, [this, apply, fdef, paint] {
+				const QColor start = m_h->graphics()[m_selected].perso.*(fdef.field);
+				QColorDialog pick(start.isValid() ? start : fdef.def, this);
+				pick.setWindowTitle(T(fdef.label));
+				pick.setOption(QColorDialog::ShowAlphaChannel);
+				// Readable on the dark app (Windows and Linux use Qt's own picker).
+				pick.setStyleSheet(
+					"QWidget { background: #0B1238; color: white; }"
+					"QPushButton { background: #1E5BFF; color: white; border: none; border-radius: 8px;"
+					" padding: 6px 14px; min-width: 70px; }"
+					"QPushButton:hover { background: #3B74FF; }"
+					"QLineEdit, QSpinBox { background: #070B24; color: white; border: 1px solid"
+					" rgba(126,166,255,0.45); border-radius: 6px; padding: 3px 6px; }");
+				const QColor c = pick.exec() == QDialog::Accepted ? pick.currentColor() : QColor();
+				if (!c.isValid())
+					return;
+				paint(c);
+				apply([&](Graphic &g2) { g2.perso.*(fdef.field) = c; });
+			});
+			connect(b, &QWidget::customContextMenuRequested, this, [apply, fdef, paint](const QPoint &) {
+				paint(QColor());
+				apply([&](Graphic &g2) { g2.perso.*(fdef.field) = QColor(); });
+			});
+			grid->addWidget(b, i / 2, i % 2);
+		}
+		form->addRow(lbl(T("Couleurs"), "formLabel"), grid);
+		auto *readNote = lbl(T("Le texte reste lisible : si une couleur se lit mal sur le fond, il passe en "
+				       "blanc ou en foncé tout seul."),
+				     "muted");
+		readNote->setWordWrap(true);
+		form->addRow(QString(), readNote);
+
+		auto *fontBox = new QComboBox;
+		fontBox->addItem(T("Celle du modèle"), QString());
+		for (const QString &fam : QFontDatabase::families())
+			fontBox->addItem(fam, fam);
+		fontBox->setCurrentIndex(std::max(0, fontBox->findData(g.perso.police)));
+		fontBox->setMaxVisibleItems(20);
+		form->addRow(lbl(T("Police"), "formLabel"), fontBox);
+		connect(fontBox, &QComboBox::currentIndexChanged, this, [apply, fontBox](int) {
+			const QString v = fontBox->currentData().toString();
+			apply([&](Graphic &c) { c.perso.police = v; });
+		});
+
+		auto *drow = new QHBoxLayout;
+		auto ms = [&](int value) {
+			auto *sp = new QSpinBox;
+			sp->setRange(0, 5000);
+			sp->setSingleStep(100);
+			sp->setSuffix(" ms");
+			sp->setSpecialValueText(T("auto"));
+			sp->setValue(value);
+			return sp;
+		};
+		auto *msIn = ms(g.perso.msIn), *msOut = ms(g.perso.msOut);
+		drow->addWidget(lbl(T("Entrée"), "formLabel"));
+		drow->addWidget(msIn, 1);
+		drow->addWidget(lbl(T("Sortie"), "formLabel"));
+		drow->addWidget(msOut, 1);
+		form->addRow(lbl(T("Durées"), "formLabel"), drow);
+		connect(msIn, &QSpinBox::valueChanged, this, [apply](int v) { apply([&](Graphic &c) { c.perso.msIn = v; }); });
+		connect(msOut, &QSpinBox::valueChanged, this, [apply](int v) { apply([&](Graphic &c) { c.perso.msOut = v; }); });
+
+		auto *resetAll = new QPushButton(T("Tout rétablir par défaut"));
+		resetAll->setObjectName("pill");
+		resetAll->setToolTip(T("Couleurs, fond, police, durées, place, taille et animations du texte d'origine"));
+		connect(resetAll, &QPushButton::clicked, this, [this, apply] {
+			apply([](Graphic &c) {
+				c.perso = Perso();
+				c.textIn.clear();
+				c.textOut.clear();
+			});
+			QTimer::singleShot(0, this, [this] { buildEditor(); });
+		});
+		form->addRow(QString(), resetAll);
 	}
 
 	auto *actions = new QHBoxLayout;

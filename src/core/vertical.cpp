@@ -61,6 +61,10 @@ Vertical::Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *hab
 		// 1080p program → 1080×1920 vertical: the tall side is the program's width.
 		m_h = (m_pw + 1) & ~1u;
 		m_w = ((m_h * 9 / 16) + 1) & ~1u;
+	} else if (ratioW > ratioH) {
+		// 4:3: as tall as the program, 1080p program → 1440×1080.
+		m_h = (m_ph + 1) & ~1u;
+		m_w = ((m_h * uint32_t(ratioW) / uint32_t(ratioH)) + 1) & ~1u;
 	} else {
 		// Square and 4:5 (feed posts): as wide as the program is tall,
 		// 1080p program → 1080×1080 or 1080×1350.

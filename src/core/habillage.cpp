@@ -79,6 +79,13 @@ float animDuration(const Graphic &g)
 
 } // namespace
 
+int Habillage::animMsFor(const Graphic &g, bool entering)
+{
+	Graphic c = g;
+	c.onAir = entering;
+	return int(animDuration(c));
+}
+
 Habillage::Habillage(uint32_t width, uint32_t height, QObject *parent)
 	: QObject(parent), m_w(width), m_h(height)
 {
@@ -283,6 +290,9 @@ void Habillage::update(int i, const Graphic &g)
 	cur.style = g.style;
 	cur.animIn = g.animIn;
 	cur.animOut = g.animOut;
+	cur.textIn = g.textIn;
+	cur.textOut = g.textOut;
+	cur.perso = g.perso;
 	cur.kind = g.kind;
 	if (kindChanged && cur.onAir) {
 		cur.onAir = false;
@@ -548,13 +558,16 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	// The team's own place and size (« Personnaliser »).
 	if (g.perso.dx || g.perso.dy)
 		p.translate(g.perso.dx * s, g.perso.dy * s);
-	if (g.perso.echelle != 100 && g.perso.echelle > 0) {
+	if ((g.perso.echelle != 100 && g.perso.echelle > 0) || g.perso.angle != 0) {
+		// Grows, shrinks and turns around its own middle (roughly: the bottom
+		// graphics around the lower part of the picture).
 		const bool low = g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
 				 g.kind == GraphicKind::Subtitle ||
 				 (g.kind == GraphicKind::Ticker && !hstyle::tickerOnTop(g.style));
-		const QPointF c(W / 2, low ? H : (g.kind == GraphicKind::Ticker ? 0 : H / 2));
-		const double k = g.perso.echelle / 100.0;
+		const QPointF c(W / 2, low ? H - 230 * s : (g.kind == GraphicKind::Ticker ? 30 * s : H / 2));
+		const double k = g.perso.echelle > 0 ? g.perso.echelle / 100.0 : 1.0;
 		p.translate(c);
+		p.rotate(g.perso.angle);
 		p.scale(k, k);
 		p.translate(-c);
 	}
@@ -580,11 +593,13 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		p.setOpacity(1);
 		hstyle::AnimState st = hstyle::applyAnim(p, animId, anim01, box, QSizeF(W, H), s);
 		hdraw::setPhase(anim01);
-		// The text arrives word by word after its card (and leaves first),
-		// unless the animation already writes it.
-		if (!(verse && hstyle::isComposed(g.style)) && anim01 < 1 && st.reveal.chars >= 1 && !st.reveal.words) {
-			st.reveal.words = true;
-			st.reveal.chars = ease(std::clamp((float(anim01) - 0.4f) / 0.6f, 0.f, 1.f));
+		// The text has its own entrance and exit, after its card coming in
+		// and before it going out (unless the animation already writes it).
+		{
+			const bool entering = g.onAir || anim01 >= 1;
+			const double from = verse && hstyle::isComposed(g.style) ? 0.45 : 0.4;
+			const double prog = std::clamp((double(anim01) - from) / (1 - from), 0.0, 1.0);
+			hdraw::setTextMotion(entering ? g.textIn : g.textOut, prog, entering);
 		}
 		if (st.ghost > 0) { // a light trail behind a fast move
 			for (int k = 2; k >= 1; --k) {
@@ -600,6 +615,7 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		p.setOpacity(1);
 		hstyle::drawAnimOverlay(p, st, box, s);
 		hdraw::setPhase(1);
+		hdraw::clearTextMotion();
 		break;
 	}
 	case GraphicKind::Subtitle: {
@@ -774,6 +790,10 @@ bool Habillage::save(const QString &path) const
 					{"style", g.style},
 					{"entree", g.animIn},
 					{"sortie", g.animOut}};
+		if (!g.textIn.isEmpty())
+			o["texteEntree"] = g.textIn;
+		if (!g.textOut.isEmpty())
+			o["texteSortie"] = g.textOut;
 		if (!g.perso.isEmpty())
 			o["perso"] = g.perso.toJson();
 		list.append(o);
@@ -810,6 +830,8 @@ bool Habillage::load(const QString &path)
 		g.animIn = o["entree"].toString();
 		g.animOut = o["sortie"].toString();
 		g.perso = Perso::fromJson(o["perso"].toObject());
+		g.textIn = o["texteEntree"].toString();
+		g.textOut = o["texteSortie"].toString();
 		m_graphics.append(g);
 	}
 	m_note = root["noteOrateur"].toString();

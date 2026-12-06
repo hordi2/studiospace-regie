@@ -9,6 +9,7 @@ class Broadcaster;
 class QVBoxLayout;
 class QFormLayout;
 class QFrame;
+class QScrollArea;
 class QLabel;
 class QPushButton;
 class QComboBox;
@@ -50,6 +51,7 @@ private:
 	QVector<Row> m_rows;
 	QVBoxLayout *m_rowsLayout = nullptr;
 	QWidget *m_editorHost = nullptr;
+	QScrollArea *m_editorScroll = nullptr;
 	QFormLayout *m_form = nullptr;
 	QLabel *m_editorTitle = nullptr;
 	class PreviewPane *m_preview = nullptr;

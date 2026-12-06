@@ -432,7 +432,7 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 	const double ph = phase();
 	auto part = [&](double k0, double k1) { return ease(float(std::clamp((ph - k0) / (k1 - k0), 0.0, 1.0))); };
 	const double base = p.opacity();
-	const double eBack = part(0.0, 0.42), eCard = part(0.08, 0.5), eRef = part(0.32, 0.66), eText = part(0.45, 1.0),
+	const double eBack = part(0.0, 0.42), eCard = part(0.08, 0.5), eRef = part(0.32, 0.66),
 		     eDeco = part(0.55, 0.92), eTag = part(0.7, 1.0);
 
 	// Behind the card.
@@ -895,15 +895,9 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 
 	p.restore();
 
-	// The verse itself, word by word.
-	Reveal tr = rv;
-	tr.words = true;
-	tr.chars = std::min(rv.words ? rv.chars : 1.0, eText);
-	if (!rv.words && rv.chars < 1)
-		tr = rv; // the chosen animation writes letter by letter
-	tr.opacity = rv.opacity * std::min(1.0, eText * 3);
+	// The verse itself: its own entrance (see setTextMotion).
 	p.setPen(textCol);
-	drawWrapped(p, g.text, bodyF, content, centred, tr);
+	drawWrapped(p, g.text, bodyF, content, centred, rv);
 
 	// The tag (« Verset du jour ») as a tilted sticker, top right.
 	if (!g.tag.isEmpty() && sp.head != Head::Flag) {

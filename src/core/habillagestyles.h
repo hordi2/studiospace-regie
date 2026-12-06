@@ -38,6 +38,16 @@ double clock();
 // drawn, so each of its parts can arrive and leave in turn. 1 = fully shown.
 void setPhase(double a);
 double phase();
+// The 20 ways the text itself comes in and goes out, word by word, letter by
+// letter or line by line. "" = words fading in turn.
+struct TextAnim {
+	QString id, label;
+};
+const QVector<TextAnim> &textAnimations();
+// Set while a graphic is drawn: its text's own progress (0 → 1 coming in,
+// 1 → 0 going out). drawWrapped then animates each word, letter or line.
+void setTextMotion(const QString &id, double progress, bool entering);
+void clearTextMotion();
 
 // The team's own settings of the graphic being drawn (nullptr = none). The
 // looks ask for their colours and surfaces through pick() and fillShape().

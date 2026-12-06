@@ -27,6 +27,7 @@ struct Perso {
 	QString police; // font family for every text of the graphic
 	int echelle = 100; // size in %
 	int dx = 0, dy = 0; // shift in pixels of a 1080 picture
+	int angle = 0;      // rotation in degrees
 	int msIn = 0, msOut = 0; // animation durations (0 = the animation's)
 	bool isEmpty() const;
 	QJsonObject toJson() const;
@@ -46,6 +47,7 @@ struct Graphic {
 	// Ready-made look and animations (habillagestyles.h); "" = the classic ones.
 	QString style;
 	QString animIn, animOut;
+	QString textIn, textOut; // how the text itself comes in and goes out ("" = word by word)
 	Perso perso;
 
 	// Live state (not saved).
@@ -67,6 +69,8 @@ public:
 	~Habillage() override;
 
 	static QString kindLabel(GraphicKind k);
+	// How long the graphic takes to come in (or go out), in ms.
+	static int animMsFor(const Graphic &g, bool entering);
 	static QString kindId(GraphicKind k);
 	static Graphic example(GraphicKind k);
 	// Copies an image the team brings into the app's own folder, so the

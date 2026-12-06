@@ -358,6 +358,7 @@ QWidget *DiffusionDialog::makeRow(int i)
 	format->addItem(T("Vertical 9:16"), "9:16");
 	format->addItem(T("Carré 1:1"), "1:1");
 	format->addItem(T("Portrait 4:5"), "4:5");
+	format->addItem(T("Classique 4:3"), "4:3");
 	format->setCurrentIndex(qMax(0, format->findData(d.format)));
 	format->setToolTip(T("Carré 1:1 et portrait 4:5 : fil Instagram, Facebook et LinkedIn. Même cadrage que le vertical."));
 	format->setEnabled(!locked);
