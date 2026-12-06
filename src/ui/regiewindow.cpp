@@ -30,6 +30,7 @@
 #include <QInputDialog>
 #include <QFileDialog>
 #include "core/virtualcam.h"
+#include "core/sdiout.h"
 #include <QScreen>
 #include "core/habillage.h"
 #include "core/broadcaster.h"
@@ -311,6 +312,44 @@ QWidget *RegieWindow::buildTopBar()
 					   "c'est le programme de StudioSpace."));
 	});
 	h->addWidget(vcam);
+	// The programme out of a Blackmagic card (SDI / HDMI).
+	auto *sdi = new QPushButton(T("Sortie SDI"));
+	sdi->setObjectName("topChip");
+	sdi->setCheckable(true);
+	sdi->setCursor(Qt::PointingHandCursor);
+	sdi->setToolTip(T("Le programme sort par une carte Blackmagic : grand écran, mélangeur, régie TV."));
+	connect(sdi, &QPushButton::clicked, this, [this, sdi](bool on) {
+		if (!on) {
+			sdiout::stop();
+			sdi->setText(T("Sortie SDI"));
+			return;
+		}
+		sdi->setChecked(false);
+		QString why;
+		if (!sdiout::available(&why)) {
+			QMessageBox::information(this, T("Sortie SDI"), why);
+			return;
+		}
+		const auto list = sdiout::devices();
+		QString hash = list.first().hash, name = list.first().name;
+		if (list.size() > 1) {
+			QMenu menu(this);
+			for (const auto &d : list)
+				menu.addAction(d.name)->setData(d.hash);
+			QAction *a = menu.exec(sdi->mapToGlobal(QPoint(0, sdi->height())));
+			if (!a)
+				return;
+			hash = a->data().toString();
+			name = a->text();
+		}
+		if (!sdiout::start(hash, &why)) {
+			QMessageBox::information(this, T("Sortie SDI"), why);
+			return;
+		}
+		sdi->setChecked(true);
+		sdi->setText(T("Sortie SDI · ") + name);
+	});
+	h->addWidget(sdi);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;

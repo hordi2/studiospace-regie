@@ -286,6 +286,7 @@ void AddSourceDialog::selectCategory(int row)
 		m_devicesTitle->setText(c.key == "ndi"	    ? T("CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU")
 					: c.key == "screen" ? T("ÉCRANS DE CET ORDINATEUR")
 					: c.key == "window" ? T("FENÊTRES OUVERTES")
+					: c.key == "decklink" ? T("ENTRÉES BLACKMAGIC")
 							    : T("CAMÉRAS BRANCHÉES"));
 		m_middle->setCurrentIndex(0);
 		refreshDevices();

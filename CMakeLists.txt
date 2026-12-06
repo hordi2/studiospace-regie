@@ -37,6 +37,7 @@ set(SOURCES
   src/ui/shotbar.cpp src/ui/shotbar.h
   src/ui/sourcetunedialog.cpp src/ui/sourcetunedialog.h
   src/core/virtualcam.cpp src/core/virtualcam.h
+  src/core/sdiout.cpp src/core/sdiout.h
   src/core/gradefilter.cpp src/core/gradefilter.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h

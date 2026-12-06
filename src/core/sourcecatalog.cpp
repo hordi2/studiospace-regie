@@ -29,6 +29,13 @@ QVector<SourceCategory> categories()
 	cam.missing = T("Aucun module caméra sur cette machine.");
 	list << cam;
 
+	SourceCategory sdi{"decklink", T("Carte Blackmagic (SDI / HDMI)"),
+			   T("DeckLink, UltraStudio, Intensity : caméras de plateau en SDI")};
+	sdi.sourceId = firstAvailable({"decklink-input"});
+	sdi.deviceKey = "device_hash";
+	sdi.missing = T("Installez « Blackmagic Desktop Video » (gratuit, site de Blackmagic), puis relancez.");
+	list << sdi;
+
 	SourceCategory ndi{"ndi", T("Caméra réseau NDI"), T("Détection automatique sur le réseau")};
 	ndi.sourceId = ndi::available() ? "studiospace_ndi" : "";
 	ndi.deviceKey = "ndi_source_name";
@@ -274,6 +281,11 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 			if (c.sourceId == "window_capture")
 				obs_data_set_int(d, "method", 0); // automatic
 		}
+	} else if (c.key == "decklink") {
+		obs_data_set_string(d, "device_hash", value.toUtf8().constData());
+		obs_data_set_int(d, "mode_id", -1); // detects the camera's format by itself
+		obs_data_set_bool(d, "buffering", false);
+		obs_data_set_bool(d, "deactivate_when_not_showing", false);
 	} else if (c.key == "phone" || c.key == "guest") {
 		obs_data_set_string(d, "room", value.toUtf8().constData());
 		obs_data_set_string(d, "mode", c.key == "phone" ? "camera" : "guest");

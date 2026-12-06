@@ -4,6 +4,8 @@
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/habillage.h"
+#include "core/sdiout.h"
+#include "core/virtualcam.h"
 #include "core/modes.h"
 #include "core/vertical.h"
 #include "core/moments.h"
@@ -442,6 +444,8 @@ int main(int argc, char **argv)
 			});
 		}
 		code = app.exec();
+		sdiout::stop();
+		virtualcam::stop();
 	}
 	if (!useDemo) {
 		studio->save(projectPath);
