@@ -2822,5 +2822,513 @@
  "La capture du son de l'ordinateur n'est pas disponible sur cette machine.": {
   "en": "Computer sound capture is not available on this machine.",
   "es": "La captura del sonido del ordenador no está disponible en este equipo."
+ },
+ "   (afficher / retirer)": {
+  "en": "   (show / hide)",
+  "es": "   (mostrar / quitar)"
+ },
+ "   (plan 1 à l'antenne)": {
+  "en": "   (shot 1 on air)",
+  "es": "   (plano 1 al aire)"
+ },
+ "Activer la télécommande sur le réseau local": {
+  "en": "Turn on the remote on the local network",
+  "es": "Activar el control remoto en la red local"
+ },
+ "Adresse WHIP https://… (Cloudflare, Dolby, Millicast, serveur WebRTC). Clé = jeton, facultatif": {
+  "en": "WHIP address https://… (Cloudflare, Dolby, Millicast, WebRTC server). Key = token, optional",
+  "es": "Dirección WHIP https://… (Cloudflare, Dolby, Millicast, servidor WebRTC). Clave = token, opcional"
+ },
+ "Adresse du serveur (rtmps://…, srt://…, https://… WHIP)": {
+  "en": "Server address (rtmps://…, srt://…, https://… WHIP)",
+  "es": "Dirección del servidor (rtmps://…, srt://…, https://… WHIP)"
+ },
+ "Adresse srt://ip:port fournie par l'autre régie (vMix, OBS, serveur SRT). Clé = streamid, facultative": {
+  "en": "srt://ip:port address given by the other control room (vMix, OBS, SRT server). Key = streamid, optional",
+  "es": "Dirección srt://ip:puerto de la otra régie (vMix, OBS, servidor SRT). Clave = streamid, opcional"
+ },
+ "Afficher à l'écran": {
+  "en": "Show on screen",
+  "es": "Mostrar en pantalla"
+ },
+ "Ajouter un plugin VST": {
+  "en": "Add a VST plugin",
+  "es": "Añadir un plugin VST"
+ },
+ "Annuler : ": {
+  "en": "Undo: ",
+  "es": "Deshacer: "
+ },
+ "Arrêter": {
+  "en": "Stop",
+  "es": "Detener"
+ },
+ "Aucun masque": {
+  "en": "No mask",
+  "es": "Sin máscara"
+ },
+ "Aucun plugin VST 2 trouvé sur cet ordinateur": {
+  "en": "No VST 2 plugin found on this computer",
+  "es": "No se encontró ningún plugin VST 2 en este ordenador"
+ },
+ "Aucune carte Blackmagic trouvée. Installez « Blackmagic Desktop Video » (gratuit), branchez la carte, puis relancez StudioSpace.": {
+  "en": "No Blackmagic card found. Install “Blackmagic Desktop Video” (free), connect the card, then restart StudioSpace.",
+  "es": "No se encontró ninguna tarjeta Blackmagic. Instale «Blackmagic Desktop Video» (gratis), conecte la tarjeta y reinicie StudioSpace."
+ },
+ "Autre régie ou serveur (SRT)": {
+  "en": "Other control room or server (SRT)",
+  "es": "Otra régie o servidor (SRT)"
+ },
+ "Blancs": {
+  "en": "Whites",
+  "es": "Blancos"
+ },
+ "Bord doux": {
+  "en": "Soft edge",
+  "es": "Borde suave"
+ },
+ "CODE": {
+  "en": "CODE",
+  "es": "CÓDIGO"
+ },
+ "Carte Blackmagic (SDI / HDMI)": {
+  "en": "Blackmagic card (SDI / HDMI)",
+  "es": "Tarjeta Blackmagic (SDI / HDMI)"
+ },
+ "Ce plugin n'a pas pu être chargé.": {
+  "en": "This plugin could not be loaded.",
+  "es": "No se pudo cargar este plugin."
+ },
+ "Cette carte ne sait pas sortir le format du programme. Choisissez 1080p 25, 30, 50 ou 60 images/s dans les réglages.": {
+  "en": "This card cannot output the programme format. Choose 1080p at 25, 30, 50 or 60 fps in the settings.",
+  "es": "Esta tarjeta no puede sacar el formato del programa. Elija 1080p a 25, 30, 50 o 60 imágenes/s en los ajustes."
+ },
+ "Chaleureux": {
+  "en": "Warm",
+  "es": "Cálido"
+ },
+ "Chat": {
+  "en": "Chat",
+  "es": "Chat"
+ },
+ "Chat du direct": {
+  "en": "Live chat",
+  "es": "Chat del directo"
+ },
+ "Chat · %1": {
+  "en": "Chat · %1",
+  "es": "Chat · %1"
+ },
+ "Choisir…": {
+  "en": "Choose…",
+  "es": "Elegir…"
+ },
+ "Clarté de la voix (égaliseur)": {
+  "en": "Voice clarity (equaliser)",
+  "es": "Claridad de la voz (ecualizador)"
+ },
+ "Clé API YouTube": {
+  "en": "YouTube API key",
+  "es": "Clave API de YouTube"
+ },
+ "Clé gratuite : console.cloud.google.com › YouTube Data API v3": {
+  "en": "Free key: console.cloud.google.com › YouTube Data API v3",
+  "es": "Clave gratuita: console.cloud.google.com › YouTube Data API v3"
+ },
+ "Clé ou jeton (facultatif)": {
+  "en": "Key or token (optional)",
+  "es": "Clave o token (opcional)"
+ },
+ "Coins arrondis": {
+  "en": "Rounded corners",
+  "es": "Esquinas redondeadas"
+ },
+ "Comme dans DaVinci : teinter les ombres, les tons moyens et les hautes lumières séparément. Teinte = la couleur, Force = combien, Niveau = plus clair ou plus sombre.": {
+  "en": "Like in DaVinci: tint shadows, midtones and highlights separately. Hue = the colour, Strength = how much, Level = lighter or darker.",
+  "es": "Como en DaVinci: teñir sombras, tonos medios y luces por separado. Tono = el color, Fuerza = cuánto, Nivel = más claro o más oscuro."
+ },
+ "Contrasté": {
+  "en": "Contrasty",
+  "es": "Contrastado"
+ },
+ "DeckLink, UltraStudio, Intensity : caméras de plateau en SDI": {
+  "en": "DeckLink, UltraStudio, Intensity: studio cameras over SDI",
+  "es": "DeckLink, UltraStudio, Intensity: cámaras de estudio por SDI"
+ },
+ "Double-clic sur un message : il s'affiche à l'écran.": {
+  "en": "Double-click a message to show it on screen.",
+  "es": "Doble clic en un mensaje: aparece en pantalla."
+ },
+ "Doux, peau": {
+  "en": "Soft, skin",
+  "es": "Suave, piel"
+ },
+ "ENTRÉES BLACKMAGIC": {
+  "en": "BLACKMAGIC INPUTS",
+  "es": "ENTRADAS BLACKMAGIC"
+ },
+ "Ellipse ou cercle": {
+  "en": "Ellipse or circle",
+  "es": "Elipse o círculo"
+ },
+ "Expandeur (réduit le bruit de fond)": {
+  "en": "Expander (lowers background noise)",
+  "es": "Expansor (reduce el ruido de fondo)"
+ },
+ "Exposition": {
+  "en": "Exposure",
+  "es": "Exposición"
+ },
+ "Facebook connecté": {
+  "en": "Facebook connected",
+  "es": "Facebook conectado"
+ },
+ "Force": {
+  "en": "Strength",
+  "es": "Fuerza"
+ },
+ "Forme": {
+  "en": "Shape",
+  "es": "Forma"
+ },
+ "Gain +6 dB (micro trop faible)": {
+  "en": "Gain +6 dB (mic too quiet)",
+  "es": "Ganancia +6 dB (micro demasiado bajo)"
+ },
+ "Garder une forme de l'image (le reste devient transparent) : un invité dans un cercle, une fenêtre arrondie, un cadre. Inverser pour percer un trou.": {
+  "en": "Keep one shape of the picture (the rest becomes transparent): a guest in a circle, a rounded window, a frame. Invert to cut a hole.",
+  "es": "Conservar una forma de la imagen (el resto se vuelve transparente): un invitado en un círculo, una ventana redondeada, un marco. Invertir para abrir un hueco."
+ },
+ "Hautes lumières": {
+  "en": "Highlights",
+  "es": "Luces altas"
+ },
+ "Hautes lumières (gain)": {
+  "en": "Highlights (gain)",
+  "es": "Luces altas (gain)"
+ },
+ "Hauteur": {
+  "en": "Height",
+  "es": "Altura"
+ },
+ "Image : couleur, lumière, masque": {
+  "en": "Picture: colour, light, mask",
+  "es": "Imagen: color, luz, máscara"
+ },
+ "Image : couleur, lumière, masque, fond vert…": {
+  "en": "Picture: colour, light, mask, green screen…",
+  "es": "Imagen: color, luz, máscara, croma…"
+ },
+ "Image · <b>%1</b>": {
+  "en": "Picture · <b>%1</b>",
+  "es": "Imagen · <b>%1</b>"
+ },
+ "Installez « Blackmagic Desktop Video » (gratuit, site de Blackmagic), puis relancez.": {
+  "en": "Install “Blackmagic Desktop Video” (free, Blackmagic website), then restart.",
+  "es": "Instale «Blackmagic Desktop Video» (gratis, web de Blackmagic) y reinicie."
+ },
+ "Intensité": {
+  "en": "Intensity",
+  "es": "Intensidad"
+ },
+ "Inverser (garder l'extérieur)": {
+  "en": "Invert (keep the outside)",
+  "es": "Invertir (conservar el exterior)"
+ },
+ "Jeton Facebook": {
+  "en": "Facebook token",
+  "es": "Token de Facebook"
+ },
+ "Jeton de la page (Meta for Developers)": {
+  "en": "Page token (Meta for Developers)",
+  "es": "Token de la página (Meta for Developers)"
+ },
+ "LUT": {
+  "en": "LUT",
+  "es": "LUT"
+ },
+ "La carte Blackmagic n'a pas démarré (déjà utilisée ?).": {
+  "en": "The Blackmagic card did not start (already in use?).",
+  "es": "La tarjeta Blackmagic no arrancó (¿ya en uso?)."
+ },
+ "Largeur": {
+  "en": "Width",
+  "es": "Anchura"
+ },
+ "Le module Blackmagic n'est pas dans cette version.": {
+  "en": "The Blackmagic module is not in this version.",
+  "es": "El módulo Blackmagic no está en esta versión."
+ },
+ "Le port 8788 est déjà pris sur cet ordinateur : ": {
+  "en": "Port 8788 is already taken on this computer: ",
+  "es": "El puerto 8788 ya está ocupado en este ordenador: "
+ },
+ "Le programme sort par une carte Blackmagic : grand écran, mélangeur, régie TV.": {
+  "en": "The programme goes out through a Blackmagic card: big screen, switcher, TV truck.",
+  "es": "El programa sale por una tarjeta Blackmagic: pantalla gigante, mezclador, unidad móvil."
+ },
+ "Le texte à afficher (Entrée pour aller à la ligne)": {
+  "en": "The text to show (Enter for a new line)",
+  "es": "El texto a mostrar (Intro para nueva línea)"
+ },
+ "Les commentaires YouTube et Facebook du direct, et les afficher à l'écran (touche L).": {
+  "en": "YouTube and Facebook comments of the live, and showing them on screen (key L).",
+  "es": "Los comentarios de YouTube y Facebook del directo, y mostrarlos en pantalla (tecla L)."
+ },
+ "Lien du direct (youtube.com/live/…)": {
+  "en": "Live link (youtube.com/live/…)",
+  "es": "Enlace del directo (youtube.com/live/…)"
+ },
+ "Limiteur (jamais de saturation)": {
+  "en": "Limiter (never clips)",
+  "es": "Limitador (nunca satura)"
+ },
+ "Lire le chat": {
+  "en": "Read the chat",
+  "es": "Leer el chat"
+ },
+ "Look prêt à l'emploi": {
+  "en": "Ready-made look",
+  "es": "Look listo para usar"
+ },
+ "Lumière et couleur": {
+  "en": "Light and colour",
+  "es": "Luz y color"
+ },
+ "Neutre": {
+  "en": "Neutral",
+  "es": "Neutro"
+ },
+ "Niveau": {
+  "en": "Level",
+  "es": "Nivel"
+ },
+ "Noirs": {
+  "en": "Blacks",
+  "es": "Negros"
+ },
+ "Nouveau code": {
+  "en": "New code",
+  "es": "Nuevo código"
+ },
+ "Numéro de la vidéo en direct": {
+  "en": "Live video number",
+  "es": "Número del vídeo en directo"
+ },
+ "Ombres": {
+  "en": "Shadows",
+  "es": "Sombras"
+ },
+ "Ombres (lift)": {
+  "en": "Shadows (lift)",
+  "es": "Sombras (lift)"
+ },
+ "Ouvrir la fenêtre du plugin": {
+  "en": "Open the plugin window",
+  "es": "Abrir la ventana del plugin"
+ },
+ "Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T).": {
+  "en": "Drive the control room from a phone, a tablet or a Stream Deck (key T).",
+  "es": "Controlar la régie desde un teléfono, una tableta o un Stream Deck (tecla T)."
+ },
+ "Plugin VST": {
+  "en": "VST plugin",
+  "es": "Plugin VST"
+ },
+ "Plus d'effets…": {
+  "en": "More effects…",
+  "es": "Más efectos…"
+ },
+ "Plusieurs textes peuvent être à l'antenne en même temps.": {
+  "en": "Several texts can be on air at once.",
+  "es": "Varios textos pueden estar al aire a la vez."
+ },
+ "Position horizontale": {
+  "en": "Horizontal position",
+  "es": "Posición horizontal"
+ },
+ "Position verticale": {
+  "en": "Vertical position",
+  "es": "Posición vertical"
+ },
+ "Recadrage": {
+  "en": "Cropping",
+  "es": "Recorte"
+ },
+ "Rectangle (coins arrondis)": {
+  "en": "Rectangle (rounded corners)",
+  "es": "Rectángulo (esquinas redondeadas)"
+ },
+ "Retirer ce plugin": {
+  "en": "Remove this plugin",
+  "es": "Quitar este plugin"
+ },
+ "Rien à annuler": {
+  "en": "Nothing to undo",
+  "es": "Nada que deshacer"
+ },
+ "Rien à rétablir": {
+  "en": "Nothing to redo",
+  "es": "Nada que rehacer"
+ },
+ "Rotation des teintes": {
+  "en": "Hue rotation",
+  "es": "Rotación de tonos"
+ },
+ "Roues": {
+  "en": "Wheels",
+  "es": "Ruedas"
+ },
+ "Rétablir : ": {
+  "en": "Redo: ",
+  "es": "Rehacer: "
+ },
+ "Scannez le QR code avec un téléphone ou une tablette branchés sur le même Wi-Fi que la régie : plans, CUT, AUTO, habillage et enregistrement au bout des doigts.": {
+  "en": "Scan the QR code with a phone or tablet on the same Wi-Fi as the control room: shots, CUT, AUTO, graphics and recording at your fingertips.",
+  "es": "Escanee el código QR con un teléfono o tableta en el mismo Wi-Fi que la régie: planos, CUT, AUTO, grafismo y grabación al alcance de la mano."
+ },
+ "Sortie SDI": {
+  "en": "SDI output",
+  "es": "Salida SDI"
+ },
+ "Sortie SDI · ": {
+  "en": "SDI output · ",
+  "es": "Salida SDI · "
+ },
+ "Spectateur": {
+  "en": "Viewer",
+  "es": "Espectador"
+ },
+ "Stream Deck, Companion ou tout boîtier : faites-lui appeler ces adresses (action « requête web » ou « HTTP GET ») :": {
+  "en": "Stream Deck, Companion or any controller: have it call these addresses (“web request” or “HTTP GET” action):",
+  "es": "Stream Deck, Companion o cualquier controlador: que llame a estas direcciones (acción «petición web» o «HTTP GET»):"
+ },
+ "Style": {
+  "en": "Style",
+  "es": "Estilo"
+ },
+ "Sur un fond bleu nuit": {
+  "en": "On a night-blue background",
+  "es": "Sobre fondo azul noche"
+ },
+ "Taille du centre": {
+  "en": "Centre size",
+  "es": "Tamaño del centro"
+ },
+ "Taille du texte": {
+  "en": "Text size",
+  "es": "Tamaño del texto"
+ },
+ "Teinte (0-360°)": {
+  "en": "Hue (0-360°)",
+  "es": "Tono (0-360°)"
+ },
+ "Teinte (vert ↔ magenta)": {
+  "en": "Tint (green ↔ magenta)",
+  "es": "Matiz (verde ↔ magenta)"
+ },
+ "Température (froid ↔ chaud)": {
+  "en": "Temperature (cool ↔ warm)",
+  "es": "Temperatura (frío ↔ cálido)"
+ },
+ "Texte libre": {
+  "en": "Free text",
+  "es": "Texto libre"
+ },
+ "Texte seul, avec ombre": {
+  "en": "Text only, with shadow",
+  "es": "Solo texto, con sombra"
+ },
+ "Tons moyens (gamma)": {
+  "en": "Midtones (gamma)",
+  "es": "Tonos medios (gamma)"
+ },
+ "Télécommande": {
+  "en": "Remote",
+  "es": "Control remoto"
+ },
+ "Un LUT est un « look » tout fait (fichier .cube), comme ceux des caméras ou de DaVinci.": {
+  "en": "A LUT is a ready-made look (.cube file), like those from cameras or DaVinci.",
+  "es": "Un LUT es un look ya hecho (archivo .cube), como los de las cámaras o DaVinci."
+ },
+ "Une courte vidéo (votre logo animé) couvre le changement de plan. Clic droit pour changer de vidéo.": {
+  "en": "A short video (your animated logo) covers the shot change. Right-click to change the video.",
+  "es": "Un vídeo corto (su logo animado) cubre el cambio de plano. Clic derecho para cambiar de vídeo."
+ },
+ "Vibrance": {
+  "en": "Vibrance",
+  "es": "Intensidad"
+ },
+ "Vidéo Facebook": {
+  "en": "Facebook video",
+  "es": "Vídeo de Facebook"
+ },
+ "Vidéo YouTube": {
+  "en": "YouTube video",
+  "es": "Vídeo de YouTube"
+ },
+ "Vidéo de transition": {
+  "en": "Transition video",
+  "es": "Vídeo de transición"
+ },
+ "Vidéo logo": {
+  "en": "Logo video",
+  "es": "Vídeo logo"
+ },
+ "Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)": {
+  "en": "Videos with transparency (*.webm *.mov *.mp4 *.mkv)",
+  "es": "Vídeos con transparencia (*.webm *.mov *.mp4 *.mkv)"
+ },
+ "Vignettage": {
+  "en": "Vignette",
+  "es": "Viñeteado"
+ },
+ "Vintage": {
+  "en": "Vintage",
+  "es": "Vintage"
+ },
+ "WebRTC (WHIP)": {
+  "en": "WebRTC (WHIP)",
+  "es": "WebRTC (WHIP)"
+ },
+ "YouTube : pas de chat en direct sur cette vidéo pour l'instant": {
+  "en": "YouTube: no live chat on this video yet",
+  "es": "YouTube: todavía no hay chat en directo en este vídeo"
+ },
+ "YouTube connecté": {
+  "en": "YouTube connected",
+  "es": "YouTube conectado"
+ },
+ "ajout d'un graphique": {
+  "en": "adding a graphic",
+  "es": "añadir un gráfico"
+ },
+ "cadrage du plan": {
+  "en": "shot framing",
+  "es": "encuadre del plano"
+ },
+ "modification du graphique": {
+  "en": "graphic edit",
+  "es": "edición del gráfico"
+ },
+ "nouveau nom du plan": {
+  "en": "shot rename",
+  "es": "nuevo nombre del plano"
+ },
+ "suppression du graphique": {
+  "en": "graphic removal",
+  "es": "eliminar el gráfico"
+ },
+ "suppression du plan « %1 »": {
+  "en": "removing shot “%1”",
+  "es": "eliminar el plano «%1»"
+ },
+ "À quel moment de la vidéo le plan change (millisecondes) ?": {
+  "en": "At what moment of the video does the shot change (milliseconds)?",
+  "es": "¿En qué momento del vídeo cambia el plano (milisegundos)?"
+ },
+ "Église lumineuse": {
+  "en": "Bright church",
+  "es": "Iglesia luminosa"
  }
 }
