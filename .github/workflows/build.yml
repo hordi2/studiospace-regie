@@ -8,7 +8,7 @@ on:
 
 env:
   OBS_VERSION: "33.0.1"
-  QT_VERSION: "6.10.1"
+  QT_VERSION: "6.11.1"
 
 jobs:
   build:
@@ -53,10 +53,9 @@ jobs:
         run: |
           git clone --depth 1 --branch "$OBS_VERSION" --recurse-submodules --shallow-submodules \
             https://github.com/obsproject/obs-studio.git obs-src
-          # obs-browser uses Qt: build it against the app's own Qt, not the newer
-          # one OBS downloads (a plugin built for Qt 6.11 cannot load in 6.10).
-          QTFIX=("-DQt6_DIR=$QT_ROOT_DIR/lib/cmake/Qt6")
-          cmake -S obs-src --preset "${{ matrix.obs_preset }}" -B obs-src/build "${QTFIX[@]}" \
+          # obs-browser uses Qt: the app uses the same Qt version as OBS' own
+          # dependencies (QT_VERSION above), so the plugin loads in the app.
+          cmake -S obs-src --preset "${{ matrix.obs_preset }}" -B obs-src/build \
             -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=ON -DENABLE_SCRIPTING=OFF \
             -DENABLE_WEBSOCKET=OFF -DENABLE_VLC=OFF -DENABLE_AJA=OFF \
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
