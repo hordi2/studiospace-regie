@@ -7,44 +7,58 @@
 #include <QTextStream>
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 #define T(s) i18n::t(s)
 
 namespace cinelut {
 namespace {
 
-struct Tone {
-	double r = 0, g = 0, b = 0;
+// A soft bump on the hue wheel: hue vs hue, hue vs saturation, hue vs luminance.
+struct Bump {
+	double hue, width; // degrees
+	double shift = 0;  // hue shift, degrees
+	double sat = 1;    // saturation multiplier
+	double lum = 0;    // luminance change, in log units
 };
 
-// One look = a set of film settings, read by the shared pipeline below.
 struct Params {
-	double temp = 0, tint = 0; // white balance: + warmer / + more magenta
-	double exposure = 0;       // stops
-	double contrast = 0.25;    // 0 flat … 1 strong S curve
-	double pivot = 0.42;       // where the S curve turns
-	double lift = 0.0;         // black floor (matte film when > 0)
-	double white = 0.985;      // white ceiling (highlights never reach pure white)
-	double shadowDetail = 0.0; // opens the deep shadows (detail of dark skin)
-	double sat = 1.0;
-	double hiDesat = 0.25, shDesat = 0.3; // film loses colour at both ends
-	double density = 0.10;               // saturated colours get deeper
-	Tone shadows, highlights;            // split tone (small offsets)
-	double greenShift = 0;               // degrees: + towards teal, - towards olive
-	double greenSat = 1.0;
-	double blueSat = 1.0;
-	double skinProtect = 0.85; // how much skin escapes the look's colour moves
-	double skinWarm = 0.0;     // extra natural warmth on skin
-	double skinSat = 1.0;
+	// 2. Balance (log)
+	double exposure = 0;          // stops, scene light
+	double offset[3] = {0, 0, 0}; // printer lights
+	// 3. Contrast (log)
+	double contrast = 1.0, pivot = 0.40;
+	double shadows[3] = {0, 0, 0}, mids[3] = {0, 0, 0}, highs[3] = {0, 0, 0}; // log wheels
+	// 4. Curves
+	double sat = 1.0, lowSat = 1.0, highSat = 0.85; // lum vs sat
+	QVector<Bump> bumps;
+	// 5. Skin qualifier
+	double skinKey = 1.0;  // strength of the isolation
+	double skinPull = 0.4; // pulls skin hue towards its natural centre
+	double skinSat = 1.0, skinLight = 0.0, skinWarm = 0.0;
+	// 6. Print
+	double printExposure = 0;
+	double crossSh[3] = {0, 0, 0}, crossHi[3] = {0, 0, 0};
+	double density = 0.12;
+	double black = 0.0, white = 1.0;
 	bool mono = false;
-	double monoR = 0.30, monoG = 0.59, monoB = 0.11; // film channel weights
-	Tone monoTint;
+	double monoW[3] = {0.40, 0.48, 0.12};
+	// 7-8
+	Finish finish;
+	QStringList nodes; // the chain in words
 };
 
 struct Entry {
 	Look look;
 	Params p;
 };
+
+void set3(double *d, double a, double b, double c)
+{
+	d[0] = a;
+	d[1] = b;
+	d[2] = c;
+}
 
 const QVector<Entry> &table()
 {
@@ -55,202 +69,225 @@ const QVector<Entry> &table()
 			set(p);
 			v.append({{id, name, blurb}, p});
 		};
-		add("cine_naturel", "Ciné naturel", "Le rendu film le plus fidèle : contraste doux, hautes lumières qui ne brûlent pas.",
+		add("expedition", "Expédition", "Le grand film d'aventure : terre et peau chaudes, ombres et ciels bleu pétrole, matière dense.",
 		    [](Params &p) {
-			    p.contrast = 0.36;
-			    p.density = 0.14;
-			    p.shadows = {-0.008, 0.002, 0.010};
-			    p.highlights = {0.008, 0.004, -0.006};
-			    p.greenShift = 8;
-			    p.greenSat = 0.88;
+			    set3(p.offset, 0.004, 0.0, -0.006);
+			    p.contrast = 1.18;
+			    set3(p.shadows, -0.012, 0.002, 0.014);
+			    set3(p.highs, 0.012, 0.004, -0.012);
+			    p.sat = 0.95;
+			    p.bumps = {{105, 45, 42, 0.62, -0.02}, {60, 25, -6, 0.9, 0}, {215, 35, -12, 1.05, -0.03}, {30, 20, 0, 1.05, 0}};
+			    p.skinLight = 0.015;
+			    p.skinWarm = 0.4;
+			    set3(p.crossSh, -0.010, 0.0, 0.012);
+			    set3(p.crossHi, 0.012, 0.004, -0.010);
+			    p.density = 0.15;
+			    p.finish.skyDarken = 0.35;
+			    set3(p.finish.skyTint, -0.01, 0.01, 0.02);
+			    p.finish.faceLight = 0.25;
+			    p.finish.vignette = 0.25;
+			    p.finish.halation = 0.35;
+			    p.finish.bloom = 0.15;
+			    p.finish.grain = 0.35;
 		    });
-		add("pellicule_2383", "Pellicule cinéma", "L'image des films en salle : noirs riches, peau chaude, ombres légèrement cyan.",
+		add("terre_doree", "Terre dorée", "La lumière dorée des grands espaces : ocres, verts olive, hautes lumières qui brillent.",
 		    [](Params &p) {
-			    p.temp = 0.08;
-			    p.contrast = 0.55;
-			    p.pivot = 0.45;
-			    p.density = 0.22;
+			    set3(p.offset, 0.010, 0.003, -0.014);
+			    p.contrast = 1.10;
+			    set3(p.highs, 0.014, 0.006, -0.016);
 			    p.sat = 0.92;
-			    p.shadows = {-0.040, 0.008, 0.045};
-			    p.highlights = {0.040, 0.018, -0.035};
-			    p.greenShift = 22;
-			    p.greenSat = 0.78;
-			    p.skinProtect = 1.0;
-			    p.white = 0.965;
+			    p.bumps = {{105, 45, -30, 0.55, 0}, {60, 25, -4, 1.1, 0}, {215, 35, -10, 0.8, -0.01}};
+			    p.skinWarm = 0.3;
+			    set3(p.crossHi, 0.010, 0.004, -0.010);
+			    p.finish.skyDarken = 0.2;
+			    set3(p.finish.skyTint, 0.01, 0.005, -0.01);
+			    p.finish.vignette = 0.3;
+			    p.finish.halation = 0.45;
+			    p.finish.bloom = 0.3;
+			    p.finish.grain = 0.3;
 		    });
-		add("eterna", "Eterna doux", "Douceur et retenue : peu de contraste, couleurs posées, verts froids. Interviews et récits.",
+		add("desert_brulant", "Désert brûlant", "Sable orange, ciel cyan profond, contraste fort : chaleur et immensité.",
 		    [](Params &p) {
-			    p.contrast = 0.10;
-			    p.lift = 0.035;
-			    p.sat = 0.70;
-			    p.temp = -0.06;
-			    p.greenShift = 30;
-			    p.greenSat = 0.65;
-			    p.hiDesat = 0.4;
-			    p.shadows = {-0.010, 0.006, 0.014};
-			    p.white = 0.955;
-		    });
-		add("teal_orange", "Teal & orange subtil", "Le classique des films d'action, en léger : décors bleu-vert, peau chaude et naturelle.",
-		    [](Params &p) {
-			    p.contrast = 0.42;
-			    p.shadows = {-0.065, 0.012, 0.065};
-			    p.highlights = {0.050, 0.014, -0.050};
-			    p.greenShift = 45;
-			    p.greenSat = 0.70;
-			    p.blueSat = 1.05;
-			    p.skinProtect = 1.0;
-			    p.skinWarm = 0.8;
+			    set3(p.offset, 0.012, 0.0, -0.018);
+			    p.contrast = 1.28;
+			    p.pivot = 0.42;
+			    set3(p.shadows, -0.004, 0.002, 0.010);
+			    p.bumps = {{25, 20, -4, 1.15, -0.01}, {55, 22, -12, 1.05, 0}, {210, 40, -20, 1.2, -0.05}, {105, 45, -30, 0.4, 0}};
+			    p.skinWarm = 0.2;
 			    p.density = 0.18;
+			    p.finish.skyDarken = 0.5;
+			    set3(p.finish.skyTint, -0.015, 0.0, 0.02);
+			    p.finish.vignette = 0.3;
+			    p.finish.halation = 0.3;
+			    p.finish.grain = 0.3;
 		    });
-		add("heure_doree", "Heure dorée", "La lumière de fin d'après-midi : chaleur douce, hautes lumières ambrées.",
+		add("foret_profonde", "Forêt profonde", "Verts émeraude sombres, mystère, visages éclairés qui ressortent de la nature.",
 		    [](Params &p) {
-			    p.temp = 0.32;
-			    p.tint = 0.03;
-			    p.contrast = 0.28;
-			    p.highlights = {0.045, 0.020, -0.040};
-			    p.shadows = {0.012, 0.0, -0.014};
-			    p.greenShift = -16;
-			    p.greenSat = 0.75;
-			    p.white = 0.97;
-		    });
-		add("portrait_chaleureux", "Portrait chaleureux", "Fait pour les visages : peau lumineuse et douce, contraste tendre.",
-		    [](Params &p) {
-			    p.temp = 0.05;
-			    p.contrast = 0.18;
-			    p.lift = 0.012;
-			    p.shadowDetail = 0.35;
-			    p.sat = 0.92;
-			    p.skinWarm = 0.7;
-			    p.skinSat = 1.04;
-			    p.highlights = {0.012, 0.006, -0.006};
-		    });
-		add("peau_riche", "Tons chair riches", "Pensé pour les peaux noires et métissées : détail dans les ombres, éclat naturel, fonds neutres.",
-		    [](Params &p) {
-			    p.contrast = 0.30;
-			    p.shadowDetail = 0.7;
-			    p.skinProtect = 1.0;
+			    p.exposure = -0.2;
+			    p.contrast = 1.22;
+			    set3(p.offset, -0.004, 0.002, 0.004);
+			    set3(p.shadows, -0.010, 0.004, 0.012);
+			    p.bumps = {{105, 45, 48, 0.7, -0.06}, {65, 22, 25, 0.65, -0.02}, {30, 18, 0, 1.05, 0}};
 			    p.skinWarm = 0.6;
-			    p.skinSat = 1.08;
-			    p.sat = 0.92;
-			    p.density = 0.08;
-			    p.shDesat = 0.15;
+			    p.skinLight = 0.03;
+			    p.finish.faceLight = 0.4;
+			    p.finish.vignette = 0.4;
+			    p.finish.halation = 0.2;
+			    p.finish.grain = 0.35;
 		    });
-		add("studio_propre", "Studio propre", "Podcasts et plateaux : net, neutre, contrasté juste ce qu'il faut, blancs propres.",
+		add("savane", "Savane", "Herbes blondes, lumière poudrée et chaude, horizon doux : l'Afrique des grands espaces.",
 		    [](Params &p) {
-			    p.contrast = 0.32;
-			    p.sat = 1.0;
-			    p.density = 0.06;
-			    p.white = 0.99;
-			    p.shadowDetail = 0.2;
+			    set3(p.offset, 0.008, 0.004, -0.012);
+			    p.contrast = 1.05;
+			    p.black = 0.02;
+			    p.bumps = {{105, 45, -36, 0.5, 0}, {55, 22, -4, 1.08, 0}, {215, 35, 0, 0.85, -0.02}};
+			    p.skinWarm = 0.3;
+			    p.finish.skyDarken = 0.25;
+			    set3(p.finish.skyTint, 0.01, 0.006, -0.006);
+			    p.finish.bloom = 0.35;
+			    p.finish.halation = 0.3;
+			    p.finish.grain = 0.3;
 		    });
-		add("lumiere_douce", "Lumière douce", "Cultes et cérémonies : lumineux, chaleureux, une douceur presque spirituelle.",
+		add("haute_montagne", "Haute montagne", "Air pur et froid, neige blanche et nette, ciels bleus intenses, peau qui garde sa chaleur.",
 		    [](Params &p) {
-			    p.temp = 0.12;
-			    p.exposure = 0.18;
-			    p.contrast = 0.12;
-			    p.lift = 0.03;
-			    p.sat = 0.86;
-			    p.highlights = {0.025, 0.016, 0.004};
-			    p.hiDesat = 0.45;
-			    p.white = 0.97;
+			    set3(p.offset, -0.006, 0.0, 0.008);
+			    p.contrast = 1.15;
+			    set3(p.highs, -0.004, 0.002, 0.006);
+			    p.bumps = {{215, 35, -6, 1.1, -0.04}, {105, 45, 28, 0.6, -0.02}};
+			    p.skinWarm = 0.5;
+			    p.finish.skyDarken = 0.4;
+			    set3(p.finish.skyTint, -0.01, 0.0, 0.015);
+			    p.finish.vignette = 0.2;
+			    p.finish.halation = 0.15;
+			    p.finish.grain = 0.25;
 		    });
-		add("documentaire", "Documentaire", "Réaliste et sobre : couleurs vraies un peu retenues, aucune dominante.",
+		add("fleuve", "Fleuve", "Chaleur humide : eaux turquoise, verts olive, contraste doux et lumineux.",
 		    [](Params &p) {
-			    p.contrast = 0.26;
-			    p.sat = 0.80;
-			    p.greenSat = 0.82;
-			    p.density = 0.10;
-			    p.greenShift = 6;
+			    p.exposure = 0.05;
+			    p.black = 0.015;
+			    set3(p.offset, 0.006, 0.004, -0.004);
+			    set3(p.shadows, -0.006, 0.006, 0.006);
+			    p.bumps = {{105, 45, -18, 0.68, 0}, {180, 30, 8, 1.1, 0}};
+			    p.skinWarm = 0.3;
+			    p.finish.bloom = 0.3;
+			    p.finish.halation = 0.25;
+			    p.finish.grain = 0.3;
+			    p.finish.vignette = 0.2;
 		    });
-		add("drame", "Drame contrasté", "Noirs profonds mais détaillés, ombres froides, visages qui ressortent.",
+		add("crepuscule", "Crépuscule", "Ciels orange et rose, ombres bleu nuit : la fin du jour en pleine aventure.",
 		    [](Params &p) {
-			    p.exposure = -0.30;
-			    p.contrast = 0.72;
-			    p.pivot = 0.48;
-			    p.shadowDetail = 0.35;
-			    p.sat = 0.78;
-			    p.shadows = {-0.040, -0.006, 0.050};
-			    p.skinProtect = 1.0;
-			    p.skinWarm = 0.6;
-			    p.density = 0.25;
-			    p.white = 0.955;
+			    set3(p.offset, 0.010, -0.004, 0.004);
+			    p.contrast = 1.20;
+			    set3(p.highs, 0.016, 0.0, -0.006);
+			    set3(p.shadows, -0.004, -0.004, 0.018);
+			    p.bumps = {{30, 20, 0, 1.15, 0}, {0, 18, 0, 1.05, 0}, {220, 35, 10, 1.1, 0}, {105, 45, -12, 0.7, -0.02}};
+			    p.finish.skyDarken = 0.3;
+			    set3(p.finish.skyTint, 0.01, -0.004, 0.01);
+			    p.finish.halation = 0.5;
+			    p.finish.bloom = 0.3;
+			    p.finish.vignette = 0.3;
+			    p.finish.grain = 0.3;
 		    });
-		add("nuit_americaine", "Nuit bleue", "Scènes de nuit : bleu lunaire discret, couleurs éteintes, peau préservée.",
+		add("pellicule_voyage", "Pellicule voyage", "Négatif cinéma tiré sur copie de projection : naturel, riche, avec halo et grain.",
 		    [](Params &p) {
-			    p.temp = -0.45;
-			    p.exposure = -0.65;
-			    p.contrast = 0.40;
+			    p.contrast = 1.12;
+			    p.density = 0.18;
+			    set3(p.crossSh, -0.012, 0.002, 0.012);
+			    set3(p.crossHi, 0.014, 0.006, -0.012);
+			    p.bumps = {{105, 45, 20, 0.72, 0}, {215, 35, 0, 0.9, 0}};
+			    p.finish.halation = 0.4;
+			    p.finish.grain = 0.45;
+			    p.finish.vignette = 0.2;
+		    });
+		add("nuit_expedition", "Nuit d'expédition", "Nuit bleutée et profonde, feux et lampes qui gardent leur chaleur.",
+		    [](Params &p) {
+			    p.exposure = -1.5;
+			    set3(p.offset, -0.03, -0.005, 0.04);
+			    set3(p.highs, -0.02, 0.0, 0.025);
+			    p.contrast = 1.2;
 			    p.sat = 0.55;
-			    p.shadows = {-0.020, 0.004, 0.060};
-			    p.highlights = {-0.010, 0.006, 0.030};
-			    p.skinProtect = 0.5;
-			    p.white = 0.92;
+			    p.finish.skyDarken = 0.6;
+			    set3(p.finish.skyTint, -0.02, 0.0, 0.03);
+			    p.bumps = {{30, 22, 0, 1.3, 0.01}, {215, 35, 0, 1.0, 0}, {105, 45, 30, 0.5, -0.03}};
+			    p.skinWarm = 0.4;
+			    p.finish.halation = 0.5;
+			    p.finish.vignette = 0.45;
+			    p.finish.grain = 0.4;
 		    });
-		add("sans_blanchiment", "Sans blanchiment", "Bleach bypass : argenté, désaturé, très contrasté. Clips et moments forts.",
+		add("epique", "Épique", "Contraste puissant, ciel assombri, verts éteints : la scène qui reste en mémoire.",
 		    [](Params &p) {
-			    p.contrast = 0.78;
-			    p.sat = 0.42;
-			    p.density = 0.3;
-			    p.skinProtect = 0.35;
-			    p.hiDesat = 0.5;
-			    p.highlights = {0.0, 0.004, 0.010};
-			    p.white = 0.97;
+			    p.contrast = 1.35;
+			    p.pivot = 0.42;
+			    p.sat = 0.85;
+			    set3(p.shadows, -0.012, 0.0, 0.012);
+			    set3(p.highs, 0.010, 0.004, -0.010);
+			    p.bumps = {{105, 45, 32, 0.5, -0.03}, {215, 35, -10, 1.0, -0.05}};
+			    p.skinLight = 0.02;
+			    p.skinWarm = 0.4;
+			    p.density = 0.2;
+			    p.finish.skyDarken = 0.55;
+			    set3(p.finish.skyTint, -0.01, 0.0, 0.012);
+			    p.finish.vignette = 0.45;
+			    p.finish.faceLight = 0.35;
+			    p.finish.halation = 0.25;
+			    p.finish.grain = 0.3;
 		    });
-		add("argentique_nb", "Noir et blanc argentique", "Le noir et blanc des films : grain de lumière, peaux claires, ciels profonds.",
+		add("carnet_de_route", "Carnet de route", "Pellicule de voyage délavée et chaude, grain présent : souvenir et nostalgie.",
+		    [](Params &p) {
+			    p.contrast = 0.92;
+			    p.black = 0.05;
+			    p.white = 0.95;
+			    set3(p.offset, 0.008, 0.004, -0.006);
+			    p.sat = 0.82;
+			    set3(p.shadows, -0.004, 0.010, 0.002);
+			    p.bumps = {{105, 45, -22, 0.7, 0}};
+			    p.finish.grain = 0.6;
+			    p.finish.halation = 0.35;
+			    p.finish.bloom = 0.25;
+			    p.finish.vignette = 0.3;
+		    });
+		add("studio_propre", "Studio propre", "Podcasts et plateaux : net, neutre, une matière cinéma discrète.",
+		    [](Params &p) {
+			    p.contrast = 1.06;
+			    p.density = 0.06;
+			    p.bumps = {{110, 40, 0, 0.95, 0}};
+			    p.finish.faceLight = 0.15;
+			    p.finish.grain = 0.1;
+		    });
+		add("argentique_nb", "Noir et blanc argentique", "Noir et blanc de cinéma : noirs profonds, peau lumineuse, grain d'argent.",
 		    [](Params &p) {
 			    p.mono = true;
-			    p.monoR = 0.45;
-			    p.monoG = 0.45;
-			    p.monoB = 0.10;
-			    p.contrast = 0.6;
-			    p.shadowDetail = 0.3;
-			    p.monoTint = {0.008, 0.002, -0.010};
-			    p.white = 0.97;
+			    p.contrast = 1.25;
+			    p.finish.grain = 0.55;
+			    p.finish.vignette = 0.3;
+			    p.finish.bloom = 0.15;
 		    });
-		add("matin_froid", "Matin froid", "Fraîcheur du petit matin : bleu pâle, contraste léger, couleurs calmes.",
-		    [](Params &p) {
-			    p.temp = -0.26;
-			    p.contrast = 0.18;
-			    p.lift = 0.025;
-			    p.sat = 0.74;
-			    p.highlights = {-0.012, 0.008, 0.028};
-			    p.greenShift = 18;
-			    p.skinProtect = 0.8;
-		    });
-		add("desert", "Ambre", "Chaleur sèche et ambrée, verts éteints : voyages, extérieurs, terre.",
-		    [](Params &p) {
-			    p.temp = 0.26;
-			    p.contrast = 0.34;
-			    p.greenShift = -32;
-			    p.greenSat = 0.45;
-			    p.blueSat = 0.7;
-			    p.sat = 0.88;
-			    p.shadows = {0.018, 0.006, -0.020};
-			    p.highlights = {0.025, 0.012, -0.030};
-		    });
-		add("pellicule_70", "Pellicule années 70", "Noirs délavés, jaunes chauds, ombres vertes : nostalgie élégante.",
-		    [](Params &p) {
-			    p.temp = 0.12;
-			    p.contrast = 0.22;
-			    p.lift = 0.085;
-			    p.white = 0.93;
-			    p.sat = 0.80;
-			    p.shadows = {-0.014, 0.030, 0.004};
-			    p.highlights = {0.040, 0.026, -0.045};
-			    p.greenShift = -18;
-		    });
-		add("ville_nuit", "Ville la nuit", "Néons et lumières de ville domptés : noirs denses, couleurs riches mais propres.",
-		    [](Params &p) {
-			    p.contrast = 0.52;
-			    p.exposure = -0.18;
-			    p.sat = 0.90;
-			    p.density = 0.32;
-			    p.shadows = {-0.018, 0.0, 0.045};
-			    p.highlights = {0.012, 0.0, 0.018};
-			    p.blueSat = 0.85;
-			    p.skinProtect = 1.0;
-			    p.hiDesat = 0.45;
-		    });
+		// The node chain, in words, from the settings.
+		for (Entry &e : v) {
+			Params &p = e.p;
+			QStringList n;
+			n << T("Conversion Rec.709 → Log");
+			n << T("Équilibre et exposition");
+			n << T("Contraste et roues log");
+			if (!p.mono)
+				n << T("Courbes teinte / saturation / luminance");
+			if (!p.mono && p.skinKey > 0)
+				n << T("Peau isolée (qualificateur)");
+			n << T("Émulation pellicule → Rec.709");
+			if (p.finish.skyDarken > 0)
+				n << T("Masque dégradé : ciel");
+			if (p.finish.faceLight > 0)
+				n << T("Masque ellipse : lumière du visage");
+			if (p.finish.vignette > 0)
+				n << T("Vignette");
+			if (p.finish.halation > 0)
+				n << T("Halation");
+			if (p.finish.bloom > 0)
+				n << T("Lueur");
+			if (p.finish.grain > 0)
+				n << T("Grain pellicule");
+			p.nodes = n;
+		}
 		return v;
 	}();
 	return t;
@@ -275,16 +312,37 @@ double luma(double r, double g, double b)
 	return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-// Hue in degrees (0 red, 120 green, 240 blue) and chroma.
-void hueChroma(double r, double g, double b, double &h, double &c)
+double hueDist(double a, double b)
 {
-	const double mx = std::max({r, g, b}), mn = std::min({r, g, b});
-	c = mx - mn;
-	if (c < 1e-6) {
+	double d = std::fabs(a - b);
+	return std::min(d, 360 - d);
+}
+
+// StudioSpace Log: the ARRI LogC (EI 800) curve.
+double logEncode(double x)
+{
+	return x > 0.010591 ? 0.247190 * std::log10(5.555556 * x + 0.052272) + 0.385537 : 5.367655 * x + 0.092809;
+}
+double logDecode(double t)
+{
+	return t > 0.149658 ? (std::pow(10.0, (t - 0.385537) / 0.247190) - 0.052272) / 5.555556 : (t - 0.092809) / 5.367655;
+}
+
+// Film print tone curve (scene light → display light).
+double printCurve(double x)
+{
+	x = std::max(x, 0.0);
+	return (x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14);
+}
+
+void toHsv(double r, double g, double b, double &h, double &s, double &v)
+{
+	const double mx = std::max({r, g, b}), mn = std::min({r, g, b}), c = mx - mn;
+	v = mx;
+	s = mx > 1e-9 ? c / mx : 0;
+	if (c < 1e-9)
 		h = 0;
-		return;
-	}
-	if (mx == r)
+	else if (mx == r)
 		h = 60 * std::fmod((g - b) / c + 6, 6.0);
 	else if (mx == g)
 		h = 60 * ((b - r) / c + 2);
@@ -292,37 +350,28 @@ void hueChroma(double r, double g, double b, double &h, double &c)
 		h = 60 * ((r - g) / c + 4);
 }
 
-double gauss(double x, double mid, double width)
+void fromHsv(double h, double s, double v, double &r, double &g, double &b)
 {
-	double d = std::fabs(x - mid);
-	d = std::min(d, 360 - d);
-	return std::exp(-(d / width) * (d / width));
-}
-
-// Normalised S curve: linear when strength is 0.
-double sCurve(double x, double strength, double pivot)
-{
-	const double k = 0.001 + 9 * strength;
-	auto sig = [&](double v) { return 1 / (1 + std::exp(-k * (v - pivot))); };
-	const double a = sig(0), b = sig(1);
-	return (sig(x) - a) / (b - a);
-}
-
-// Turns the chroma of a colour around its luminance (hue rotation).
-void rotateChroma(double &r, double &g, double &b, double degrees)
-{
-	if (std::fabs(degrees) < 1e-6)
-		return;
-	const double y = luma(r, g, b);
-	const double cb = (b - y) / 1.8556, cr = (r - y) / 1.5748;
-	const double a = degrees * M_PI / 180, ca = std::cos(a), sa = std::sin(a);
-	const double cb2 = cb * ca - cr * sa, cr2 = cb * sa + cr * ca;
-	r = y + 1.5748 * cr2;
-	b = y + 1.8556 * cb2;
-	g = (y - 0.2126 * r - 0.0722 * b) / 0.7152;
+	h = std::fmod(h + 360, 360.0);
+	const double c = v * s, x = c * (1 - std::fabs(std::fmod(h / 60, 2.0) - 1)), m = v - c;
+	double rr = 0, gg = 0, bb = 0;
+	if (h < 60) { rr = c; gg = x; }
+	else if (h < 120) { rr = x; gg = c; }
+	else if (h < 180) { gg = c; bb = x; }
+	else if (h < 240) { gg = x; bb = c; }
+	else if (h < 300) { rr = x; bb = c; }
+	else { rr = c; bb = x; }
+	r = rr + m;
+	g = gg + m;
+	b = bb + m;
 }
 
 } // namespace
+
+bool Finish::isEmpty() const
+{
+	return skyDarken <= 0 && faceLight <= 0 && vignette <= 0 && halation <= 0 && bloom <= 0 && grain <= 0;
+}
 
 QVector<Look> looks()
 {
@@ -340,6 +389,18 @@ QString nameOf(const QString &id)
 	return {};
 }
 
+Finish finishOf(const QString &id)
+{
+	const Params *p = paramsOf(id);
+	return p ? p->finish : Finish();
+}
+
+QStringList nodesOf(const QString &id)
+{
+	const Params *p = paramsOf(id);
+	return p ? p->nodes : QStringList();
+}
+
 void transform(const QString &id, double &r, double &g, double &b)
 {
 	const Params *pp = paramsOf(id);
@@ -347,92 +408,85 @@ void transform(const QString &id, double &r, double &g, double &b)
 		return;
 	const Params &p = *pp;
 
-	// Skin: orange hues of moderate saturation, from very dark to light.
-	double h0, c0;
-	hueChroma(r, g, b, h0, c0);
-	const double v0 = std::max({r, g, b});
-	const double satHsv = v0 > 1e-6 ? c0 / v0 : 0;
-	const double skin = gauss(h0, 27, 17) * smooth(0.03, 0.10, c0) * smooth(0.04, 0.14, v0) *
-			    (1 - smooth(0.62, 0.85, satHsv)) * p.skinProtect;
-	const double greens = gauss(h0, 110, 38) * smooth(0.02, 0.12, c0);
-	const double blues = gauss(h0, 215, 30) * smooth(0.02, 0.12, c0);
+	// 5. Skin key, taken on the source colour (soft qualifier).
+	double h0, s0, v0;
+	toHsv(r, g, b, h0, s0, v0);
+	const double skin = p.mono ? 0
+				   : p.skinKey * std::exp(-std::pow(hueDist(h0, 27) / 22, 2)) * smooth(0.04, 0.14, s0) *
+					     (1 - smooth(0.70, 0.88, s0)) * smooth(0.05, 0.16, v0);
 
-	// 1. White balance and exposure, in linear light.
-	auto lin = [](double v) { return std::pow(std::max(v, 0.0), 2.2); };
-	auto disp = [](double v) { return std::pow(std::max(v, 0.0), 1 / 2.2); };
-	double R = lin(r), G = lin(g), B = lin(b);
-	const double e = std::pow(2.0, p.exposure);
-	const double tr = 1 + 0.22 * p.temp, tb = 1 - 0.22 * p.temp, tg = 1 - 0.12 * p.tint;
-	const double y0 = luma(R, G, B), y1 = luma(R * tr, G * tg, B * tb);
-	const double keep = y1 > 1e-6 ? y0 / y1 : 1; // white balance keeps brightness
-	R *= tr * keep * e;
-	G *= tg * keep * e;
-	B *= tb * keep * e;
-	r = disp(R);
-	g = disp(G);
-	b = disp(B);
+	// 1. CST: display → scene linear (highlights expanded) → log.
+	double c[3] = {r, g, b};
+	for (double &x : c) {
+		const double lin = std::pow(std::clamp(x, 0.0, 1.0), 2.4);
+		const double scene = lin / (1 - 0.8 * lin) * std::pow(2.0, p.exposure);
+		x = logEncode(scene);
+	}
 
-	// 2. Black and white film.
+	// 2-3. Printer lights, contrast around the pivot, log wheels.
+	for (int i = 0; i < 3; ++i)
+		c[i] = p.pivot + (c[i] + p.offset[i] - p.pivot) * p.contrast;
+	{
+		const double l = luma(c[0], c[1], c[2]);
+		const double wS = 1 - smooth(0.15, 0.42, l), wH = smooth(0.38, 0.62, l);
+		const double wM = std::max(0.0, 1 - wS - wH);
+		for (int i = 0; i < 3; ++i)
+			c[i] += p.shadows[i] * wS + p.mids[i] * wM + p.highs[i] * wH;
+	}
+
+	// 4-5. Curves and skin, in log.
 	if (p.mono) {
-		const double m = p.monoR * r + p.monoG * g + p.monoB * b;
-		r = g = b = m;
+		const double m = p.monoW[0] * c[0] + p.monoW[1] * c[1] + p.monoW[2] * c[2];
+		c[0] = c[1] = c[2] = m;
 	} else {
-		// 3. Colour: greens and blues, then saturation with the film fall-off.
-		rotateChroma(r, g, b, p.greenShift * greens * (1 - skin));
-		const double l = luma(r, g, b);
-		double s = p.sat * (1 - p.hiDesat * smooth(0.72, 1.0, l) - p.shDesat * (1 - smooth(0.0, 0.22, l)));
-		s *= 1 + (p.greenSat - 1) * greens;
-		s *= 1 + (p.blueSat - 1) * blues;
-		const double skinS = p.skinSat * (1 - 0.5 * p.shDesat * (1 - smooth(0.0, 0.22, l)));
-		s = s + (skinS - s) * skin;
-		r = l + (r - l) * s;
-		g = l + (g - l) * s;
-		b = l + (b - l) * s;
-		// 4. Film density: rich colours get a little deeper, like on print film.
-		double hh, cc;
-		hueChroma(r, g, b, hh, cc);
-		const double d = 1 - p.density * cc * (1 - 0.6 * skin);
-		r *= d;
-		g *= d;
-		b *= d;
+		double h, s, v;
+		toHsv(c[0], c[1], c[2], h, s, v);
+		double shift = 0, satMul = 1, lum = 0;
+		const double colourful = smooth(0.03, 0.15, s);
+		for (const Bump &bm : p.bumps) {
+			const double w = std::exp(-std::pow(hueDist(h, bm.hue) / bm.width, 2)) * colourful * (1 - skin);
+			shift += bm.shift * w;
+			satMul *= 1 + (bm.sat - 1) * w;
+			lum += bm.lum * w;
+		}
+		// skin: pulled towards its centre, its own saturation, light and warmth
+		if (skin > 0) {
+			double d = h - 24;
+			if (d > 180) d -= 360;
+			if (d < -180) d += 360;
+			shift -= d * p.skinPull * skin;
+			satMul *= 1 + (p.skinSat - 1) * skin;
+			lum += p.skinLight * skin;
+		}
+		const double l = luma(c[0], c[1], c[2]);
+		satMul *= p.sat * (1 + (p.lowSat - 1) * (1 - smooth(0.12, 0.30, l)) + (p.highSat - 1) * smooth(0.48, 0.62, l));
+		// saturation in log space is strong: keep it gentle
+		fromHsv(h + shift, std::clamp(s * satMul, 0.0, 1.0), v + lum, c[0], c[1], c[2]);
+		if (skin > 0 && p.skinWarm > 0) {
+			c[0] += 0.010 * p.skinWarm * skin;
+			c[2] -= 0.010 * p.skinWarm * skin;
+		}
 	}
 
-	// 5. Tone curve: open shadows, S curve, soft shoulder, black floor and white ceiling.
-	auto curve = [&](double x) {
-		if (x > 0.78) // highlights roll off instead of clipping
-			x = 0.78 + 0.22 * std::tanh((x - 0.78) / 0.22);
-		x = std::clamp(x, 0.0, 1.0);
-		x += p.shadowDetail * 0.18 * x * std::pow(1 - x, 3) * 3;
-		x = sCurve(x, p.contrast, p.pivot);
-		return p.lift + (p.white - p.lift) * x;
-	};
-	r = curve(r);
-	g = curve(g);
-	b = curve(b);
-
-	// 6. Split tone, kept off the skin.
-	const double l = luma(r, g, b);
-	const double wS = (1 - l) * (1 - l) * (1 - 0.8 * skin), wH = l * l * (1 - 0.6 * skin);
-	r += p.shadows.r * wS + p.highlights.r * wH;
-	g += p.shadows.g * wS + p.highlights.g * wH;
-	b += p.shadows.b * wS + p.highlights.b * wH;
-	if (p.mono) {
-		r += p.monoTint.r;
-		g += p.monoTint.g;
-		b += p.monoTint.b;
+	// 6. Print: log → scene → print curve → display, crossover and density.
+	const double pe = 0.62 * std::pow(2.0, p.printExposure);
+	for (double &x : c) {
+		x = std::pow(std::clamp(printCurve(logDecode(x) * pe), 0.0, 1.0), 1 / 2.4);
+		x += 0.25 * x * std::pow(1 - x, 4); // keeps the detail of dark skin in the shadows
 	}
-
-	// 7. A little natural warmth on skin.
-	if (p.skinWarm > 0 && skin > 0) {
-		const double k = p.skinWarm * skin * smooth(0.05, 0.3, l);
-		r += 0.022 * k;
-		g += 0.006 * k;
-		b -= 0.016 * k;
+	{
+		const double l = luma(c[0], c[1], c[2]);
+		const double wS = 4 * l * std::pow(1 - l, 2) * (1 - 0.7 * skin), wH = 4 * l * l * (1 - l) * (1 - 0.5 * skin);
+		for (int i = 0; i < 3; ++i)
+			c[i] += p.crossSh[i] * wS * 2 + p.crossHi[i] * wH * 2;
+		const double mx = std::max({c[0], c[1], c[2]}), mn = std::min({c[0], c[1], c[2]});
+		const double d = 1 - p.density * (mx - mn) * (1 - 0.5 * skin);
+		for (double &x : c)
+			x = p.black + (p.white - p.black) * std::clamp(x * d, 0.0, 1.0);
 	}
-
-	r = std::clamp(r, 0.0, 1.0);
-	g = std::clamp(g, 0.0, 1.0);
-	b = std::clamp(b, 0.0, 1.0);
+	r = c[0];
+	g = c[1];
+	b = c[2];
 }
 
 bool writeCube(const QString &id, const QString &path, int N)
@@ -449,7 +503,7 @@ bool writeCube(const QString &id, const QString &path, int N)
 		if (e.look.id == id)
 			title = e.look.name;
 	out << "TITLE \"StudioSpace - " << title << "\"\n";
-	out << "# Rec.709 / sRGB in and out. StudioSpace cinema look.\n";
+	out << "# Rec.709 in and out. Nodes: CST log, balance, contrast, hue curves, skin, film print.\n";
 	out << "LUT_3D_SIZE " << N << "\n";
 	for (int bi = 0; bi < N; ++bi)
 		for (int gi = 0; gi < N; ++gi)
@@ -468,14 +522,188 @@ QString cubeFile(const QString &id)
 		return {};
 	const QString dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/luts";
 	QDir().mkpath(dir);
-	// The version in the name rewrites the file when the looks are tuned.
-	const QString path = QString("%1/%2_v1.cube").arg(dir, id);
+	const QString path = QString("%1/%2_v3.cube").arg(dir, id); // version: rewritten when tuned
 	if (QFileInfo::exists(path) || writeCube(id, path))
 		return path;
 	return {};
 }
 
-QImage apply(const QImage &src, const QString &id, double amount)
+// --- Spatial nodes ---------------------------------------------------------------
+
+namespace {
+
+struct Buf {
+	int w = 0, h = 0;
+	QVector<float> px; // rgb
+	float *at(int x, int y) { return &px[(y * w + x) * 3]; }
+};
+
+void boxBlur(Buf &b, int radius)
+{
+	if (radius < 1)
+		return;
+	QVector<float> tmp(b.px.size());
+	for (int pass = 0; pass < 3; ++pass) {
+		// horizontal
+		for (int y = 0; y < b.h; ++y)
+			for (int ch = 0; ch < 3; ++ch) {
+				double acc = 0;
+				const int n = 2 * radius + 1;
+				for (int k = -radius; k <= radius; ++k)
+					acc += b.px[(y * b.w + std::clamp(k, 0, b.w - 1)) * 3 + ch];
+				for (int x = 0; x < b.w; ++x) {
+					tmp[(y * b.w + x) * 3 + ch] = float(acc / n);
+					acc += b.px[(y * b.w + std::min(x + radius + 1, b.w - 1)) * 3 + ch] -
+					       b.px[(y * b.w + std::max(x - radius, 0)) * 3 + ch];
+				}
+			}
+		// vertical
+		for (int x = 0; x < b.w; ++x)
+			for (int ch = 0; ch < 3; ++ch) {
+				double acc = 0;
+				const int n = 2 * radius + 1;
+				for (int k = -radius; k <= radius; ++k)
+					acc += tmp[(std::clamp(k, 0, b.h - 1) * b.w + x) * 3 + ch];
+				for (int y = 0; y < b.h; ++y) {
+					b.px[(y * b.w + x) * 3 + ch] = float(acc / n);
+					acc += tmp[(std::min(y + radius + 1, b.h - 1) * b.w + x) * 3 + ch] -
+					       tmp[(std::max(y - radius, 0) * b.w + x) * 3 + ch];
+				}
+			}
+	}
+}
+
+// Bright parts of the picture, blurred, at a quarter of the size.
+Buf glowOf(const Buf &src, double threshold, double radiusFrac)
+{
+	Buf g;
+	const int k = 4;
+	g.w = std::max(1, src.w / k);
+	g.h = std::max(1, src.h / k);
+	g.px.resize(g.w * g.h * 3);
+	for (int y = 0; y < g.h; ++y)
+		for (int x = 0; x < g.w; ++x) {
+			const float *s = &src.px[((y * k) * src.w + x * k) * 3];
+			const double l = luma(s[0], s[1], s[2]);
+			const double m = std::pow(std::max(0.0, (l - threshold) / (1 - threshold)), 1.5);
+			float *d = g.at(x, y);
+			for (int c = 0; c < 3; ++c)
+				d[c] = float(s[c] * m);
+		}
+	boxBlur(g, std::max(1, int(radiusFrac * g.w)));
+	return g;
+}
+
+void sampleGlow(Buf &g, double fx, double fy, float out[3])
+{
+	const double x = std::clamp(fx * g.w - 0.5, 0.0, g.w - 1.001), y = std::clamp(fy * g.h - 0.5, 0.0, g.h - 1.001);
+	const int x0 = int(x), y0 = int(y);
+	const double ax = x - x0, ay = y - y0;
+	for (int c = 0; c < 3; ++c) {
+		const double a = g.at(x0, y0)[c] * (1 - ax) + g.at(std::min(x0 + 1, g.w - 1), y0)[c] * ax;
+		const double b = g.at(x0, std::min(y0 + 1, g.h - 1))[c] * (1 - ax) +
+				 g.at(std::min(x0 + 1, g.w - 1), std::min(y0 + 1, g.h - 1))[c] * ax;
+		out[c] = float(a * (1 - ay) + b * ay);
+	}
+}
+
+} // namespace
+
+QImage applyFinish(const QImage &src, const Finish &f, quint32 seed)
+{
+	if (f.isEmpty())
+		return src;
+	const QImage in = src.convertToFormat(QImage::Format_RGB32);
+	Buf b;
+	b.w = in.width();
+	b.h = in.height();
+	b.px.resize(b.w * b.h * 3);
+	for (int y = 0; y < b.h; ++y) {
+		const QRgb *line = reinterpret_cast<const QRgb *>(in.constScanLine(y));
+		for (int x = 0; x < b.w; ++x) {
+			float *d = b.at(x, y);
+			d[0] = qRed(line[x]) / 255.f;
+			d[1] = qGreen(line[x]) / 255.f;
+			d[2] = qBlue(line[x]) / 255.f;
+		}
+	}
+	Buf hal, blo;
+	if (f.halation > 0)
+		hal = glowOf(b, 0.70, 0.010);
+	if (f.bloom > 0)
+		blo = glowOf(b, 0.55, 0.035);
+	std::mt19937 rng(seed);
+	std::normal_distribution<float> noise(0.f, 1.f);
+	const double aspect = double(b.w) / b.h;
+	QImage out(b.w, b.h, QImage::Format_RGB32);
+	for (int y = 0; y < b.h; ++y) {
+		QRgb *line = reinterpret_cast<QRgb *>(out.scanLine(y));
+		const double fy = (y + 0.5) / b.h;
+		for (int x = 0; x < b.w; ++x) {
+			const double fx = (x + 0.5) / b.w;
+			float *c = b.at(x, y);
+			double r = c[0], g = c[1], bl = c[2];
+			// graduated sky
+			if (f.skyDarken > 0 && fy < f.skyHeight) {
+				const double w = std::pow(1 - fy / f.skyHeight, 2) * f.skyDarken;
+				const double k = 1 - 0.5 * w;
+				r = r * k + f.skyTint[0] * w;
+				g = g * k + f.skyTint[1] * w;
+				bl = bl * k + f.skyTint[2] * w;
+			}
+			// face light: a soft ellipse on the subject
+			if (f.faceLight > 0) {
+				const double dx = (fx - 0.5) / 0.30, dy = (fy - 0.42) / 0.40;
+				const double w = 1 - smooth(0.3, 1.0, std::sqrt(dx * dx + dy * dy));
+				const double k = 1 + 0.22 * f.faceLight * w;
+				r *= k;
+				g *= k;
+				bl *= k;
+			}
+			// vignette
+			if (f.vignette > 0) {
+				const double dx = (fx - 0.5) * aspect / std::max(aspect, 1.0) * 2, dy = (fy - 0.5) * 2;
+				const double w = smooth(0.55, 1.45, std::sqrt(dx * dx + dy * dy));
+				const double k = 1 - 0.55 * f.vignette * w;
+				r *= k;
+				g *= k;
+				bl *= k;
+			}
+			// halation (red-orange) and bloom (neutral), added as light
+			auto screen = [](double a, double b) { return 1 - (1 - a) * (1 - std::clamp(b, 0.0, 1.0)); };
+			if (f.halation > 0) {
+				float s[3];
+				sampleGlow(hal, fx, fy, s);
+				// halation spreads around bright areas, not over them
+				const double self = smooth(0.55, 0.9, luma(c[0], c[1], c[2]));
+				const double e = luma(s[0], s[1], s[2]) * f.halation * 2.2 * (1 - self);
+				r = screen(r, e * 1.0);
+				g = screen(g, e * 0.32);
+				bl = screen(bl, e * 0.12);
+			}
+			if (f.bloom > 0) {
+				float s[3];
+				sampleGlow(blo, fx, fy, s);
+				r = screen(r, s[0] * f.bloom * 0.9);
+				g = screen(g, s[1] * f.bloom * 0.9);
+				bl = screen(bl, s[2] * f.bloom * 0.9);
+			}
+			// film grain, strongest in the mid-tones
+			if (f.grain > 0) {
+				const double l = luma(r, g, bl);
+				const double n = noise(rng) * f.grain * 0.045 * (0.25 + 3 * l * (1 - l));
+				r += n;
+				g += n;
+				bl += n;
+			}
+			line[x] = qRgb(int(std::clamp(r, 0.0, 1.0) * 255 + 0.5), int(std::clamp(g, 0.0, 1.0) * 255 + 0.5),
+				       int(std::clamp(bl, 0.0, 1.0) * 255 + 0.5));
+		}
+	}
+	return out;
+}
+
+QImage apply(const QImage &src, const QString &id, double amount, bool withFinish)
 {
 	const int N = 33;
 	QVector<float> lut(N * N * N * 3);
@@ -511,9 +739,19 @@ QImage apply(const QImage &src, const QString &id, double amount)
 				res[1] += w * o[1];
 				res[2] += w * o[2];
 			}
-			auto mix = [&](int c) { return int(std::lround((in[c] + (res[c] - in[c]) * a) * 255)); };
+			auto mix = [&](int c) { return int(std::lround(std::clamp(in[c] + (res[c] - in[c]) * a, 0.f, 1.f) * 255)); };
 			line[x] = qRgb(mix(0), mix(1), mix(2));
 		}
+	}
+	if (withFinish && amount > 0) {
+		Finish f = finishOf(id);
+		f.skyDarken *= amount;
+		f.faceLight *= amount;
+		f.vignette *= amount;
+		f.halation *= amount;
+		f.bloom *= amount;
+		f.grain *= amount;
+		img = applyFinish(img, f);
 	}
 	return img;
 }
