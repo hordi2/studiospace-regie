@@ -32,6 +32,8 @@
 #include "core/virtualcam.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
+#include "core/livechat.h"
+#include "ui/chatdialog.h"
 #include "ui/qr.h"
 #include <QCheckBox>
 #include <QDialog>
@@ -363,6 +365,16 @@ QWidget *RegieWindow::buildTopBar()
 	remote->setToolTip(T("Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T)."));
 	connect(remote, &QPushButton::clicked, this, &RegieWindow::openRemote);
 	h->addWidget(remote);
+	m_chat = new LiveChat(this);
+	auto *chat = new QPushButton(T("Chat"));
+	chat->setObjectName("topChip");
+	chat->setCursor(Qt::PointingHandCursor);
+	chat->setToolTip(T("Les commentaires YouTube et Facebook du direct, et les afficher à l'écran (touche L)."));
+	connect(chat, &QPushButton::clicked, this, &RegieWindow::openChat);
+	connect(m_chat, &LiveChat::changed, chat, [this, chat] {
+		chat->setText(m_chat->running() ? QString(T("Chat · %1")).arg(m_chat->messages().size()) : T("Chat"));
+	});
+	h->addWidget(chat);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;
@@ -948,6 +960,18 @@ void RegieWindow::openGuests()
 	dlg.exec();
 }
 
+void RegieWindow::openChat()
+{
+	// Stays open beside the régie while the live goes on.
+	if (!m_chatDialog) {
+		m_chatDialog = new ChatDialog(m_chat, m_habillage, this);
+		m_chatDialog->setAttribute(Qt::WA_DeleteOnClose);
+	}
+	m_chatDialog->show();
+	m_chatDialog->raise();
+	m_chatDialog->activateWindow();
+}
+
 void RegieWindow::openRemote()
 {
 	QDialog dlg(this);
@@ -1103,6 +1127,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openGuests();
 	} else if (k == Qt::Key_T) {
 		openRemote();
+	} else if (k == Qt::Key_L) {
+		openChat();
 	} else if (k == Qt::Key_F) {
 		openMontage();
 	} else if (k == Qt::Key_S) {

@@ -55,6 +55,9 @@ private:
 	void openPtz();
 	void openGuests();
 	void openRemote();
+	void openChat();
+	class LiveChat *m_chat = nullptr;
+	QPointer<class ChatDialog> m_chatDialog;
 	class Remote *m_remote = nullptr;
 	void writeMarkers();
 	QString m_recFile;
