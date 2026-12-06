@@ -17,6 +17,7 @@
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
 #include "ui/i18n.h"
+#include "core/platform.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -27,6 +28,7 @@
 
 int main(int argc, char **argv)
 {
+	platform::beforeApp();
 	QApplication app(argc, argv);
 	QApplication::setApplicationName("StudioSpace");
 	QApplication::setApplicationVersion("0.7.0");
@@ -281,7 +283,7 @@ int main(int argc, char **argv)
 				uint32_t w = 0;
 				while (t.elapsed() < 15000 && (w = obs_source_get_width(src)) == 0)
 					QCoreApplication::processEvents();
-				while (t.elapsed() < 15000 && t.elapsed() < 4000)
+				while (t.elapsed() < (key == "web" ? 10000 : 4000)) // a web page needs time to load
 					QCoreApplication::processEvents();
 				const uint32_t h = obs_source_get_height(src);
 				printf("source %s : %ux%u après %lld ms\n", qPrintable(key), w, h, t.elapsed());

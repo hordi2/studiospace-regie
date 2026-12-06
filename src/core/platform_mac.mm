@@ -2,7 +2,30 @@
 #import <AppKit/AppKit.h>
 #include <string>
 
+// CEF (web page sources) asks the application whether it is inside sendEvent.
+@protocol CrAppProtocol
+- (BOOL)isHandlingSendEvent;
+@end
+
+@interface SSApplication : NSApplication <CrAppProtocol>
+@property (nonatomic, getter=isHandlingSendEvent) BOOL handlingSendEvent;
+@end
+
+@implementation SSApplication
+- (void)sendEvent:(NSEvent *)event
+{
+	_handlingSendEvent = YES;
+	[super sendEvent:event];
+	_handlingSendEvent = NO;
+}
+@end
+
 namespace platform {
+void beforeApp()
+{
+	[[NSThread new] start]; // makes Cocoa multithreaded before CEF starts
+	[SSApplication sharedApplication];
+}
 void prepareObs() {}
 void fillWindow(gs_window &out, QWidget *w)
 {

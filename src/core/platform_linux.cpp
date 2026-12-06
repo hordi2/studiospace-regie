@@ -3,6 +3,7 @@
 #include <QGuiApplication>
 
 namespace platform {
+void beforeApp() {}
 static void *x11Display()
 {
 	auto *x11 = qApp->nativeInterface<QNativeInterface::QX11Application>();

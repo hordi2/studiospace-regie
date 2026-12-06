@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: obs-install
-          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v3
+          key: obs-${{ env.OBS_VERSION }}-${{ matrix.os }}-v4
 
       - name: Build libobs ${{ env.OBS_VERSION }}
         if: steps.obs-cache.outputs.cache-hit != 'true'
@@ -54,10 +54,18 @@ jobs:
           git clone --depth 1 --branch "$OBS_VERSION" --recurse-submodules --shallow-submodules \
             https://github.com/obsproject/obs-studio.git obs-src
           cmake -S obs-src --preset "${{ matrix.obs_preset }}" -B obs-src/build \
-            -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=OFF -DENABLE_SCRIPTING=OFF \
+            -DENABLE_FRONTEND=OFF -DENABLE_BROWSER=ON -DENABLE_BROWSER_PANELS=OFF -DENABLE_SCRIPTING=OFF \
             -DENABLE_WEBSOCKET=OFF -DENABLE_VLC=OFF -DENABLE_AJA=OFF \
             -DCMAKE_COMPILE_WARNING_AS_ERROR=OFF
           cmake --build obs-src/build --config RelWithDebInfo --parallel
+          # Web page sources (obs-browser): its helper programs are only built
+          # with the OBS app, so build them by name.
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            cmake --build obs-src/build --config RelWithDebInfo --parallel \
+              --target browser-helper browser-helper_gpu browser-helper_plugin browser-helper_renderer || echo "helpers: build failed"
+          else
+            cmake --build obs-src/build --config RelWithDebInfo --parallel --target obs-browser-helper || echo "helper: build failed"
+          fi
           # "Development" = headers, import libraries and the CMake package of libobs.
           cmake --install obs-src/build --config RelWithDebInfo --component Development --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
           cmake --install obs-src/build --config RelWithDebInfo --prefix "$GITHUB_WORKSPACE/obs-install" 2>&1 | tail -20
@@ -72,6 +80,23 @@ jobs:
           fi
           find obs-src/build -path '*RelWithDebInfo/*.plugin' -maxdepth 5 -prune -exec cp -R {} obs-install/runtime/ \; 2>/dev/null || true
           find obs-src/build -name 'libobs-*.dylib' -path '*RelWithDebInfo*' -exec cp {} obs-install/runtime/ \; 2>/dev/null || true
+          find obs-src/build -name '*obs-frontend-api*.dylib' -path '*RelWithDebInfo*' -exec cp {} obs-install/runtime/ \; 2>/dev/null || true
+          # Chromium Embedded Framework + helpers, kept next to libobs in the cache.
+          mkdir -p obs-install/cef
+          CEFDIR=$(find obs-src/.deps -maxdepth 1 -type d -name 'cef_binary*' | head -1)
+          echo "CEF: $CEFDIR"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            FWK=$(find "$CEFDIR" -type d -name 'Chromium Embedded Framework.framework' | grep -i release | head -1)
+            [ -n "$FWK" ] && cp -R "$FWK" obs-install/cef/
+            find obs-src/build -type d -name 'OBS Helper*.app' -path '*RelWithDebInfo*' -prune -exec cp -R {} obs-install/cef/ \; 2>/dev/null || true
+          else
+            cp "$CEFDIR"/Release/*.dll "$CEFDIR"/Release/*.bin obs-install/cef/ 2>/dev/null || true
+            cp -R "$CEFDIR"/Resources/. obs-install/cef/ 2>/dev/null || true
+            find obs-src/build -name 'obs-browser-page.exe' -path '*RelWithDebInfo*' -exec cp {} obs-install/cef/ \; 2>/dev/null || true
+            find obs-src/build -name 'obs-browser.dll' -path '*RelWithDebInfo*' -exec cp {} obs-install/cef/ \; 2>/dev/null || true
+            find obs-src/build -name 'obs-frontend-api.dll' -path '*RelWithDebInfo*' -exec cp {} obs-install/cef/ \; 2>/dev/null || true
+          fi
+          echo "---- cef"; ls -la obs-install/cef
           echo "---- deps"; ls obs-install/deps
           echo "---- runtime"; find obs-install/runtime -maxdepth 2 | head -60
 
@@ -112,6 +137,23 @@ jobs:
               *) cp -R "$p" "$C/PlugIns/" ;;
             esac
           done
+          # Web page sources: CEF next to the libraries, helpers renamed after our app
+          # (CEF looks for "<app name> Helper (...).app" in Contents/Frameworks).
+          if [ -d "obs-install/cef/Chromium Embedded Framework.framework" ]; then
+            cp -R "obs-install/cef/Chromium Embedded Framework.framework" "$C/Frameworks/"
+            for h in obs-install/cef/OBS\ Helper*.app; do
+              [ -d "$h" ] || continue
+              old=$(basename "$h" .app); new="StudioSpace${old#OBS}"
+              cp -R "$h" "$C/Frameworks/$new.app"
+              mv "$C/Frameworks/$new.app/Contents/MacOS/$old" "$C/Frameworks/$new.app/Contents/MacOS/$new"
+              plutil -replace CFBundleExecutable -string "$new" "$C/Frameworks/$new.app/Contents/Info.plist"
+              plutil -replace CFBundleName -string "$new" "$C/Frameworks/$new.app/Contents/Info.plist" || true
+              plutil -replace CFBundleDisplayName -string "$new" "$C/Frameworks/$new.app/Contents/Info.plist" || true
+            done
+            ls "$C/Frameworks" | grep -i -E 'helper|chromium' || true
+          else
+            echo "::warning::CEF absent: web page sources unavailable on Mac"
+          fi
           MUX=$(find obs-install -name obs-ffmpeg-mux -type f | head -1)
           echo "obs-ffmpeg-mux: $MUX"
           [ -n "$MUX" ] && cp "$MUX" "$C/MacOS/"
@@ -150,6 +192,14 @@ jobs:
             [ -n "$EFF" ] && mkdir -p "$PKG/data/libobs" && cp -R "$(dirname "$EFF")/." "$PKG/data/libobs/"
           fi
           for m in frontend-tools decklink-output-ui decklink-captions obs-vst; do rm -rf "$PKG/core/$m" "$PKG/plugins/$m"; done
+          # Web page sources: obs-browser + CEF files sit together in obs-plugins/64bit.
+          if ls obs-install/cef/libcef.dll >/dev/null 2>&1; then
+            mkdir -p "$PKG/obs-plugins/64bit"
+            cp -R obs-install/cef/. "$PKG/obs-plugins/64bit/"
+            echo "---- obs-plugins/64bit"; ls "$PKG/obs-plugins/64bit" | head -60
+          else
+            echo "::warning::CEF absent: web page sources unavailable on Windows"
+          fi
           find "$PKG" -name '*.pdb' -delete
           mkdir -p dist
           (cd pkg && 7z a -tzip ../dist/StudioSpace-Windows.zip StudioSpace > /dev/null)
@@ -164,6 +214,26 @@ jobs:
           if [ "$RUNNER_OS" = "macOS" ]; then EXE=build/StudioSpace.app/Contents/MacOS/StudioSpace; else EXE=pkg/StudioSpace/StudioSpace.exe; fi
           QT_QPA_PLATFORM=offscreen "$EXE" --bench 5 --report "$PWD/rapport_ci.json" 2>&1 | grep -iE "module|load|error|fail|graphics|warning" | head -80 || true
           cat rapport_ci.json || echo "pas de rapport"
+
+      # Web page source (scores, live chat): picture of a page saved as an artifact.
+      - name: Web page test
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then EXE=build/StudioSpace.app/Contents/MacOS/StudioSpace; else EXE=pkg/StudioSpace/StudioSpace.exe; fi
+          "$EXE" --source-test "web=https://example.com" --report "$PWD/essai_web.png" > web.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          grep -iE "browser|cef|source web|indisponible|error" web.log | head -40 || true
+          ls -la essai_web.png || echo "pas d'image"
+
+      - name: Upload web test
+        uses: actions/upload-artifact@v4
+        with:
+          name: essai-web-${{ runner.os }}
+          path: essai_web.png
+          if-no-files-found: ignore
 
       - name: Speech test (macOS)
         if: runner.os == 'macOS'
