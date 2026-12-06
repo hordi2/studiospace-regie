@@ -123,7 +123,7 @@ void sticker(QPainter &p, const QPointF &center, const QString &text, const QCol
 GraphicKind kindFromId(const QString &id)
 {
 	for (GraphicKind k : {GraphicKind::NameBar, GraphicKind::Verse, GraphicKind::Subtitle, GraphicKind::Logo,
-			      GraphicKind::LiveTag, GraphicKind::Ticker, GraphicKind::Image})
+			      GraphicKind::LiveTag, GraphicKind::Ticker, GraphicKind::Image, GraphicKind::Text})
 		if (Habillage::kindId(k) == id)
 			return k;
 	return GraphicKind::NameBar;
@@ -197,6 +197,7 @@ QString Habillage::kindLabel(GraphicKind k)
 	case GraphicKind::LiveTag: return T("Étiquette direct");
 	case GraphicKind::Ticker: return T("Bandeau défilant");
 	case GraphicKind::Image: return T("Image importée");
+	case GraphicKind::Text: return T("Texte libre");
 	}
 	return {};
 }
@@ -211,6 +212,7 @@ QString Habillage::kindId(GraphicKind k)
 	case GraphicKind::LiveTag: return "direct";
 	case GraphicKind::Ticker: return "defilant";
 	case GraphicKind::Image: return "image";
+	case GraphicKind::Text: return "texte";
 	}
 	return {};
 }
@@ -282,6 +284,11 @@ Graphic Habillage::example(GraphicKind k)
 	case GraphicKind::Image:
 		g.title = "Mon habillage";
 		break;
+	case GraphicKind::Text:
+		g.text = "Merci de nous suivre !";
+		g.place = "hg";
+		g.size = 44;
+		break;
 	case GraphicKind::Ticker:
 		g.title = "Info";
 		g.text = "Suivez-nous sur YouTube, Facebook, Instagram et TikTok · Réservez votre studio sur "
@@ -337,7 +344,8 @@ void Habillage::setOnAir(int i, bool on)
 {
 	if (i < 0 || i >= m_graphics.size() || m_graphics[i].onAir == on)
 		return;
-	if (on && m_graphics[i].kind != GraphicKind::Image) // one of each kind at a time
+	if (on && m_graphics[i].kind != GraphicKind::Image &&
+	    m_graphics[i].kind != GraphicKind::Text) // one of each kind at a time
 		for (int j = 0; j < m_graphics.size(); ++j)
 			if (j != i && m_graphics[j].kind == m_graphics[i].kind)
 				m_graphics[j].onAir = false;
@@ -466,7 +474,7 @@ void Habillage::paint(QPainter &p, const QSize &size) const
 	p.setRenderHint(QPainter::TextAntialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	// Back to front: the ticker sits under the name bars and verses.
-	for (GraphicKind k : {GraphicKind::Image, GraphicKind::Ticker, GraphicKind::Logo, GraphicKind::LiveTag, GraphicKind::Subtitle,
+	for (GraphicKind k : {GraphicKind::Image, GraphicKind::Text, GraphicKind::Ticker, GraphicKind::Logo, GraphicKind::LiveTag, GraphicKind::Subtitle,
 			      GraphicKind::Verse, GraphicKind::NameBar})
 		for (const Graphic &g : m_graphics)
 			if (g.kind == k && g.anim > 0)
@@ -512,7 +520,7 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	// own captions and buttons, so the bottom graphics sit higher.
 	if (H > W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
 		      g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Ticker ||
-		      (g.kind == GraphicKind::Image && (g.place == "bg" || g.place == "bd" || g.place == "bc"))))
+		      ((g.kind == GraphicKind::Image || g.kind == GraphicKind::Text) && (g.place == "bg" || g.place == "bd" || g.place == "bc"))))
 		p.translate(0, -0.13 * H);
 
 	switch (g.kind) {
@@ -647,6 +655,53 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		p.scale(0.96 + 0.04 * e, 0.96 + 0.04 * e);
 		p.translate(-c);
 		p.drawPixmap(r, img, QRectF(img.rect()));
+		break;
+	}
+	case GraphicKind::Text: {
+		if (g.text.trimmed().isEmpty())
+			break;
+		const bool pill = g.tag != "sans";
+		// QTextLayout breaks lines only on the Unicode line separator.
+		const QString txt = QString(g.text).replace('\n', QChar::LineSeparator);
+		const QFont f = font("DM Sans", std::clamp(g.size, 14, 200) * s, QFont::DemiBold);
+		const QFontMetricsF fm(f);
+		const double m = 52 * s;
+		const double maxW = W - 2 * m;
+		const double padX = pill ? 0.7 * fm.height() : 0, padY = pill ? 0.32 * fm.height() : 0;
+		// Natural width of the longest line, wrapped to the picture's width.
+		double tw = 0;
+		for (const QString &l : g.text.split('\n'))
+			tw = std::max(tw, fm.horizontalAdvance(l));
+		tw = std::min(tw + 2, maxW - 2 * padX);
+		const double th = wrapHeight(txt, f, tw);
+		const double w = tw + 2 * padX, h = th + 2 * padY;
+		const QString pl = g.place == "plein" ? QString("centre") : g.place;
+		const bool left = pl == "hg" || pl == "bg";
+		const bool right = pl == "hd" || pl == "bd";
+		const bool top = pl == "hg" || pl == "hd";
+		const bool middle = pl == "centre";
+		const double x = left ? m : right ? W - m - w : (W - w) / 2;
+		const double y = top ? m : middle ? (H - h) / 2 : H - m - h - inset;
+		const QRectF r(x, y, w, h);
+		const QPointF c = r.center();
+		p.translate(c);
+		p.scale(0.94 + 0.06 * e, 0.94 + 0.06 * e);
+		p.translate(-c);
+		const QRectF tr(r.left() + padX, r.top() + padY, tw, th);
+		if (pill) {
+			QLinearGradient grad(r.topLeft(), r.bottomRight());
+			grad.setColorAt(0, QColor(10, 14, 40, 235));
+			grad.setColorAt(1, QColor(28, 52, 140, 235));
+			p.setPen(Qt::NoPen);
+			p.setBrush(grad);
+			const double rad = std::min(h / 2, 0.9 * fm.height());
+			p.drawRoundedRect(r, rad, rad);
+		} else {
+			p.setPen(QColor(0, 0, 0, 170));
+			drawWrapped(p, txt, f, tr.translated(2 * s, 3 * s), !left && !right);
+		}
+		p.setPen(Qt::white);
+		drawWrapped(p, txt, f, tr, !left && !right);
 		break;
 	}
 	case GraphicKind::Logo: {

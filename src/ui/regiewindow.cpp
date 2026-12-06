@@ -27,6 +27,8 @@
 #include "core/modes.h"
 #include <QGuiApplication>
 #include <QMenu>
+#include <QInputDialog>
+#include <QFileDialog>
 #include "core/virtualcam.h"
 #include <QScreen>
 #include "core/habillage.h"
@@ -496,7 +498,34 @@ QWidget *RegieWindow::buildTransitionPanel()
 		b->setChecked(list[i].id == m_studio->transitionId());
 		b->setCursor(Qt::PointingHandCursor);
 		const QString id = list[i].id;
-		connect(b, &QPushButton::clicked, m_studio, [this, id] { m_studio->setTransition(id); });
+		if (id == Studio::kStinger) {
+			b->setToolTip(T("Une courte vidéo (votre logo animé) couvre le changement de plan. "
+					"Clic droit pour changer de vidéo."));
+			b->setContextMenuPolicy(Qt::CustomContextMenu);
+			auto choose = [this, b] {
+				const QString f = QFileDialog::getOpenFileName(
+					this, T("Vidéo de transition"), {},
+					T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
+				if (f.isEmpty()) {
+					b->setChecked(m_studio->transitionId() == Studio::kStinger);
+					return;
+				}
+				bool ok = false;
+				const int ms = QInputDialog::getInt(this, T("Vidéo de transition"),
+								    T("À quel moment de la vidéo le plan change (millisecondes) ?"),
+								    m_studio->stingerPointMs(), 0, 10000, 50, &ok);
+				m_studio->setStinger(f, ok ? ms : m_studio->stingerPointMs());
+			};
+			connect(b, &QPushButton::customContextMenuRequested, this, choose);
+			connect(b, &QPushButton::clicked, this, [this, choose] {
+				if (m_studio->stingerFile().isEmpty())
+					choose();
+				else
+					m_studio->setTransition(Studio::kStinger);
+			});
+		} else {
+			connect(b, &QPushButton::clicked, m_studio, [this, id] { m_studio->setTransition(id); });
+		}
 		group->addButton(b);
 		m_kindButtons.append({id, b});
 		kinds->addWidget(b, i / 3, i % 3);

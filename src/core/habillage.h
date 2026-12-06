@@ -13,14 +13,16 @@ class QPainter;
 // One graphic of the habillage. Every kind has a fixed place on the picture,
 // so only one graphic of each kind is on air at a time. Imported images are
 // the exception: they are layers, and several can be on air together.
-enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker, Image };
+enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker, Image, Text };
 
 struct Graphic {
 	GraphicKind kind = GraphicKind::NameBar;
 	QString title; // name, verse reference, ticker label, live tag text
 	QString text;  // role, verse text, subtitle line, ticker text
 	QString tag;   // small sticker (« Invité », « Verset »), subtitle language, logo or image file
-	// Imported image only: where it sits and its width in % of the picture.
+	// Imported image: where it sits and its width in % of the picture.
+	// Free text: where it sits and its letter size (pixels on a 1080 picture);
+	// tag "sans" draws the text alone (with a shadow), otherwise on a pill.
 	QString place = "plein"; // plein, hg, hd, bg, bd, centre, bc
 	int size = 30;
 

@@ -155,7 +155,7 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	add->setCursor(Qt::PointingHandCursor);
 	connect(add, &QPushButton::clicked, this, [this, add] {
 		QMenu menu(this);
-		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
+		for (int k : {0, 1, 2, 3, 4, 5, int(GraphicKind::Text)})
 			menu.addAction(Habillage::kindLabel(GraphicKind(k)), this, [this, k] { addGraphic(k); });
 		menu.addSeparator();
 		menu.addAction(T("Importer vos images PNG…"), this, [this] {
@@ -311,7 +311,7 @@ void HabillageDialog::refreshRows()
 	const auto &list = m_h->graphics();
 	for (int i = 0; i < m_rows.size() && i < list.size(); ++i) {
 		const Graphic &g = list[i];
-		QString title = g.kind == GraphicKind::Subtitle ? g.text : g.title;
+		QString title = g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Text ? g.text.section('\n', 0, 0) : g.title;
 		if (g.kind == GraphicKind::Logo)
 			title = g.tag.isEmpty() ? QString(T("Logo StudioSpace")) : QFileInfo(g.tag).fileName();
 		if (title.length() > 24)
@@ -502,6 +502,45 @@ void HabillageDialog::buildEditor()
 		auto *help = lbl(T("PNG transparent conseillé. Pour un habillage plein écran, préparez l'image au format du "
 				   "programme (1920×1080). Plusieurs images peuvent être à l'antenne en même temps."),
 				 "muted");
+		help->setWordWrap(true);
+		form->addRow(QString(), help);
+		break;
+	}
+	case GraphicKind::Text: {
+		multi(T("Texte"), g.text, T("Le texte à afficher (Entrée pour aller à la ligne)"), setText);
+		auto *place = new QComboBox;
+		for (const QString &id : Habillage::placeIds())
+			if (id != "plein")
+				place->addItem(Habillage::placeLabel(id), id);
+		place->setCurrentIndex(std::max(0, place->findData(g.place)));
+		form->addRow(lbl(T("Position"), "formLabel"), place);
+		connect(place, &QComboBox::currentIndexChanged, this, [apply, place](int) {
+			const QString id = place->currentData().toString();
+			apply([&](Graphic &c) { c.place = id; });
+		});
+		auto *sizeRow = new QHBoxLayout;
+		auto *size = new QSlider(Qt::Horizontal);
+		size->setRange(20, 160);
+		size->setValue(std::clamp(g.size, 20, 160));
+		auto *sizeLabel = lbl(QString::number(size->value()), "muted");
+		sizeLabel->setFixedWidth(48);
+		sizeRow->addWidget(size, 1);
+		sizeRow->addWidget(sizeLabel);
+		form->addRow(lbl(T("Taille du texte"), "formLabel"), sizeRow);
+		connect(size, &QSlider::valueChanged, this, [apply, sizeLabel](int v) {
+			sizeLabel->setText(QString::number(v));
+			apply([&](Graphic &c) { c.size = v; });
+		});
+		auto *style = new QComboBox;
+		style->addItem(T("Sur un fond bleu nuit"), QString());
+		style->addItem(T("Texte seul, avec ombre"), QString("sans"));
+		style->setCurrentIndex(g.tag == "sans" ? 1 : 0);
+		form->addRow(lbl(T("Style"), "formLabel"), style);
+		connect(style, &QComboBox::currentIndexChanged, this, [apply, style](int) {
+			const QString v = style->currentData().toString();
+			apply([&](Graphic &c) { c.tag = v; });
+		});
+		auto *help = lbl(T("Plusieurs textes peuvent être à l'antenne en même temps."), "muted");
 		help->setWordWrap(true);
 		form->addRow(QString(), help);
 		break;

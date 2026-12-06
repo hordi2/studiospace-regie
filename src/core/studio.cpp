@@ -188,14 +188,26 @@ QVector<TransitionKind> Studio::transitionKinds()
 		{"fade_transition", T("Fondu")},
 		{"slide_transition", T("Glissé")},
 		{"swipe_transition", T("Balayage")},
-		{"studiospace_zoom", T("Zoom")}};
+		{"studiospace_zoom", T("Zoom")},
+		{kStinger, T("Vidéo logo")}};
 }
 
 void Studio::setTransition(const QString &id)
 {
-	if (id == m_transitionId || inTransition())
+	if ((id == m_transitionId && id != kStinger) || inTransition())
 		return;
-	obs_source_t *next = obs_source_create_private(id.toUtf8().constData(), "Transition", nullptr);
+	obs_data_t *settings = nullptr;
+	if (id == kStinger) {
+		if (m_stingerFile.isEmpty())
+			return;
+		settings = obs_data_create();
+		obs_data_set_string(settings, "path", m_stingerFile.toUtf8().constData());
+		obs_data_set_int(settings, "tp_type", 0); // cut point given in time
+		obs_data_set_int(settings, "transition_point", m_stingerPointMs);
+		obs_data_set_bool(settings, "hw_decode", true);
+	}
+	obs_source_t *next = obs_source_create_private(id.toUtf8().constData(), "Transition", settings);
+	obs_data_release(settings);
 	if (!next)
 		return;
 	obs_transition_set_size(next, m_width, m_height);
@@ -211,6 +223,13 @@ void Studio::setTransition(const QString &id)
 			       &Studio::onTransitionStop, this);
 	m_transitionId = id;
 	emit transitionChanged();
+}
+
+void Studio::setStinger(const QString &file, int cutPointMs)
+{
+	m_stingerFile = file;
+	m_stingerPointMs = cutPointMs;
+	setTransition(kStinger);
 }
 
 void Studio::addMarker(Marker::Kind kind)
@@ -450,6 +469,8 @@ bool Studio::save(const QString &path) const
 	obs_data_set_int(root, "preview", m_preview);
 	obs_data_set_string(root, "transition", m_transitionId.toUtf8().constData());
 	obs_data_set_int(root, "duration_ms", m_durationMs);
+	obs_data_set_string(root, "stinger_file", m_stingerFile.toUtf8().constData());
+	obs_data_set_int(root, "stinger_point_ms", m_stingerPointMs);
 	obs_data_array_release(sources);
 	obs_data_array_release(arr);
 	QDir().mkpath(QFileInfo(path).absolutePath());
@@ -525,6 +546,9 @@ bool Studio::load(const QString &path)
 	obs_data_array_release(arr);
 	for (obs_source_t *src : loaded)
 		obs_source_release(src); // the scenes hold their own references
+	m_stingerFile = QString::fromUtf8(obs_data_get_string(root, "stinger_file"));
+	if (const int sp = int(obs_data_get_int(root, "stinger_point_ms")))
+		m_stingerPointMs = sp;
 	setTransition(QString::fromUtf8(obs_data_get_string(root, "transition")));
 	if (const int d = int(obs_data_get_int(root, "duration_ms")))
 		m_durationMs = d;

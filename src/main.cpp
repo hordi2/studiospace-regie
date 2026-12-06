@@ -158,7 +158,7 @@ int main(int argc, char **argv)
 	if (cli.isSet(habFile))
 		habillage->load(cli.value(habFile));
 	else if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
-		for (int k = 0; k <= int(GraphicKind::Ticker); ++k)
+		for (int k : {0, 1, 2, 3, 4, 5, int(GraphicKind::Text)})
 			habillage->add(Habillage::example(GraphicKind(k)));
 	auto *modes = new Modes(studio, broadcaster, habillage);
 	const QString modesPath = QFileInfo(projectPath).absolutePath() + "/modes.json";
@@ -204,7 +204,8 @@ int main(int argc, char **argv)
 			for (int i = 0; i < habillage->graphics().size(); ++i)
 				if (Habillage::kindId(habillage->graphics()[i].kind) == id.trimmed()) {
 					habillage->setOnAir(i, true);
-					if (habillage->graphics()[i].kind != GraphicKind::Image) // images: all of them
+					if (habillage->graphics()[i].kind != GraphicKind::Image &&
+					    habillage->graphics()[i].kind != GraphicKind::Text) // images and texts: all
 						break;
 				}
 	// The project is saved after every change and when the app closes.

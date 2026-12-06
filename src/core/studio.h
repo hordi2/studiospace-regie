@@ -89,6 +89,11 @@ public:
 	static QVector<TransitionKind> transitionKinds();
 	QString transitionId() const { return m_transitionId; }
 	void setTransition(const QString &id);
+	// Video transition ("stinger"): an animation with the logo covers the cut.
+	static constexpr const char *kStinger = "obs_stinger_transition";
+	QString stingerFile() const { return m_stingerFile; }
+	int stingerPointMs() const { return m_stingerPointMs; }
+	void setStinger(const QString &file, int cutPointMs); // also selects it
 	int durationMs() const { return m_durationMs; }
 	void setDurationMs(int ms) { m_durationMs = ms; emit transitionChanged(); }
 
@@ -118,6 +123,8 @@ private:
 	obs_source_t *m_transition = nullptr;
 	QString m_transitionId = "fade_transition";
 	int m_durationMs = 800;
+	QString m_stingerFile;
+	int m_stingerPointMs = 500;
 	bool m_manual = false;
 	int m_pendingProgram = -1;
 	QVector<Marker> m_markers;
