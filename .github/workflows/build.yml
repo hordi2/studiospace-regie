@@ -32,12 +32,14 @@ jobs:
         if: runner.os == 'macOS'
         run: sudo xcode-select --switch /Applications/Xcode_26.5.app/Contents/Developer
 
-      # Qt 6.10: the macOS 26 SDK no longer has the AGL framework older Qt linked.
+      # Qt 6.11 (same as OBS' dependencies); the macOS 26 SDK no longer has the AGL framework older Qt linked.
       - name: Qt
         uses: jurplel/install-qt-action@v4
         with:
           version: ${{ env.QT_VERSION }}
           cache: true
+          # Latest aqtinstall: it knows the new layout of the Qt 6.11 Windows packages.
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git
 
       # libobs is built once per OBS version and kept in the cache (~30 min the first time).
       - name: Cache libobs
