@@ -3,7 +3,7 @@
 #include <QDialog>
 
 // Picture settings of one input, applied live as libobs filters (saved with the
-// source): green screen, colours, LUT and cropping.
+// source): light, colour, colour wheels, mask, LUT, green screen and cropping.
 class SourceTuneDialog : public QDialog {
 	Q_OBJECT
 public:
@@ -18,4 +18,5 @@ public:
 
 private:
 	obs_source_t *m_source;
+	obs_data_t *m_gradeSettings = nullptr;
 };

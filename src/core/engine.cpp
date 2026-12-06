@@ -1,5 +1,6 @@
 #include "engine.h"
 #include "transitions.h"
+#include "gradefilter.h"
 #include "overlaysource.h"
 #include "vertical.h"
 #include "deskinput.h"
@@ -117,6 +118,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	obs_find_modules2(&loadModule, nullptr);
 	obs_post_load_modules();
 	transitions::registerAll();
+	grade::registerFilter();
 	overlay_source::registerSource();
 	Vertical::registerSource();
 	desk::registerSource();

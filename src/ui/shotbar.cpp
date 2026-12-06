@@ -73,7 +73,7 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
-		menu.addAction(T("Fond vert, couleurs, recadrage…"), this, [this] { emit tuneRequested(m_index); });
+		menu.addAction(T("Image : couleur, lumière, masque, fond vert…"), this, [this] { emit tuneRequested(m_index); });
 		menu.addSeparator();
 	}
 	menu.addAction(T("Renommer…"), this, [this] { emit renameRequested(m_index); });

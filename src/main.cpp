@@ -19,6 +19,7 @@
 #include "ui/i18n.h"
 #include "ui/sourcetunedialog.h"
 #include "core/platform.h"
+#include "core/gradefilter.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -65,8 +66,9 @@ int main(int argc, char **argv)
 	QCommandLineOption liveDest("serveurs", "Liste rtmp://hôte/app/clé=hauteurmax séparée par des virgules (tests).", "liste");
 	QCommandLineOption srcTest("source-test", "Crée une source « catégorie=valeur » (ex. link=https://…/a.mp4), attend, enregistre son image dans --report puis quitte (tests).", "cat=valeur");
 	QCommandLineOption keyTest("fond-vert", "Avec --source-test : retire le fond vert de la source.");
+	QCommandLineOption gradeTest("etalonnage", "Avec --source-test : look (chaud, cinema, nb…) et masque ellipse, image du programme.", "look");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -279,9 +281,23 @@ int main(int argc, char **argv)
 				obs_data_release(st);
 				if (!src)
 					break;
-				if (cli.isSet(keyTest)) {
+				if (cli.isSet(gradeTest)) {
+					obs_source_t *f = obs_source_create_private(grade::kId, "StudioSpace · Étalonnage", nullptr);
+					obs_data_t *gs = obs_source_get_settings(f);
+					grade::applyLook(gs, cli.value(gradeTest));
+					obs_data_set_int(gs, "mask_shape", 2);
+					obs_data_set_double(gs, "mask_w", 0.5);
+					obs_data_set_double(gs, "mask_h", 0.8);
+					obs_data_set_double(gs, "mask_feather", 0.05);
+					obs_source_update(f, gs);
+					obs_data_release(gs);
+					obs_source_filter_add(src, f);
+					obs_source_release(f);
+				}
+				if (cli.isSet(keyTest) || cli.isSet(gradeTest)) {
 					// Through the real program chain: the keyed shot over the first test shot.
-					SourceTuneDialog::setGreenScreen(src, true);
+					if (cli.isSet(keyTest))
+						SourceTuneDialog::setGreenScreen(src, true);
 					obs_scene_add(obs_scene_from_source(studio->shotSource(0)), src);
 					studio->setPreview(0);
 					studio->cut();
@@ -297,7 +313,7 @@ int main(int argc, char **argv)
 				const uint32_t h = obs_source_get_height(src);
 				printf("source %s : %ux%u après %lld ms\n", qPrintable(key), w, h, t.elapsed());
 				if (w && h) {
-					const QImage img = cli.isSet(keyTest) ? engine.grabProgram(false) : engine.grabSource(src, int(w), int(h));
+					const QImage img = (cli.isSet(keyTest) || cli.isSet(gradeTest)) ? engine.grabProgram(false) : engine.grabSource(src, int(w), int(h));
 					code = !img.isNull() && img.save(cli.value(report)) ? 0 : 1;
 				}
 				obs_source_dec_active(src);
