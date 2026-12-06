@@ -34,6 +34,8 @@
 #include "core/remote.h"
 #include "core/livechat.h"
 #include "core/undo.h"
+#include "core/scripts.h"
+#include "ui/scriptsdialog.h"
 #include <QShortcut>
 #include "ui/chatdialog.h"
 #include "ui/qr.h"
@@ -400,6 +402,13 @@ QWidget *RegieWindow::buildTopBar()
 	remote->setToolTip(T("Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T)."));
 	connect(remote, &QPushButton::clicked, this, &RegieWindow::openRemote);
 	h->addWidget(remote);
+	m_scripts = new ScriptHost(m_studio, m_habillage, m_broadcaster, this);
+	auto *scripts = new QPushButton(T("Scripts"));
+	scripts->setObjectName("topChip");
+	scripts->setCursor(Qt::PointingHandCursor);
+	scripts->setToolTip(T("Automatiser la régie : compte à rebours, tour des caméras… (touche J)."));
+	connect(scripts, &QPushButton::clicked, this, &RegieWindow::openScripts);
+	h->addWidget(scripts);
 	m_chat = new LiveChat(this);
 	auto *chat = new QPushButton(T("Chat"));
 	chat->setObjectName("topChip");
@@ -995,6 +1004,12 @@ void RegieWindow::openGuests()
 	dlg.exec();
 }
 
+void RegieWindow::openScripts()
+{
+	ScriptsDialog dlg(m_scripts, this);
+	dlg.exec();
+}
+
 void RegieWindow::openChat()
 {
 	// Stays open beside the régie while the live goes on.
@@ -1164,6 +1179,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openRemote();
 	} else if (k == Qt::Key_L) {
 		openChat();
+	} else if (k == Qt::Key_J) {
+		openScripts();
 	} else if (k == Qt::Key_F) {
 		openMontage();
 	} else if (k == Qt::Key_S) {

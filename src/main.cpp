@@ -7,6 +7,7 @@
 #include "core/sdiout.h"
 #include "core/remote.h"
 #include "core/undo.h"
+#include "core/scripts.h"
 #include "core/appsettings.h"
 #include "core/virtualcam.h"
 #include "core/modes.h"
@@ -74,9 +75,10 @@ int main(int argc, char **argv)
 	QCommandLineOption gradeTest("etalonnage", "Avec --source-test : look (chaud, cinema, nb…) et masque ellipse, image du programme.", "look");
 	QCommandLineOption remoteTest("telecommande-test", "Ouvre la télécommande (port 8788, code 0000) pendant n secondes puis quitte (tests).", "n");
 	QCommandLineOption undoTest("annuler-test", "Supprime, renomme, ajoute puis annule et rétablit ; affiche le résultat (tests).");
+	QCommandLineOption scriptTest("script-test", "Lance un script .js pendant n secondes (--report = fichier), affiche son journal (tests).", "n");
 	QCommandLineOption hdrOpt("hdr", "Programme HDR : hlg ou pq (tests).", "type");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt, scriptTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -123,7 +125,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -269,6 +271,23 @@ int main(int argc, char **argv)
 				QCoreApplication::processEvents();
 		}
 		code = cam ? 0 : 1;
+	} else if (cli.isSet(scriptTest)) {
+		appsettings::set("scripts/actifs", QStringList());
+		ScriptHost host(studio, habillage, broadcaster);
+		QObject::connect(&host, &ScriptHost::logged, [](const QString &l) { printf("%s\n", qPrintable(l)); fflush(stdout); });
+		QFile f(cli.value(report));
+		f.open(QIODevice::ReadOnly);
+		const QString err = host.runText(QFileInfo(f).fileName(), QString::fromUtf8(f.readAll()));
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < cli.value(scriptTest).toInt() * 1000)
+			QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+		printf("programme : %d, graphiques à l'antenne :", studio->program() + 1);
+		for (int i = 0; i < habillage->graphics().size(); ++i)
+			if (habillage->graphics()[i].onAir)
+				printf(" %d", i + 1);
+		printf("\n");
+		code = err.isEmpty() ? 0 : 1;
 	} else if (cli.isSet(undoTest)) {
 		UndoStack undo;
 		studio->setUndo(&undo);

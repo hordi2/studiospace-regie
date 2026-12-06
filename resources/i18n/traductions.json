@@ -2228,7 +2228,7 @@
   "es": "El vídeo está listo:\n%1"
  },
  "Ouvrir le dossier": {
-  "en": "Open folder",
+  "en": "Open the folder",
   "es": "Abrir la carpeta"
  },
  "OK": {
@@ -3330,5 +3330,57 @@
  "Église lumineuse": {
   "en": "Bright church",
   "es": "Iglesia luminosa"
+ },
+ "SDR, image classique (conseillé)": {
+  "en": "SDR, standard picture (recommended)",
+  "es": "SDR, imagen clásica (recomendado)"
+ },
+ "HDR HLG (télé, YouTube)": {
+  "en": "HDR HLG (TV, YouTube)",
+  "es": "HDR HLG (TV, YouTube)"
+ },
+ "HDR PQ / HDR10": {
+  "en": "HDR PQ / HDR10",
+  "es": "HDR PQ / HDR10"
+ },
+ "HDR : enregistrement et YouTube en HEVC 10 bits. Les autres plateformes reçoivent une copie SDR. Demande un encodeur HEVC matériel (Mac Apple Silicon, NVIDIA, AMD ou Intel récents) et des caméras HDR.": {
+  "en": "HDR: recording and YouTube in 10-bit HEVC. Other platforms get an SDR copy. Needs a hardware HEVC encoder (Apple Silicon Mac, recent NVIDIA, AMD or Intel) and HDR cameras.",
+  "es": "HDR: grabación y YouTube en HEVC 10 bits. Las demás plataformas reciben una copia SDR. Requiere un codificador HEVC por hardware (Mac Apple Silicon, NVIDIA, AMD o Intel recientes) y cámaras HDR."
+ },
+ "Plage dynamique": {
+  "en": "Dynamic range",
+  "es": "Rango dinámico"
+ },
+ "Scripts": {
+  "en": "Scripts",
+  "es": "Scripts"
+ },
+ "Un script fait travailler la régie toute seule : compte à rebours, tour des caméras, graphique à une heure donnée… Cochez pour le lancer. Les scripts sont des fichiers .js (JavaScript) avec l'objet « regie ».": {
+  "en": "A script runs the control room by itself: countdown, camera tour, a graphic at a set time… Tick it to start it. Scripts are .js (JavaScript) files using the “regie” object.",
+  "es": "Un script hace trabajar la régie sola: cuenta atrás, ronda de cámaras, un gráfico a una hora dada… Márquelo para iniciarlo. Los scripts son archivos .js (JavaScript) con el objeto «regie»."
+ },
+ "Nouveau script": {
+  "en": "New script",
+  "es": "Nuevo script"
+ },
+ "Nom du script :": {
+  "en": "Script name:",
+  "es": "Nombre del script:"
+ },
+ "mon-script": {
+  "en": "my-script",
+  "es": "mi-script"
+ },
+ "Relancer": {
+  "en": "Restart",
+  "es": "Reiniciar"
+ },
+ "Après avoir modifié un script": {
+  "en": "After editing a script",
+  "es": "Después de modificar un script"
+ },
+ "Automatiser la régie : compte à rebours, tour des caméras… (touche J).": {
+  "en": "Automate the control room: countdown, camera tour… (key J).",
+  "es": "Automatizar la régie: cuenta atrás, ronda de cámaras… (tecla J)."
  }
 }

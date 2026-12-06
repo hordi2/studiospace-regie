@@ -9,7 +9,7 @@ set(CMAKE_AUTORCC ON)
 # libobs: either installed on the system (Linux) or the install prefix of the
 # obs-studio build made by CI (macOS / Windows), passed with CMAKE_PREFIX_PATH.
 find_package(libobs REQUIRED)
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Network Qml)
 
 set(SOURCES
   src/main.cpp
@@ -40,6 +40,7 @@ set(SOURCES
   src/core/sdiout.cpp src/core/sdiout.h
   src/core/remote.cpp src/core/remote.h
   src/core/undo.cpp src/core/undo.h
+  src/core/scripts.cpp src/core/scripts.h src/ui/scriptsdialog.cpp src/ui/scriptsdialog.h
   src/core/livechat.cpp src/core/livechat.h src/ui/chatdialog.cpp src/ui/chatdialog.h
   src/core/gradefilter.cpp src/core/gradefilter.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
@@ -100,7 +101,7 @@ endif()
 target_include_directories(studiospace PRIVATE src third_party/miniaudio third_party/ndi third_party/qrcodegen)
 find_package(Threads REQUIRED)
 target_link_libraries(studiospace PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
-target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network)
+target_link_libraries(studiospace PRIVATE OBS::libobs Qt6::Widgets Qt6::Network Qt6::Qml)
 
 # Remote guests: WebRTC (libdatachannel, MPL 2.0) and FFmpeg (H.264 / Opus),
 # both shipped with obs-deps on macOS and Windows.

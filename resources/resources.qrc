@@ -13,5 +13,7 @@
     <file>i18n/traductions.json</file>
     <file>invite/index.html</file>
     <file>remote/index.html</file>
+    <file>scripts/minuteur.js</file>
+    <file>scripts/tour-des-cameras.js</file>
   </qresource>
 </RCC>
