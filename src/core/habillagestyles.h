@@ -87,6 +87,16 @@ QVector<Choice> verseLooks();
 QVector<Choice> verseDesigns();
 bool isVerseDesign(const QString &id);
 bool verseDesignMoves(const QString &id);
+// The 50 composed designs (versedesigns2.cpp): every colour from the team's,
+// text colour checked against its surface, own entrance and exit.
+QVector<Choice> composedDesigns();
+bool isComposed(const QString &id);
+// On the room screen the composed designs are always centred.
+void setComposedOnRoomScreen(bool on);
+bool composedMoves(const QString &id);
+QString composedAnim(const QString &id, bool in);
+QRectF paintComposed(QPainter *p, const QString &id, const Graphic &g, double W, double bottom, double s,
+		     const hdraw::Reveal &rv);
 QRectF paintVerseDesign(QPainter *p, const QString &id, const Graphic &g, double W, double bottom, double s,
 			const hdraw::Reveal &rv);
 QRectF paintVerseLower(QPainter *p, const QString &look, const Graphic &g, double W, double bottom, double s,

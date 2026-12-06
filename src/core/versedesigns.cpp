@@ -196,6 +196,7 @@ QVector<Choice> verseDesigns()
 	QVector<Choice> out;
 	for (const Design &d : designs())
 		out.append({d.id, T(d.label)});
+	out += composedDesigns();
 	return out;
 }
 
@@ -204,11 +205,13 @@ bool isVerseDesign(const QString &id)
 	for (const Design &d : designs())
 		if (id == d.id)
 			return true;
-	return false;
+	return isComposed(id);
 }
 
 bool verseDesignMoves(const QString &id)
 {
+	if (isComposed(id))
+		return composedMoves(id);
 	for (const Design &d : designs())
 		if (id == d.id)
 			return d.moving;
@@ -218,6 +221,8 @@ bool verseDesignMoves(const QString &id)
 QRectF paintVerseDesign(QPainter *pp, const QString &id, const Graphic &g, double W, double bottom, double s,
 			const Reveal &rv)
 {
+	if (isComposed(id))
+		return paintComposed(pp, id, g, W, bottom, s, rv);
 	const double t = hdraw::clock();
 	const double cw = std::min(1480 * s, W - 220 * s);
 	const double x0 = (W - cw) / 2;

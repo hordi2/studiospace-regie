@@ -1252,6 +1252,7 @@ bool light(const QColor &c) { return c.lightnessF() > 0.6; }
 QVector<Choice> screenLooks()
 {
 	QVector<Choice> out;
+	out.append({"design", T("Le design du verset, en grand")});
 	for (const ScreenLook &l : screenList())
 		out.append({l.id, T(l.label)});
 	return out;
@@ -1260,6 +1261,49 @@ QVector<Choice> screenLooks()
 void paintScreen(QPainter &p, const QSize &size, const QString &lookId, const Graphic *verse, double e,
 		 const QPixmap &logo, const QPixmap &ribbon)
 {
+	if (lookId == "design") {
+		// The room screen carries the same design as the verse on the
+		// stream, larger, centred on a night background in the team's colours.
+		const double W = size.width(), H = size.height();
+		const double s = H / 1080.0 * 1.5;
+		p.save();
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setRenderHint(QPainter::TextAntialiasing);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		const PersoScope scope(verse ? &verse->perso : nullptr);
+		const QColor bg0 = pick(Role::Fill, kNight);
+		QRadialGradient rg(QPointF(W * 0.3, H * 0.2), W * 0.9);
+		rg.setColorAt(0, QColor::fromRgbF(bg0.redF() * 0.7 + pick(Role::Accent, kBlue).redF() * 0.3,
+						  bg0.greenF() * 0.7 + pick(Role::Accent, kBlue).greenF() * 0.3,
+						  bg0.blueF() * 0.7 + pick(Role::Accent, kBlue).blueF() * 0.3));
+		rg.setColorAt(1, bg0.darker(140));
+		p.fillRect(QRectF(0, 0, W, H), rg);
+		if (!ribbon.isNull()) {
+			p.setOpacity(0.08);
+			const double rh = H * 1.1;
+			const double rw = rh * ribbon.width() / std::max(1, ribbon.height());
+			p.drawPixmap(QRectF(W - rw * 0.75, H * -0.05, rw, rh), ribbon, QRectF(ribbon.rect()));
+			p.setOpacity(1);
+		}
+		if (!logo.isNull()) {
+			const double lh = 54 * H / 1080.0;
+			p.drawPixmap(QRectF(48 * H / 1080.0, 40 * H / 1080.0, lh * logo.width() / std::max(1, logo.height()), lh),
+				     logo, QRectF(logo.rect()));
+		}
+		if (verse && !verse->text.isEmpty()) {
+			Graphic g = *verse;
+			if (!isVerseDesign(g.style))
+				g.style = "nuit_puce";
+			setComposedOnRoomScreen(true);
+			const QRectF box = paintVerseLower(nullptr, g.style, g, W, H, s);
+			const double bottom = H / 2 + box.height() / 2 + 20 * H / 1080.0;
+			p.setOpacity(ease(float(e)));
+			paintVerseLower(&p, g.style, g, W, bottom, s);
+			setComposedOnRoomScreen(false);
+		}
+		p.restore();
+		return;
+	}
 	const ScreenLook &L = screenLook(lookId);
 	const double W = size.width(), H = size.height();
 	const double s = H / 1080.0;

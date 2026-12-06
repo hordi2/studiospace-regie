@@ -161,34 +161,98 @@ int writeCatalogue(Habillage *h, const QString &dir, const QImage &backdrop)
 int writeDesigns(Habillage *h, const QString &dir, const QImage &backdrop)
 {
 	const QSize size = h->canvasSize();
-	const auto designs = hstyle::verseDesigns();
+	// The 50 composed designs (the 20 earlier ones are in --catalogue).
+	const auto designs = hstyle::composedDesigns();
 	Graphic v = Habillage::example(GraphicKind::Verse);
 	v.title = "Jean 3:16";
 	v.text = "Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne "
 		 "périsse point, mais qu'il ait la vie éternelle.";
 	v.tag = "Verset du jour";
 	v.onAir = true;
+	// Three sets of colours, to show every design works with the team's own.
+	struct Set {
+		const char *folder;
+		Perso perso;
+	};
+	QVector<Set> sets(3);
+	sets[0].folder = "charte";
+	sets[1].folder = "vert_or";
+	sets[1].perso.fill = QColor("#06281F");
+	sets[1].perso.fill2 = QColor("#0E5A43");
+	sets[1].perso.accent = QColor("#1FA37A");
+	sets[1].perso.accent2 = QColor("#F2B233");
+	sets[1].perso.light = QColor("#BFF0DC");
+	sets[2].folder = "bordeaux_creme";
+	sets[2].perso.fill = QColor("#3A0B1E");
+	sets[2].perso.fill2 = QColor("#7A1838");
+	sets[2].perso.accent = QColor("#C2185B");
+	sets[2].perso.accent2 = QColor("#FF9E40");
+	sets[2].perso.light = QColor("#FFE3C8");
 	int count = 0, frame = 0;
+	for (const Set &set : sets)
+		for (int i = 0; i < designs.size(); ++i) {
+			Graphic g = v;
+			g.style = designs[i].id;
+			g.perso = set.perso;
+			h->setFixedClock(1.7);
+			QImage img = canvasWith(size, backdrop);
+			{
+				QPainter p(&img);
+				h->paintOne(p, size, g, 1);
+				caption(p, size, i + 21, designs[i].label);
+			}
+			count += save(img, QString("%1/designs/%2/%3.png").arg(dir, set.folder).arg(i + 21, 2, 10, QChar('0')));
+		}
+	// The room screen in « Le design du verset, en grand », for a few designs and colours.
+	{
+		const QStringList ids = {"coussin", "medaille_bleue", "fanion", "citation", "billet", "grand_titre",
+					 "onglet_couleur", "arche_soleil", "crochets", "double_ruban"};
+		int n = 0;
+		for (const QString &sid : ids) {
+			Graphic g = v;
+			g.style = sid;
+			g.anim = 1;
+			g.perso = sets[n % 3].perso;
+			hdraw::setClock(1.7);
+			QImage img(size, QImage::Format_ARGB32_Premultiplied);
+			{
+				QPainter p(&img);
+				hstyle::paintScreen(p, size, "design", &g, 1, h->logo(), h->ribbon());
+			}
+			count += save(img, QString("%1/designs/salle/%2.png").arg(dir).arg(++n, 2, 10, QChar('0')));
+		}
+	}
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_SANS_CLIP")) {
+		h->setFixedClock(-1);
+		printf("designs : %d images dans %s\n", count, qPrintable(dir));
+		return 0;
+	}
+	// Clip: each design with its own entrance, 1.4 s on screen, then its exit.
 	for (int i = 0; i < designs.size(); ++i) {
 		Graphic g = v;
 		g.style = designs[i].id;
-		h->setFixedClock(1.7);
-		QImage img = canvasWith(size, backdrop);
-		{
-			QPainter p(&img);
-			h->paintOne(p, size, g, 1);
-			caption(p, size, i + 1, designs[i].label);
-		}
-		count += save(img, QString("%1/designs/%2.png").arg(dir).arg(i + 1, 2, 10, QChar('0')));
-		// clip: 0.5 s entrance, 2.3 s on screen with the decorations moving
-		g.animIn = "bas";
-		for (int t = 0; t < 2800; t += 40) {
+		const QString in = hstyle::composedAnim(g.style, true), out = hstyle::composedAnim(g.style, false);
+		const int msIn = std::min(1500, hstyle::animMs(in, 600)), msOut = std::min(900, hstyle::animMs(out, 600));
+		const int hold = 1400, gap = 200, total = msIn + hold + msOut + gap;
+		for (int t = 0; t < total; t += 40) {
 			h->setFixedClock(t / 1000.0);
 			QImage f = canvasWith(size, backdrop);
 			{
 				QPainter p(&f);
-				h->paintOne(p, size, g, std::min(1.f, t / 500.f));
-				caption(p, size, i + 1, designs[i].label);
+				float a = 0;
+				if (t < msIn) {
+					g.onAir = true;
+					a = float(t) / msIn;
+				} else if (t < msIn + hold) {
+					g.onAir = true;
+					a = 1;
+				} else if (t < msIn + hold + msOut) {
+					g.onAir = false;
+					a = 1 - float(t - msIn - hold) / msOut;
+				}
+				if (a > 0)
+					h->paintOne(p, size, g, a);
+				caption(p, size, i + 21, designs[i].label);
 			}
 			save(f.scaled(size / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
 			     QString("%1/designs/clip/%2.png").arg(dir).arg(frame++, 5, 10, QChar('0')));

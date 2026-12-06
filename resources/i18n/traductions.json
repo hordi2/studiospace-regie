@@ -4278,5 +4278,289 @@
  "Double-cliquez, ou choisissez-en plusieurs (Ctrl ou Maj) puis « Ajouter ». Tout se modifie ensuite : textes, modèle, entrée et sortie.": {
   "en": "Double-click, or pick several (Ctrl or Shift) then “Add”. Everything can be changed afterwards: texts, template, entrance and exit.",
   "es": "Haga doble clic, o elija varios (Ctrl o Mayús) y luego «Añadir». Todo se puede cambiar después: textos, plantilla, entrada y salida."
+ },
+ "Aurore : contour en dégradé qui tourne": {
+  "en": "Aurora: rotating gradient outline",
+  "es": "Aurora: contorno degradado giratorio"
+ },
+ "Capsules superposées": {
+  "en": "Stacked capsules",
+  "es": "Cápsulas superpuestas"
+ },
+ "Grande boucle de ruban": {
+  "en": "Big ribbon loop",
+  "es": "Gran lazo de cinta"
+ },
+ "Verre dépoli sur halos": {
+  "en": "Frosted glass over halos",
+  "es": "Vidrio esmerilado sobre halos"
+ },
+ "Stickers flottants": {
+  "en": "Floating stickers",
+  "es": "Pegatinas flotantes"
+ },
+ "Bandes biseautées en relief": {
+  "en": "Raised bevelled bands",
+  "es": "Bandas biseladas en relieve"
+ },
+ "Médaillon et ondes": {
+  "en": "Medallion and ripples",
+  "es": "Medallón y ondas"
+ },
+ "Bulle de parole": {
+  "en": "Speech bubble",
+  "es": "Bocadillo"
+ },
+ "Deux cartes superposées": {
+  "en": "Two stacked cards",
+  "es": "Dos tarjetas superpuestas"
+ },
+ "Néon bleu": {
+  "en": "Blue neon",
+  "es": "Neón azul"
+ },
+ "Vagues pleine largeur": {
+  "en": "Full-width waves",
+  "es": "Olas a todo el ancho"
+ },
+ "Constellation": {
+  "en": "Constellation",
+  "es": "Constelación"
+ },
+ "Carte découpée et médaillon": {
+  "en": "Cut-out card and medallion",
+  "es": "Tarjeta recortada y medallón"
+ },
+ "Ticket": {
+  "en": "Ticket",
+  "es": "Ticket"
+ },
+ "Orbite": {
+  "en": "Orbit",
+  "es": "Órbita"
+ },
+ "Carte lumineuse et reflet": {
+  "en": "Bright card and sheen",
+  "es": "Tarjeta luminosa y reflejo"
+ },
+ "Bandeau à rayures qui défilent": {
+  "en": "Band with sliding stripes",
+  "es": "Banda con rayas en movimiento"
+ },
+ "Formes organiques": {
+  "en": "Organic shapes",
+  "es": "Formas orgánicas"
+ },
+ "Référence géante en dégradé": {
+  "en": "Giant gradient reference",
+  "es": "Referencia gigante degradada"
+ },
+ "Trois couches en relief": {
+  "en": "Three raised layers",
+  "es": "Tres capas en relieve"
+ },
+ "Nuit et puce bleue": {
+  "en": "Night and blue chip",
+  "es": "Noche y chip azul"
+ },
+ "Gélule pleine": {
+  "en": "Full capsule",
+  "es": "Cápsula llena"
+ },
+ "Coins taillés": {
+  "en": "Cut corners",
+  "es": "Esquinas cortadas"
+ },
+ "Élan incliné": {
+  "en": "Slanted dash",
+  "es": "Impulso inclinado"
+ },
+ "Bandeau pleine largeur": {
+  "en": "Full-width band",
+  "es": "Banda a todo el ancho"
+ },
+ "Bulle qui parle": {
+  "en": "Talking bubble",
+  "es": "Bocadillo que habla"
+ },
+ "Onglet de classeur": {
+  "en": "Folder tab",
+  "es": "Pestaña de carpeta"
+ },
+ "Plaque gravée": {
+  "en": "Engraved plaque",
+  "es": "Placa grabada"
+ },
+ "Ruban plié": {
+  "en": "Folded ribbon",
+  "es": "Cinta plegada"
+ },
+ "Billet perforé": {
+  "en": "Perforated ticket",
+  "es": "Billete perforado"
+ },
+ "Arche douce": {
+  "en": "Soft arch",
+  "es": "Arco suave"
+ },
+ "Houle": {
+  "en": "Swell",
+  "es": "Oleaje"
+ },
+ "Crochets de cadrage": {
+  "en": "Framing brackets",
+  "es": "Corchetes de encuadre"
+ },
+ "Coussin moelleux": {
+  "en": "Soft cushion",
+  "es": "Cojín suave"
+ },
+ "Médaille bleue": {
+  "en": "Blue medal",
+  "es": "Medalla azul"
+ },
+ "Référence en colonne": {
+  "en": "Reference in a column",
+  "es": "Referencia en columna"
+ },
+ "Fanion penché": {
+  "en": "Tilted pennant",
+  "es": "Banderín inclinado"
+ },
+ "Grand titre au-dessus": {
+  "en": "Big title on top",
+  "es": "Gran título encima"
+ },
+ "Coucher de soleil": {
+  "en": "Sunset",
+  "es": "Atardecer"
+ },
+ "Verre fumé": {
+  "en": "Smoked glass",
+  "es": "Vidrio ahumado"
+ },
+ "Gélule lumineuse": {
+  "en": "Bright capsule",
+  "es": "Cápsula luminosa"
+ },
+ "Lame": {
+  "en": "Blade",
+  "es": "Hoja"
+ },
+ "Bandeau clair": {
+  "en": "Light band",
+  "es": "Banda clara"
+ },
+ "Grande citation": {
+  "en": "Big quote",
+  "es": "Gran cita"
+ },
+ "Double ruban": {
+  "en": "Double ribbon",
+  "es": "Doble cinta"
+ },
+ "Ticket du soir": {
+  "en": "Evening ticket",
+  "es": "Ticket de noche"
+ },
+ "Marche découpée": {
+  "en": "Cut step",
+  "es": "Escalón recortado"
+ },
+ "Bulle de nuit": {
+  "en": "Night bubble",
+  "es": "Bocadillo nocturno"
+ },
+ "Cadre lumineux": {
+  "en": "Glowing frame",
+  "es": "Marco luminoso"
+ },
+ "Arche claire": {
+  "en": "Light arch",
+  "es": "Arco claro"
+ },
+ "Vague soleil": {
+  "en": "Sun wave",
+  "es": "Ola de sol"
+ },
+ "Onglet couleur": {
+  "en": "Colour tab",
+  "es": "Pestaña de color"
+ },
+ "Coussin de nuit": {
+  "en": "Night cushion",
+  "es": "Cojín nocturno"
+ },
+ "Colonne claire": {
+  "en": "Light column",
+  "es": "Columna clara"
+ },
+ "Pastille rouge": {
+  "en": "Red pill",
+  "es": "Pastilla roja"
+ },
+ "Grand titre de nuit": {
+  "en": "Big night title",
+  "es": "Gran título nocturno"
+ },
+ "Barre du haut": {
+  "en": "Top bar",
+  "es": "Barra superior"
+ },
+ "Bandeau couleur": {
+  "en": "Colour band",
+  "es": "Banda de color"
+ },
+ "Crochets sur voile": {
+  "en": "Brackets on a veil",
+  "es": "Corchetes sobre velo"
+ },
+ "Lame de nuit": {
+  "en": "Night blade",
+  "es": "Hoja nocturna"
+ },
+ "Anneau tournant": {
+  "en": "Spinning ring",
+  "es": "Anillo giratorio"
+ },
+ "Carte soleil": {
+  "en": "Sun card",
+  "es": "Tarjeta sol"
+ },
+ "Poinçon clair": {
+  "en": "Light punch ticket",
+  "es": "Ticket perforado claro"
+ },
+ "Plaque couleur": {
+  "en": "Colour plaque",
+  "es": "Placa de color"
+ },
+ "Bulle claire": {
+  "en": "Light bubble",
+  "es": "Bocadillo claro"
+ },
+ "Ruban clair": {
+  "en": "Light ribbon",
+  "es": "Cinta clara"
+ },
+ "Houle de nuit": {
+  "en": "Night swell",
+  "es": "Oleaje nocturno"
+ },
+ "Citation claire": {
+  "en": "Light quote",
+  "es": "Cita clara"
+ },
+ "Égaliseur": {
+  "en": "Equaliser",
+  "es": "Ecualizador"
+ },
+ "Arche soleil": {
+  "en": "Sun arch",
+  "es": "Arco sol"
+ },
+ "Le design du verset, en grand": {
+  "en": "The verse design, large",
+  "es": "El diseño del versículo, en grande"
  }
 }

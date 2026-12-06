@@ -68,7 +68,10 @@ float animDuration(const Graphic &g)
 		return float(own);
 	if (g.kind != GraphicKind::Verse && g.kind != GraphicKind::NameBar)
 		return float(kAnimMs);
-	return float(hstyle::animMs(g.onAir ? g.animIn : g.animOut, kAnimMs));
+	QString id = g.onAir ? g.animIn : g.animOut;
+	if (id.isEmpty() && g.kind == GraphicKind::Verse)
+		id = hstyle::composedAnim(g.style, g.onAir);
+	return float(hstyle::animMs(id, kAnimMs));
 }
 
 } // namespace
@@ -568,7 +571,9 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 				     : hstyle::paintName(q, g.style, g, W, H, s, inset, m_ribbon);
 		};
 		const QRectF box = draw(nullptr, hdraw::Reveal());
-		const QString animId = g.onAir || anim01 >= 1 ? g.animIn : g.animOut;
+		QString animId = g.onAir || anim01 >= 1 ? g.animIn : g.animOut;
+		if (animId.isEmpty() && verse) // the design's own entrance and exit
+			animId = hstyle::composedAnim(g.style, g.onAir || anim01 >= 1);
 		p.setOpacity(1);
 		const hstyle::AnimState st = hstyle::applyAnim(p, animId, anim01, box, QSizeF(W, H), s);
 		if (st.ghost > 0) { // a light trail behind a fast move
