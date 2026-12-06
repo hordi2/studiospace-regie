@@ -102,6 +102,7 @@ signals:
 private:
 	void ensureStreamEncoders();
 	bool ensureWhipEncoders();
+	bool hdr() const { return m_hdr; }
 	obs_encoder_t *encoderFor(const Destination &d);
 	static int defaultMaxHeight(const QString &platform);
 	bool ensureVertical(QString *error);
@@ -130,7 +131,14 @@ private:
 	obs_encoder_t *m_trackAenc[6] = {};
 	obs_output_t *m_replay = nullptr, *m_replayV = nullptr;
 	int m_momentSec = 30;
-	QString m_videoEncoderId;
+	QString m_videoEncoderId; // HEVC 10-bit when the programme is HDR
+	QString m_avcId;          // H.264: vertical, WebRTC and SDR copies
+	bool m_hdr = false;
+	obs_view_t *m_sdrView = nullptr;
+	video_t *m_sdrVideo = nullptr;
+	QMap<int, obs_encoder_t *> m_sdrEnc;
+	video_t *sdrVideo();
+	obs_encoder_t *sdrEncoderFor(const Destination &d);
 	int m_videoKbps = 6000;
 	bool m_streaming = false, m_recording = false;
 	QElapsedTimer m_streamClock, m_recordClock;

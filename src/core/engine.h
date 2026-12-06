@@ -5,6 +5,7 @@
 
 struct EngineSettings {
 	uint32_t width = 1920, height = 1080, fps = 60;
+	QString hdr; // "" (SDR), "hlg" or "pq": 10-bit Rec. 2100 programme
 };
 
 struct EngineStats {

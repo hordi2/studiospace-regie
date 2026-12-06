@@ -239,6 +239,21 @@ jobs:
           path: essai_web.png
           if-no-files-found: ignore
 
+      - name: HDR recording test
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then EXE=build/StudioSpace.app/Contents/MacOS/StudioSpace; else EXE=pkg/StudioSpace/StudioSpace.exe; fi
+          mkdir -p essai_hdr
+          "$EXE" --demo --hdr hlg --enregistrement-test 5 --report "$PWD/essai_hdr" > hdr.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 90); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          grep -iE "YUV mode|format:|HDR turned|hevc|encoder '" hdr.log | head -20 || true
+          ls -la essai_hdr || true
+          F=$(ls essai_hdr/*.mkv 2>/dev/null | grep -v vertical | head -1)
+          if [ -n "$F" ] && command -v ffprobe >/dev/null; then ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,color_transfer,color_primaries -of default=nw=1 "$F"; fi
+
       - name: Speech test (macOS)
         if: runner.os == 'macOS'
         continue-on-error: true

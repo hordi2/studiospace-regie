@@ -71,8 +71,18 @@ Broadcaster::Broadcaster(QObject *parent) : QObject(parent)
 		m_recordFolder = QDir::homePath();
 	m_recordFolder += "/StudioSpace";
 	// Hardware encoders first: the computer keeps its power for the cameras.
-	m_videoEncoderId = firstEncoder({"com.apple.videotoolbox.videoencoder.ave.avc", "obs_nvenc_h264_tex",
-					 "jim_nvenc", "h264_texture_amf", "obs_qsv11_v2", "obs_x264"});
+	m_avcId = firstEncoder({"com.apple.videotoolbox.videoencoder.ave.avc", "obs_nvenc_h264_tex", "jim_nvenc",
+				"h264_texture_amf", "obs_qsv11_v2", "obs_x264"});
+	m_videoEncoderId = m_avcId;
+	// HDR programme: 10-bit HEVC for the recording and for YouTube; the other
+	// platforms (H.264 only) get an SDR copy of the programme.
+	const QString hevc = firstEncoder({"com.apple.videotoolbox.videoencoder.ave.hevc", "obs_nvenc_hevc_tex",
+					   "h265_texture_amf", "obs_qsv11_hevc"});
+	obs_video_info ovi = {};
+	m_hdr = obs_get_video_info(&ovi) &&
+		(ovi.colorspace == VIDEO_CS_2100_PQ || ovi.colorspace == VIDEO_CS_2100_HLG) && !hevc.isEmpty();
+	if (m_hdr)
+		m_videoEncoderId = hevc;
 	m_stats = new QTimer(this);
 	connect(m_stats, &QTimer::timeout, this, &Broadcaster::pollStats);
 }
@@ -87,6 +97,12 @@ Broadcaster::~Broadcaster()
 	obs_encoder_release(m_venc);
 	for (obs_encoder_t *e : m_scaled)
 		obs_encoder_release(e);
+	for (obs_encoder_t *e : m_sdrEnc)
+		obs_encoder_release(e);
+	if (m_sdrView) {
+		obs_view_remove(m_sdrView);
+		obs_view_destroy(m_sdrView);
+	}
 	obs_encoder_release(m_aenc);
 	obs_encoder_release(m_whipVenc);
 	obs_encoder_release(m_opus);
@@ -176,7 +192,10 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 	obs_data_set_string(s, "rate_control", recording ? "VBR" : "CBR");
 	obs_data_set_int(s, "bitrate", kbps);
 	obs_data_set_int(s, "keyint_sec", 2);
-	obs_data_set_string(s, "profile", "high");
+	const bool hevc = id.contains("hevc") || id.contains("h265");
+	obs_video_info ovi = {};
+	const bool tenBit = obs_get_video_info(&ovi) && ovi.output_format == VIDEO_FORMAT_P010;
+	obs_data_set_string(s, "profile", hevc ? (tenBit ? "main10" : "main") : "high");
 	if (id == "obs_x264") {
 		obs_data_set_string(s, "preset", "veryfast");
 		obs_data_set_string(s, "tune", "zerolatency");
@@ -198,10 +217,64 @@ static int scaledKbps(int height, int liveKbps)
 	return qMin(liveKbps, height >= 1080 ? 6000 : 4000);
 }
 
+// HDR goes only where it is understood (YouTube takes HEVC HDR; a private
+// server or another régie decides for itself).
+static bool takesHdr(const Destination &d)
+{
+	return d.platform == "youtube" || d.platform == "custom" || d.protocol() == "srt" || d.protocol() == "rist";
+}
+
+video_t *Broadcaster::sdrVideo()
+{
+	if (m_sdrVideo)
+		return m_sdrVideo;
+	obs_video_info ovi = {};
+	if (!obs_get_video_info(&ovi))
+		return nullptr;
+	ovi.output_format = VIDEO_FORMAT_NV12;
+	ovi.colorspace = VIDEO_CS_709;
+	ovi.range = VIDEO_RANGE_PARTIAL;
+	m_sdrView = obs_view_create();
+	for (uint32_t ch = 0; ch < MAX_CHANNELS; ++ch)
+		if (obs_source_t *src = obs_get_output_source(ch)) {
+			obs_view_set_source(m_sdrView, ch, src);
+			obs_source_release(src);
+		}
+	m_sdrVideo = obs_view_add2(m_sdrView, &ovi);
+	return m_sdrVideo;
+}
+
+obs_encoder_t *Broadcaster::sdrEncoderFor(const Destination &d)
+{
+	video_t *v = sdrVideo();
+	if (!v)
+		return nullptr;
+	obs_video_info ovi = {};
+	obs_get_video_info(&ovi);
+	const int h = d.maxHeight > 0 && int(ovi.output_height) > d.maxHeight ? d.maxHeight : int(ovi.output_height);
+	obs_encoder_t *&e = m_sdrEnc[h];
+	if (!e) {
+		obs_data_t *s = videoSettings(m_avcId, h < int(ovi.output_height) ? scaledKbps(h, m_videoKbps) : m_videoKbps, false);
+		const QString name = QString("StudioSpace vidéo direct SDR %1p").arg(h);
+		e = obs_video_encoder_create(m_avcId.toUtf8().constData(), name.toUtf8().constData(), s, nullptr);
+		obs_data_release(s);
+		if (!e)
+			return nullptr;
+		if (h < int(ovi.output_height))
+			obs_encoder_set_scaled_size(e, (uint32_t(ovi.output_width) * uint32_t(h) / ovi.output_height + 1) & ~1u,
+						    uint32_t(h));
+		obs_encoder_set_video(e, v);
+	}
+	return e;
+}
+
 obs_encoder_t *Broadcaster::encoderFor(const Destination &d)
 {
 	if (d.vertical)
 		return m_vvenc;
+	if (m_hdr && !takesHdr(d))
+		if (obs_encoder_t *e = sdrEncoderFor(d))
+			return e;
 	obs_video_info ovi = {};
 	if (d.maxHeight <= 0 || !obs_get_video_info(&ovi) || int(ovi.output_height) <= d.maxHeight)
 		return m_venc;
@@ -247,15 +320,15 @@ void Broadcaster::ensureStreamEncoders()
 bool Broadcaster::ensureWhipEncoders()
 {
 	if (!m_whipVenc) {
-		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
+		obs_data_t *s = videoSettings(m_avcId, m_videoKbps, false);
 		// WebRTC players do not take B-frames.
 		obs_data_set_string(s, "profile", "baseline");
 		obs_data_set_int(s, "bf", 0);
-		m_whipVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo WebRTC", s,
-						      nullptr);
+		m_whipVenc = obs_video_encoder_create(m_avcId.toUtf8().constData(), "StudioSpace vidéo WebRTC", s, nullptr);
 		obs_data_release(s);
-		if (m_whipVenc)
-			obs_encoder_set_video(m_whipVenc, obs_get_video());
+		video_t *v = m_hdr ? sdrVideo() : obs_get_video();
+		if (m_whipVenc && v)
+			obs_encoder_set_video(m_whipVenc, v);
 	}
 	if (!m_opus) {
 		obs_data_t *s = obs_data_create();
@@ -273,7 +346,7 @@ void Broadcaster::setVideoKbps(int kbps)
 	m_videoKbps = kbps;
 	for (obs_encoder_t *e : {m_venc, m_vvenc, m_whipVenc})
 		if (e) {
-			obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
+			obs_data_t *s = videoSettings(QString::fromUtf8(obs_encoder_get_id(e)), kbps, false);
 			if (e == m_whipVenc) {
 				obs_data_set_string(s, "profile", "baseline");
 				obs_data_set_int(s, "bf", 0);
@@ -323,8 +396,8 @@ bool Broadcaster::startStreaming(QString *error)
 		if (d.ready() && d.vertical)
 			wantVertical = true;
 	if (wantVertical && ensureVertical(error) && !m_vvenc) {
-		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
-		m_vvenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo verticale",
+		obs_data_t *s = videoSettings(m_avcId, m_videoKbps, false);
+		m_vvenc = obs_video_encoder_create(m_avcId.toUtf8().constData(), "StudioSpace vidéo verticale",
 						   s, nullptr);
 		obs_data_release(s);
 		obs_encoder_set_video(m_vvenc, m_vertical->video());
@@ -537,8 +610,8 @@ bool Broadcaster::startRecording(QString *error)
 	}
 	if (m_recordVertical && ensureVertical(nullptr)) {
 		if (!m_recVVenc) {
-			obs_data_t *vs = videoSettings(m_videoEncoderId, std::max(m_videoKbps * 2, 16000), true);
-			m_recVVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(),
+			obs_data_t *vs = videoSettings(m_avcId, std::max(m_videoKbps * 2, 16000), true);
+			m_recVVenc = obs_video_encoder_create(m_avcId.toUtf8().constData(),
 							      "StudioSpace vidéo verticale enregistrement", vs, nullptr);
 			obs_data_release(vs);
 			obs_encoder_set_video(m_recVVenc, m_vertical->video());
@@ -681,8 +754,8 @@ void Broadcaster::startMoments()
 		return;
 	if (m_vertical && m_vertical->enabled() && m_vertical->video() && !m_recVVenc && !m_vvenc) {
 		// Vertical picture on but nothing encodes it yet: clips need it.
-		obs_data_t *vs = videoSettings(m_videoEncoderId, std::max(m_videoKbps * 2, 16000), true);
-		m_recVVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(),
+		obs_data_t *vs = videoSettings(m_avcId, std::max(m_videoKbps * 2, 16000), true);
+		m_recVVenc = obs_video_encoder_create(m_avcId.toUtf8().constData(),
 						      "StudioSpace vidéo verticale enregistrement", vs, nullptr);
 		obs_data_release(vs);
 		obs_encoder_set_video(m_recVVenc, m_vertical->video());

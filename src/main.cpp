@@ -74,8 +74,9 @@ int main(int argc, char **argv)
 	QCommandLineOption gradeTest("etalonnage", "Avec --source-test : look (chaud, cinema, nb…) et masque ellipse, image du programme.", "look");
 	QCommandLineOption remoteTest("telecommande-test", "Ouvre la télécommande (port 8788, code 0000) pendant n secondes puis quitte (tests).", "n");
 	QCommandLineOption undoTest("annuler-test", "Supprime, renomme, ajoute puis annule et rétablit ; affiche le résultat (tests).");
+	QCommandLineOption hdrOpt("hdr", "Programme HDR : hlg ou pq (tests).", "type");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -96,6 +97,7 @@ int main(int argc, char **argv)
 	}
 	if (!cli.isSet(fps))
 		s.fps = appsettings::get("video/fps", 60).toUInt();
+	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
 
 	if (cli.isSet(sttTest)) {
 		// Speech engine only: no video engine needed.

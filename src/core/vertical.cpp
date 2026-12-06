@@ -115,6 +115,10 @@ void Vertical::setEnabled(bool on)
 		obs_video_info ovi = main;
 		ovi.base_width = ovi.output_width = m_w;
 		ovi.base_height = ovi.output_height = m_h;
+		// Always SDR: TikTok, Reels and Shorts take H.264 only.
+		ovi.output_format = VIDEO_FORMAT_NV12;
+		ovi.colorspace = VIDEO_CS_709;
+		ovi.range = VIDEO_RANGE_PARTIAL;
 		m_view = obs_view_create();
 		obs_view_set_source(m_view, 0, obs_scene_get_source(m_scene));
 		m_video = obs_view_add2(m_view, &ovi);

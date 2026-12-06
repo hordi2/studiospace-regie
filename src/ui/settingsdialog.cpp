@@ -97,6 +97,19 @@ QLabel#restart { color: #FFD60A; font-size: 12px; }
 	});
 	form->addRow(slbl(T("Fluidité"), "formLabel"), fps);
 
+	auto *hdr = new QComboBox;
+	hdr->addItem(T("SDR, image classique (conseillé)"), QString());
+	hdr->addItem(T("HDR HLG (télé, YouTube)"), QString("hlg"));
+	hdr->addItem(T("HDR PQ / HDR10"), QString("pq"));
+	hdr->setCurrentIndex(std::max(0, hdr->findData(appsettings::get("video/hdr", "").toString())));
+	hdr->setToolTip(T("HDR : enregistrement et YouTube en HEVC 10 bits. Les autres plateformes reçoivent une copie SDR. "
+			  "Demande un encodeur HEVC matériel (Mac Apple Silicon, NVIDIA, AMD ou Intel récents) et des caméras HDR."));
+	connect(hdr, &QComboBox::currentIndexChanged, this, [hdr, needRestart](int) {
+		appsettings::set("video/hdr", hdr->currentData());
+		needRestart();
+	});
+	form->addRow(slbl(T("Plage dynamique"), "formLabel"), hdr);
+
 	auto *port = new QSpinBox;
 	port->setRange(1024, 65535);
 	port->setValue(appsettings::get("telephone/port", 9000).toInt());

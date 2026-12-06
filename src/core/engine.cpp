@@ -1,4 +1,5 @@
 #include "engine.h"
+#include <cstring>
 #include "transitions.h"
 #include "gradefilter.h"
 #include "overlaysource.h"
@@ -97,13 +98,21 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	ovi.fps_den = 1;
 	ovi.base_width = ovi.output_width = s.width;
 	ovi.base_height = ovi.output_height = s.height;
-	ovi.output_format = VIDEO_FORMAT_NV12;
-	ovi.colorspace = VIDEO_CS_709;
+	ovi.output_format = s.hdr.isEmpty() ? VIDEO_FORMAT_NV12 : VIDEO_FORMAT_P010;
+	ovi.colorspace = s.hdr == "pq" ? VIDEO_CS_2100_PQ : s.hdr == "hlg" ? VIDEO_CS_2100_HLG : VIDEO_CS_709;
 	ovi.range = VIDEO_RANGE_PARTIAL;
 	ovi.adapter = 0;
 	ovi.gpu_conversion = true;
 	ovi.scale_type = OBS_SCALE_BICUBIC;
 	int r = obs_reset_video(&ovi);
+	if (r != OBS_VIDEO_SUCCESS && !s.hdr.isEmpty()) {
+		// The graphics card refuses HDR: back to SDR rather than no picture.
+		ovi.output_format = VIDEO_FORMAT_NV12;
+		ovi.colorspace = VIDEO_CS_709;
+		r = obs_reset_video(&ovi);
+	}
+	if (!s.hdr.isEmpty())
+		obs_set_video_levels(300.0f, 1000.0f); // SDR white 300 nits, HDR peak 1000 nits
 	if (r != OBS_VIDEO_SUCCESS) {
 		*error = QString("Réglage vidéo refusé (code %1).").arg(r);
 		return false;
@@ -117,6 +126,22 @@ bool Engine::start(const EngineSettings &s, QString *error)
 
 	obs_find_modules2(&loadModule, nullptr);
 	obs_post_load_modules();
+	if (ovi.colorspace != VIDEO_CS_709) {
+		// HDR needs a 10-bit HEVC hardware encoder; without one, back to SDR.
+		bool hevc = false;
+		const char *id = nullptr;
+		for (size_t i = 0; !hevc && obs_enum_encoder_types(i, &id); ++i)
+			for (const char *h : {"com.apple.videotoolbox.videoencoder.ave.hevc", "obs_nvenc_hevc_tex",
+					      "h265_texture_amf", "obs_qsv11_hevc"})
+				hevc = hevc || strcmp(id, h) == 0;
+		if (!hevc) {
+			blog(LOG_WARNING, "StudioSpace: no HEVC encoder, HDR turned off");
+			ovi.output_format = VIDEO_FORMAT_NV12;
+			ovi.colorspace = VIDEO_CS_709;
+			obs_reset_video(&ovi);
+			m_settings.hdr.clear();
+		}
+	}
 	transitions::registerAll();
 	grade::registerFilter();
 	overlay_source::registerSource();
