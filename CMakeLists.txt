@@ -23,7 +23,7 @@ set(SOURCES
   src/core/nettest.cpp src/core/nettest.h
   src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h
-  src/core/habillage.cpp src/core/habillagestyles.h src/core/habillagestyles.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
+  src/core/habillage.cpp src/core/habillagestyles.h src/core/habillagestyles.cpp src/core/versedesigns.cpp src/core/vertical.h src/core/vertical.cpp src/core/moments.h src/core/moments.cpp src/core/habillage.h
   src/core/modes.cpp src/core/modes.h
   src/core/deskinput.cpp src/core/deskinput.h src/core/miniaudio_impl.c
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h

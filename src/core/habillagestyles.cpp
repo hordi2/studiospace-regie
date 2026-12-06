@@ -1,6 +1,8 @@
 #include "habillagestyles.h"
 #include "ui/i18n.h"
 #include <QFontMetricsF>
+#include <QHash>
+#include <QJsonObject>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTextLayout>
@@ -15,6 +17,11 @@ constexpr double kPi = 3.14159265358979323846;
 
 namespace hdraw {
 
+namespace {
+double g_clock = 0;
+const Perso *g_perso = nullptr;
+} // namespace
+
 const QColor kBlue("#1A5BFF");
 const QColor kNight("#070B24");
 const QColor kNightLight("#0D1846");
@@ -25,7 +32,7 @@ float ease(float a) { return 1.f - std::pow(1.f - std::clamp(a, 0.f, 1.f), 3.f);
 
 QFont font(const char *family, double px, QFont::Weight w, double spacing)
 {
-	QFont f(family);
+	QFont f((g_perso && !g_perso->police.isEmpty()) ? g_perso->police : QString::fromUtf8(family));
 	f.setPixelSize(std::max(1, int(std::lround(px))));
 	f.setWeight(w);
 	if (spacing != 0)
@@ -143,7 +150,149 @@ void sticker(QPainter &p, const QPointF &center, const QString &text, const QCol
 	p.restore();
 }
 
+
+namespace {
+QImage persoImage(const QString &file)
+{
+	static QHash<QString, QImage> cache;
+	auto it = cache.find(file);
+	if (it == cache.end())
+		it = cache.insert(file, QImage(file));
+	return *it;
+}
+} // namespace
+
+void setClock(double seconds) { g_clock = seconds; }
+double clock() { return g_clock; }
+void setPerso(const Perso *p) { g_perso = p; }
+const Perso *perso() { return g_perso; }
+PersoScope::PersoScope(const Perso *p) : prev(g_perso) { g_perso = (p && !p->isEmpty()) ? p : nullptr; }
+PersoScope::~PersoScope() { g_perso = prev; }
+
+QColor pick(Role role, const QColor &def)
+{
+	if (!g_perso)
+		return def;
+	QColor c;
+	switch (role) {
+	case Role::Fill: c = g_perso->fill; break;
+	case Role::Fill2: c = g_perso->fill2; break;
+	case Role::Accent: c = g_perso->accent; break;
+	case Role::Accent2: c = g_perso->accent2; break;
+	case Role::Light: c = g_perso->light; break;
+	case Role::Text: c = g_perso->text; break;
+	case Role::Ref: c = g_perso->ref; break;
+	}
+	return c.isValid() ? c : def;
+}
+
+void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool accent)
+{
+	p.save();
+	p.setPen(Qt::NoPen);
+	const QString fond = g_perso ? g_perso->fond : QString();
+	if (accent || fond.isEmpty()) {
+		p.setBrush(def);
+		p.drawPath(path);
+	} else if (fond == "transparent") {
+		// nothing: the text sits on the picture
+	} else if (fond == "couleur") {
+		p.setBrush(pick(Role::Fill, def.color().isValid() ? def.color() : kNight));
+		p.drawPath(path);
+	} else if (fond == "degrade") {
+		const QRectF r = path.boundingRect();
+		QLinearGradient g(r.topLeft(), r.bottomRight());
+		g.setColorAt(0, pick(Role::Fill, kNight));
+		g.setColorAt(1, pick(Role::Fill2, kBlue));
+		p.setBrush(g);
+		p.drawPath(path);
+	} else if (fond == "image") {
+		const QImage img = persoImage(g_perso->image);
+		const QRectF r = path.boundingRect();
+		p.setClipPath(path, Qt::IntersectClip);
+		if (img.isNull()) {
+			p.fillRect(r, def);
+		} else {
+			// cover the shape, keep proportions
+			const double k = std::max(r.width() / img.width(), r.height() / img.height());
+			const QSizeF sz(img.width() * k, img.height() * k);
+			p.setRenderHint(QPainter::SmoothPixmapTransform);
+			p.drawImage(QRectF(r.center() - QPointF(sz.width() / 2, sz.height() / 2), sz), img);
+			p.fillRect(r, QColor(0, 0, 0, 90)); // keeps the text readable
+		}
+	} else {
+		p.setBrush(def);
+		p.drawPath(path);
+	}
+	p.restore();
+}
+
 } // namespace hdraw
+
+bool Perso::isEmpty() const
+{
+	return !fill.isValid() && !fill2.isValid() && !accent.isValid() && !accent2.isValid() && !light.isValid() &&
+	       !text.isValid() && !ref.isValid() && fond.isEmpty() && icone.isEmpty() && police.isEmpty() && echelle == 100 &&
+	       dx == 0 && dy == 0 && msIn == 0 && msOut == 0;
+}
+
+QJsonObject Perso::toJson() const
+{
+	QJsonObject o;
+	auto col = [&](const char *k, const QColor &c) {
+		if (c.isValid())
+			o[k] = c.name(c.alpha() < 255 ? QColor::HexArgb : QColor::HexRgb);
+	};
+	col("fond1", fill);
+	col("fond2", fill2);
+	col("accent", accent);
+	col("accent2", accent2);
+	col("clair", light);
+	col("texte", text);
+	col("reference", ref);
+	if (!fond.isEmpty())
+		o["fond"] = fond;
+	if (!image.isEmpty())
+		o["image"] = image;
+	if (!icone.isEmpty())
+		o["icone"] = icone;
+	if (!police.isEmpty())
+		o["police"] = police;
+	if (echelle != 100)
+		o["echelle"] = echelle;
+	if (dx)
+		o["dx"] = dx;
+	if (dy)
+		o["dy"] = dy;
+	if (msIn)
+		o["msEntree"] = msIn;
+	if (msOut)
+		o["msSortie"] = msOut;
+	return o;
+}
+
+Perso Perso::fromJson(const QJsonObject &o)
+{
+	Perso p;
+	auto col = [&](const char *k) { return o.contains(k) ? QColor(o[k].toString()) : QColor(); };
+	p.fill = col("fond1");
+	p.fill2 = col("fond2");
+	p.accent = col("accent");
+	p.accent2 = col("accent2");
+	p.light = col("clair");
+	p.text = col("texte");
+	p.ref = col("reference");
+	p.fond = o["fond"].toString();
+	p.image = o["image"].toString();
+	p.icone = o["icone"].toString();
+	p.police = o["police"].toString();
+	p.echelle = o["echelle"].toInt(100);
+	p.dx = o["dx"].toInt();
+	p.dy = o["dy"].toInt();
+	p.msIn = o["msEntree"].toInt();
+	p.msOut = o["msSortie"].toInt();
+	return p;
+}
 
 using namespace hdraw;
 
@@ -470,7 +619,7 @@ QColor withAlpha(QColor c, double a)
 
 QVector<Choice> verseLooks()
 {
-	QVector<Choice> out;
+	QVector<Choice> out = verseDesigns();
 	for (const VerseLook &l : verseLookList())
 		out.append({l.id, T(l.label)});
 	return out;
@@ -479,6 +628,8 @@ QVector<Choice> verseLooks()
 QRectF paintVerseLower(QPainter *p, const QString &lookId, const Graphic &g, double W, double bottom, double s,
 		       const Reveal &rv)
 {
+	if (isVerseDesign(lookId))
+		return paintVerseDesign(p, lookId, g, W, bottom, s, rv);
 	const VerseLook &L = verseLook(lookId);
 	const double cw = std::min(1560 * s, W - 160 * s);
 	const double x0 = (W - cw) / 2;

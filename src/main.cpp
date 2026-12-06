@@ -89,7 +89,8 @@ int main(int argc, char **argv)
 	QCommandLineOption catOpt("catalogue", "Enregistre les images de tous les modèles d'habillage et des animations dans ce dossier, puis quitte (tests).", "dossier");
 	QCommandLineOption catBack("fond", "Avec --catalogue : photo mise derrière les graphiques.", "fichier");
 	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
-	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack});
+	QCommandLineOption catDesigns("designs", "Avec --catalogue : seulement les designs de verset et leur clip.");
+	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
 	cli.addOption(modeOpt);
@@ -212,7 +213,9 @@ int main(int argc, char **argv)
 		for (int k : {0, 1, 2, 3, 4, 5, int(GraphicKind::Text)})
 			habillage->add(Habillage::example(GraphicKind(k)));
 	if (cli.isSet(catOpt)) {
-		const int c = writeCatalogue(habillage, cli.value(catOpt), QImage(cli.value(catBack)));
+		const int c = cli.isSet(catDesigns)
+				      ? writeDesigns(habillage, cli.value(catOpt), QImage(cli.value(catBack)))
+				      : writeCatalogue(habillage, cli.value(catOpt), QImage(cli.value(catBack)));
 		delete broadcaster;
 		delete habillage;
 		delete mixer;

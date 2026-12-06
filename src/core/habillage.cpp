@@ -63,6 +63,9 @@ double verseCardHeight(const Graphic &g, double W, double s)
 // How long a graphic takes to come in or go out.
 float animDuration(const Graphic &g)
 {
+	const int own = g.onAir ? g.perso.msIn : g.perso.msOut;
+	if (own > 0)
+		return float(own);
 	if (g.kind != GraphicKind::Verse && g.kind != GraphicKind::NameBar)
 		return float(kAnimMs);
 	return float(hstyle::animMs(g.onAir ? g.animIn : g.animOut, kAnimMs));
@@ -378,6 +381,9 @@ void Habillage::tick()
 		// The ticker scrolls and the live dot pulses: keep drawing them.
 		if (g.anim > 0 && (g.kind == GraphicKind::Ticker || g.kind == GraphicKind::LiveTag))
 			alive = true;
+		// So do the verse designs whose decorations keep moving.
+		if (g.anim > 0 && g.kind == GraphicKind::Verse && hstyle::verseDesignMoves(g.style))
+			alive = true;
 	}
 	render();
 	if (!moving && !alive)
@@ -503,7 +509,9 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	const double anim01 = anim;
 	double inset = bottomInset(size);
 	const double top = topInset(size);
-	const double t = m_clock.elapsed() / 1000.0;
+	const double t = m_fixedClock >= 0 ? m_fixedClock : m_clock.elapsed() / 1000.0;
+	hdraw::setClock(t);
+	const hdraw::PersoScope persoScope(&g.perso);
 	if (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse) {
 		// Stay above the subtitles, and the name bar above a verse, when they
 		// are on screen together.
@@ -531,6 +539,19 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	p.setRenderHint(QPainter::TextAntialiasing);
 	p.setRenderHint(QPainter::SmoothPixmapTransform);
 	p.setOpacity(e);
+	// The team's own place and size (« Personnaliser »).
+	if (g.perso.dx || g.perso.dy)
+		p.translate(g.perso.dx * s, g.perso.dy * s);
+	if (g.perso.echelle != 100 && g.perso.echelle > 0) {
+		const bool low = g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
+				 g.kind == GraphicKind::Subtitle ||
+				 (g.kind == GraphicKind::Ticker && !hstyle::tickerOnTop(g.style));
+		const QPointF c(W / 2, low ? H : (g.kind == GraphicKind::Ticker ? 0 : H / 2));
+		const double k = g.perso.echelle / 100.0;
+		p.translate(c);
+		p.scale(k, k);
+		p.translate(-c);
+	}
 	// Vertical picture: TikTok, Reels and Shorts cover the bottom with their
 	// own captions and buttons, so the bottom graphics sit higher.
 	if (H > 1.5 * W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
@@ -727,8 +748,8 @@ void Habillage::paintVerseFull(QPainter &p, const QSize &size, const Graphic *ve
 bool Habillage::save(const QString &path) const
 {
 	QJsonArray list;
-	for (const Graphic &g : m_graphics)
-		list.append(QJsonObject{{"type", kindId(g.kind)},
+	for (const Graphic &g : m_graphics) {
+		QJsonObject o{{"type", kindId(g.kind)},
 					{"titre", g.title},
 					{"texte", g.text},
 					{"etiquette", g.tag},
@@ -736,7 +757,11 @@ bool Habillage::save(const QString &path) const
 					{"taille", g.size},
 					{"style", g.style},
 					{"entree", g.animIn},
-					{"sortie", g.animOut}});
+					{"sortie", g.animOut}};
+		if (!g.perso.isEmpty())
+			o["perso"] = g.perso.toJson();
+		list.append(o);
+	}
 	QJsonObject root{{"version", 1},
 			 {"graphiques", list},
 			 {"noteOrateur", m_note},
@@ -768,6 +793,7 @@ bool Habillage::load(const QString &path)
 		g.style = o["style"].toString();
 		g.animIn = o["entree"].toString();
 		g.animOut = o["sortie"].toString();
+		g.perso = Perso::fromJson(o["perso"].toObject());
 		m_graphics.append(g);
 	}
 	m_note = root["noteOrateur"].toString();

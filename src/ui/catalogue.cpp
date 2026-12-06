@@ -157,3 +157,44 @@ int writeCatalogue(Habillage *h, const QString &dir, const QImage &backdrop)
 	printf("catalogue : %d images, %d images d'animation dans %s\n", count, frame, qPrintable(dir));
 	return 0;
 }
+
+int writeDesigns(Habillage *h, const QString &dir, const QImage &backdrop)
+{
+	const QSize size = h->canvasSize();
+	const auto designs = hstyle::verseDesigns();
+	Graphic v = Habillage::example(GraphicKind::Verse);
+	v.title = "Jean 3:16";
+	v.text = "Car Dieu a tant aimé le monde qu'il a donné son Fils unique, afin que quiconque croit en lui ne "
+		 "périsse point, mais qu'il ait la vie éternelle.";
+	v.tag = "Verset du jour";
+	v.onAir = true;
+	int count = 0, frame = 0;
+	for (int i = 0; i < designs.size(); ++i) {
+		Graphic g = v;
+		g.style = designs[i].id;
+		h->setFixedClock(1.7);
+		QImage img = canvasWith(size, backdrop);
+		{
+			QPainter p(&img);
+			h->paintOne(p, size, g, 1);
+			caption(p, size, i + 1, designs[i].label);
+		}
+		count += save(img, QString("%1/designs/%2.png").arg(dir).arg(i + 1, 2, 10, QChar('0')));
+		// clip: 0.5 s entrance, 2.3 s on screen with the decorations moving
+		g.animIn = "bas";
+		for (int t = 0; t < 2800; t += 40) {
+			h->setFixedClock(t / 1000.0);
+			QImage f = canvasWith(size, backdrop);
+			{
+				QPainter p(&f);
+				h->paintOne(p, size, g, std::min(1.f, t / 500.f));
+				caption(p, size, i + 1, designs[i].label);
+			}
+			save(f.scaled(size / 2, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
+			     QString("%1/designs/clip/%2.png").arg(dir).arg(frame++, 5, 10, QChar('0')));
+		}
+	}
+	h->setFixedClock(-1);
+	printf("designs : %d images, %d images du clip dans %s\n", count, frame, qPrintable(dir));
+	return 0;
+}

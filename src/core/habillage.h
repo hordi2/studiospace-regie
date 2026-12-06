@@ -1,7 +1,9 @@
 #pragma once
 #include <obs.h>
 #include <QElapsedTimer>
+#include <QColor>
 #include <QImage>
+#include <QJsonObject>
 #include <QObject>
 #include <QPixmap>
 #include <QString>
@@ -14,6 +16,22 @@ class QPainter;
 // so only one graphic of each kind is on air at a time. Imported images are
 // the exception: they are layers, and several can be on air together.
 enum class GraphicKind { NameBar, Verse, Subtitle, Logo, LiveTag, Ticker, Image, Text };
+
+// The team's own settings for a look (« Personnaliser »). Invalid colours and
+// empty strings keep what the look draws by itself.
+struct Perso {
+	QColor fill, fill2, accent, accent2, light, text, ref;
+	QString fond;   // "" (the look's), couleur, degrade, image, transparent
+	QString image;  // background picture of the card (fond « image »)
+	QString icone;  // replaces the look's picture (logo, emblem)
+	QString police; // font family for every text of the graphic
+	int echelle = 100; // size in %
+	int dx = 0, dy = 0; // shift in pixels of a 1080 picture
+	int msIn = 0, msOut = 0; // animation durations (0 = the animation's)
+	bool isEmpty() const;
+	QJsonObject toJson() const;
+	static Perso fromJson(const QJsonObject &o);
+};
 
 struct Graphic {
 	GraphicKind kind = GraphicKind::NameBar;
@@ -28,6 +46,7 @@ struct Graphic {
 	// Ready-made look and animations (habillagestyles.h); "" = the classic ones.
 	QString style;
 	QString animIn, animOut;
+	Perso perso;
 
 	// Live state (not saved).
 	bool onAir = false;
@@ -95,6 +114,8 @@ public:
 	// Draws the whole habillage, or one graphic fully shown (for the editor).
 	void paint(QPainter &p, const QSize &size) const;
 	void paintOne(QPainter &p, const QSize &size, const Graphic &g, float anim = 1) const;
+	// Fixed time for the moving decorations (pictures of the catalogue); < 0 = live.
+	void setFixedClock(double seconds) { m_fixedClock = seconds; }
 	// The verse alone, full screen, for the projection in the room.
 	void paintVerseFull(QPainter &p, const QSize &size, const Graphic *verse) const;
 
@@ -132,6 +153,7 @@ private:
 	QImage m_frame;
 	QTimer m_timer;
 	QElapsedTimer m_clock;
+	double m_fixedClock = -1;
 	qint64 m_lastTick = 0;
 	QPixmap m_logo, m_ribbon, m_logoBlue;
 };

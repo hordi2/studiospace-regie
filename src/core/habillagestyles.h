@@ -30,6 +30,27 @@ void drawWrapped(QPainter &p, const QString &text, const QFont &f, const QRectF 
 QFont fitFont(const QString &text, const char *family, QFont::Weight w, double maxPx, double minPx, const QSizeF &box);
 void sticker(QPainter &p, const QPointF &center, const QString &text, const QColor &bg, const QColor &fg, double s,
 	     double angle);
+
+// Time in seconds for decorations that keep moving while a graphic is shown.
+void setClock(double seconds);
+double clock();
+
+// The team's own settings of the graphic being drawn (nullptr = none). The
+// looks ask for their colours and surfaces through pick() and fillShape().
+void setPerso(const Perso *p);
+const Perso *perso();
+enum class Role { Fill, Fill2, Accent, Accent2, Light, Text, Ref };
+QColor pick(Role role, const QColor &def);
+// Fills the main surface of a look: its own brush, or the team's colour,
+// gradient, picture or nothing (transparent). Accent shapes keep their brush
+// unless the team chose an accent colour.
+void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool accent = false);
+// Sets the perso for the lifetime of the object.
+struct PersoScope {
+	explicit PersoScope(const Perso *p);
+	~PersoScope();
+	const Perso *prev;
+};
 } // namespace hdraw
 
 // The ready-made looks of the habillage: animations, verse looks, room
@@ -62,6 +83,12 @@ void drawAnimOverlay(QPainter &p, const AnimState &st, const QRectF &box, double
 // Verse at the bottom of the picture. With p null, only measures. Returns
 // the graphic's box; bottom is where it stands.
 QVector<Choice> verseLooks();
+// The 20 rich designs (versedesigns.cpp), listed first in verseLooks().
+QVector<Choice> verseDesigns();
+bool isVerseDesign(const QString &id);
+bool verseDesignMoves(const QString &id);
+QRectF paintVerseDesign(QPainter *p, const QString &id, const Graphic &g, double W, double bottom, double s,
+			const hdraw::Reveal &rv);
 QRectF paintVerseLower(QPainter *p, const QString &look, const Graphic &g, double W, double bottom, double s,
 		       const hdraw::Reveal &rv = hdraw::Reveal());
 
