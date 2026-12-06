@@ -12,14 +12,19 @@
 struct Destination {
 	QString platform; // "youtube", "facebook", "instagram", "tiktok", "custom"
 	QString name;     // shown in the list
-	QString server;   // rtmp(s)://…
-	QString key;      // stream key (kept on this computer only)
+	QString server;   // rtmp(s)://…, srt://…, rist://… or https://… (WebRTC WHIP)
+	QString key;      // stream key, SRT stream id or WHIP token (kept on this computer only)
 	bool enabled = true;
 	bool vertical = false; // sends the vertical 9:16 picture (TikTok, Reels, Shorts)
 	// Highest picture this platform takes: 0 = the programme as it is (4K goes
 	// out in 4K), 1080 or 720 = scaled down. Facebook, Instagram and TikTok stop
 	// at 1080p, so a 4K live sends 4K to YouTube and 1080p to them at once.
 	int maxHeight = 0;
+
+	// "rtmp", "srt", "rist" or "whip", read from the server address.
+	QString protocol() const;
+	// Enabled and complete: RTMP needs a key, SRT, RIST and WHIP may not.
+	bool ready() const;
 
 	// Live state (not saved).
 	obs_output_t *output = nullptr;
@@ -96,6 +101,7 @@ signals:
 
 private:
 	void ensureStreamEncoders();
+	bool ensureWhipEncoders();
 	obs_encoder_t *encoderFor(const Destination &d);
 	static int defaultMaxHeight(const QString &platform);
 	bool ensureVertical(QString *error);
@@ -111,6 +117,8 @@ private:
 
 	QVector<Destination> m_dest;
 	obs_encoder_t *m_venc = nullptr, *m_aenc = nullptr;
+	// WebRTC (WHIP): H.264 without B-frames and Opus sound.
+	obs_encoder_t *m_whipVenc = nullptr, *m_opus = nullptr;
 	QMap<int, obs_encoder_t *> m_scaled; // programme scaled to 1080p / 720p, by height
 	obs_encoder_t *m_recVenc = nullptr, *m_recAenc = nullptr;
 	obs_output_t *m_recOutput = nullptr;

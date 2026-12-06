@@ -28,7 +28,40 @@ QVector<PlatformPreset> Broadcaster::presets()
 		 T("Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé")},
 		{"tiktok", "TikTok", "", T("TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé")},
 		{"custom", T("Autre serveur RTMP"), "", T("Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme")},
+		{"srt", T("Autre régie ou serveur (SRT)"), "srt://",
+		 T("Adresse srt://ip:port fournie par l'autre régie (vMix, OBS, serveur SRT). Clé = streamid, facultative")},
+		{"whip", T("WebRTC (WHIP)"), "https://",
+		 T("Adresse WHIP https://… (Cloudflare, Dolby, Millicast, serveur WebRTC). Clé = jeton, facultatif")},
 	};
+}
+
+QString Destination::protocol() const
+{
+	const QString s = server.trimmed().toLower();
+	if (s.startsWith("srt://"))
+		return "srt";
+	if (s.startsWith("rist://"))
+		return "rist";
+	if (s.startsWith("http://") || s.startsWith("https://"))
+		return "whip";
+	return "rtmp";
+}
+
+bool Destination::ready() const
+{
+	const QString s = server.trimmed();
+	if (!enabled || s.isEmpty() || s.endsWith("://"))
+		return false;
+	return protocol() != "rtmp" || !key.isEmpty();
+}
+
+static bool hasOutputType(const char *id)
+{
+	const char *t = nullptr;
+	for (size_t i = 0; obs_enum_output_types(i, &t); ++i)
+		if (strcmp(t, id) == 0)
+			return true;
+	return false;
 }
 
 Broadcaster::Broadcaster(QObject *parent) : QObject(parent)
@@ -55,6 +88,8 @@ Broadcaster::~Broadcaster()
 	for (obs_encoder_t *e : m_scaled)
 		obs_encoder_release(e);
 	obs_encoder_release(m_aenc);
+	obs_encoder_release(m_whipVenc);
+	obs_encoder_release(m_opus);
 	obs_encoder_release(m_recVenc);
 	obs_encoder_release(m_recAenc);
 	obs_output_release(m_recOutput);
@@ -154,7 +189,7 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 int Broadcaster::defaultMaxHeight(const QString &platform)
 {
 	// YouTube and private servers take 4K; the social networks stop at 1080p.
-	return platform == "youtube" || platform == "custom" ? 0 : 1080;
+	return platform == "youtube" || platform == "custom" || platform == "srt" || platform == "whip" ? 0 : 1080;
 }
 
 // Bitrate for a picture scaled down to `height`, never above the live setting.
@@ -209,12 +244,40 @@ void Broadcaster::ensureStreamEncoders()
 	}
 }
 
+bool Broadcaster::ensureWhipEncoders()
+{
+	if (!m_whipVenc) {
+		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
+		// WebRTC players do not take B-frames.
+		obs_data_set_string(s, "profile", "baseline");
+		obs_data_set_int(s, "bf", 0);
+		m_whipVenc = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), "StudioSpace vidéo WebRTC", s,
+						      nullptr);
+		obs_data_release(s);
+		if (m_whipVenc)
+			obs_encoder_set_video(m_whipVenc, obs_get_video());
+	}
+	if (!m_opus) {
+		obs_data_t *s = obs_data_create();
+		obs_data_set_int(s, "bitrate", 160);
+		m_opus = obs_audio_encoder_create("ffmpeg_opus", "StudioSpace audio WebRTC", s, 0, nullptr);
+		obs_data_release(s);
+		if (m_opus)
+			obs_encoder_set_audio(m_opus, obs_get_audio());
+	}
+	return m_whipVenc && m_opus;
+}
+
 void Broadcaster::setVideoKbps(int kbps)
 {
 	m_videoKbps = kbps;
-	for (obs_encoder_t *e : {m_venc, m_vvenc})
+	for (obs_encoder_t *e : {m_venc, m_vvenc, m_whipVenc})
 		if (e) {
 			obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
+			if (e == m_whipVenc) {
+				obs_data_set_string(s, "profile", "baseline");
+				obs_data_set_int(s, "bf", 0);
+			}
 			obs_encoder_update(e, s);
 			obs_data_release(s);
 		}
@@ -247,7 +310,7 @@ bool Broadcaster::startStreaming(QString *error)
 		return true;
 	int ready = 0;
 	for (const Destination &d : m_dest)
-		if (d.enabled && !d.server.isEmpty() && !d.key.isEmpty())
+		if (d.ready())
 			++ready;
 	if (!ready) {
 		if (error)
@@ -257,7 +320,7 @@ bool Broadcaster::startStreaming(QString *error)
 	ensureStreamEncoders();
 	bool wantVertical = false;
 	for (const Destination &d : m_dest)
-		if (d.enabled && d.vertical && !d.server.isEmpty() && !d.key.isEmpty())
+		if (d.ready() && d.vertical)
 			wantVertical = true;
 	if (wantVertical && ensureVertical(error) && !m_vvenc) {
 		obs_data_t *s = videoSettings(m_videoEncoderId, m_videoKbps, false);
@@ -268,23 +331,44 @@ bool Broadcaster::startStreaming(QString *error)
 	}
 	int started = 0;
 	for (Destination &d : m_dest) {
-		if (!d.enabled || d.server.isEmpty() || d.key.isEmpty()) {
+		if (!d.ready()) {
 			d.status = d.enabled ? "Adresse ou clé manquante" : "Désactivée";
 			continue;
 		}
 		releaseOutput(d);
+		const QString proto = d.protocol();
+		const char *outputId = proto == "whip" ? "whip_output"
+				       : proto == "rtmp" ? "rtmp_output"
+							 : "ffmpeg_mpegts_muxer"; // SRT and RIST
+		if (!hasOutputType(outputId)) {
+			d.status = proto == "whip" ? "Erreur : module WebRTC absent" : "Erreur : module de diffusion absent";
+			continue;
+		}
 		obs_data_t *ss = obs_data_create();
-		obs_data_set_string(ss, "server", d.server.toUtf8().constData());
-		obs_data_set_string(ss, "key", d.key.toUtf8().constData());
-		d.service = obs_service_create("rtmp_custom", d.name.toUtf8().constData(), ss, nullptr);
+		QString server = d.server.trimmed();
+		if (proto == "whip") {
+			obs_data_set_string(ss, "server", server.toUtf8().constData());
+			obs_data_set_string(ss, "bearer_token", d.key.toUtf8().constData());
+			d.service = obs_service_create("whip_custom", d.name.toUtf8().constData(), ss, nullptr);
+		} else {
+			// SRT: the key is the stream id, added to the address when it
+			// does not carry one already.
+			if (proto == "srt" && !d.key.isEmpty() && !server.contains("streamid="))
+				server += QString(server.contains('?') ? "&" : "?") + "streamid=" + d.key;
+			obs_data_set_string(ss, "server", server.toUtf8().constData());
+			obs_data_set_string(ss, "key", proto == "rtmp" ? d.key.toUtf8().constData() : "");
+			d.service = obs_service_create("rtmp_custom", d.name.toUtf8().constData(), ss, nullptr);
+		}
 		obs_data_release(ss);
 
 		obs_data_t *os = obs_data_create();
-		// Adaptive bitrate: the encoder lowers the bitrate when the network is
-		// congested and goes back up when it clears.
-		obs_data_set_bool(os, "dyn_bitrate", true);
-		obs_data_set_bool(os, "new_socket_loop_enabled", true);
-		d.output = obs_output_create("rtmp_output", d.name.toUtf8().constData(), os, nullptr);
+		if (proto == "rtmp") {
+			// Adaptive bitrate: the encoder lowers the bitrate when the network
+			// is congested and goes back up when it clears.
+			obs_data_set_bool(os, "dyn_bitrate", true);
+			obs_data_set_bool(os, "new_socket_loop_enabled", true);
+		}
+		d.output = obs_output_create(outputId, d.name.toUtf8().constData(), os, nullptr);
 		obs_data_release(os);
 		if (!d.output || !d.service) {
 			d.status = "Erreur : module de diffusion absent";
@@ -297,8 +381,17 @@ bool Broadcaster::startStreaming(QString *error)
 			d.status = "Erreur : format vertical indisponible";
 			continue;
 		}
-		obs_output_set_video_encoder(d.output, encoderFor(d));
-		obs_output_set_audio_encoder(d.output, m_aenc, 0);
+		if (proto == "whip") {
+			if (!ensureWhipEncoders()) {
+				d.status = "Erreur : encodeur WebRTC indisponible";
+				continue;
+			}
+			obs_output_set_video_encoder(d.output, d.vertical ? m_vvenc : m_whipVenc);
+			obs_output_set_audio_encoder(d.output, m_opus, 0);
+		} else {
+			obs_output_set_video_encoder(d.output, encoderFor(d));
+			obs_output_set_audio_encoder(d.output, m_aenc, 0);
+		}
 		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
 		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
 			signal_handler_connect(sh, sig, &Broadcaster::onOutputSignal, this);

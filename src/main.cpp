@@ -325,11 +325,19 @@ int main(int argc, char **argv)
 		// A whole live to local servers, without a window: every destination at
 		// once, then the numbers that matter on air (lost or late pictures).
 		for (const QString &e : cli.value(liveDest).split(',', Qt::SkipEmptyParts)) {
-			const QString url = e.section('=', 0, 0), h = e.section('=', 1, 1);
+			// "…=1080" at the end: highest picture for this server.
+			const bool hasH = e.contains('=') && !e.section('=', -1).isEmpty() &&
+					  e.section('=', -1).toInt() >= 0 && !e.section('=', -1).contains('/') &&
+					  e.section('=', -1).at(0).isDigit();
+			const QString url = hasH ? e.section('=', 0, -2) : e, h = hasH ? e.section('=', -1) : QString();
 			broadcaster->addDestination("custom");
 			Destination &d = broadcaster->destinations().last();
-			d.server = url.section('/', 0, -2);
-			d.key = url.section('/', -1);
+			if (url.startsWith("rtmp")) {
+				d.server = url.section('/', 0, -2);
+				d.key = url.section('/', -1);
+			} else { // srt://, rist://, https:// (WHIP): the whole address
+				d.server = url;
+			}
 			d.name = QString("essai %1").arg(broadcaster->destinations().size());
 			d.maxHeight = h.toInt();
 		}

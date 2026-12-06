@@ -260,9 +260,9 @@ QWidget *DiffusionDialog::makeRow(int i)
 
 	auto *fields = new QHBoxLayout;
 	auto *server = new QLineEdit(d.server);
-	server->setPlaceholderText(T("Adresse du serveur (rtmps://…)"));
+	server->setPlaceholderText(T("Adresse du serveur (rtmps://…, srt://…, https://… WHIP)"));
 	auto *key = new QLineEdit(d.key);
-	key->setPlaceholderText(T("Clé de diffusion"));
+	key->setPlaceholderText(d.protocol() == "rtmp" ? T("Clé de diffusion") : T("Clé ou jeton (facultatif)"));
 	key->setEchoMode(QLineEdit::Password);
 	for (QLineEdit *e : {server, key})
 		e->setEnabled(!m_b->streaming());
@@ -329,7 +329,7 @@ void DiffusionDialog::refreshLive()
 	m_summary->setText(m_b->streaming()
 				   ? QString(T("%1 plateforme(s) en direct · %2 Mb/s envoyés")).arg(live).arg(total / 1000.0, 0, 'f', 1)
 				   : QString(T("%1 destination(s) prête(s)")).arg(std::count_if(list.begin(), list.end(), [](const Destination &d) {
-					     return d.enabled && !d.server.isEmpty() && !d.key.isEmpty();
+					     return d.ready();
 				     })));
 	m_rec->setText(m_b->recording() ? T("■  Arrêter l'enregistrement  ·  ") + hms(m_b->recordMs())
 					: T("●  Enregistrer sur le disque"));
