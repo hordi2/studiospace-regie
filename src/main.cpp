@@ -12,6 +12,7 @@
 #include "core/transcriber.h"
 #include "core/autodirector.h"
 #include "core/guests.h"
+#include "core/sourcecatalog.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/theme.h"
@@ -59,8 +60,9 @@ int main(int argc, char **argv)
 	QCommandLineOption inviteTest("invite-test", "Ajoute l'invité « essai » sur le relais intégré (tests navigateur).");
 	QCommandLineOption liveTest("direct-test", "Direct de n secondes vers les serveurs donnés par --serveurs, rapport sur la sortie, puis quitte (tests).", "n");
 	QCommandLineOption liveDest("serveurs", "Liste rtmp://hôte/app/clé=hauteurmax séparée par des virgules (tests).", "liste");
+	QCommandLineOption srcTest("source-test", "Crée une source « catégorie=valeur » (ex. link=https://…/a.mp4), attend, enregistre son image dans --report puis quitte (tests).", "cat=valeur");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -106,7 +108,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -257,6 +259,40 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(srcTest)) {
+		// One source of the "Ajouter une source" screen, without the screen.
+		const QString key = cli.value(srcTest).section('=', 0, 0), value = cli.value(srcTest).section('=', 1);
+		code = 1;
+		for (const SourceCategory &c : catalog::categories())
+			if (c.key == key) {
+				if (c.kind == SourceCategory::Unavailable) {
+					fprintf(stderr, "indisponible : %s\n", qPrintable(c.missing));
+					break;
+				}
+				QString id = c.sourceId;
+				obs_data_t *st = catalog::settingsFor(c, value);
+				obs_source_t *src = obs_source_create(id.toUtf8().constData(), "essai", st, nullptr);
+				obs_data_release(st);
+				if (!src)
+					break;
+				obs_source_inc_active(src);
+				QElapsedTimer t;
+				t.start();
+				uint32_t w = 0;
+				while (t.elapsed() < 15000 && (w = obs_source_get_width(src)) == 0)
+					QCoreApplication::processEvents();
+				while (t.elapsed() < 15000 && t.elapsed() < 4000)
+					QCoreApplication::processEvents();
+				const uint32_t h = obs_source_get_height(src);
+				printf("source %s : %ux%u après %lld ms\n", qPrintable(key), w, h, t.elapsed());
+				if (w && h) {
+					const QImage img = engine.grabSource(src, int(w), int(h));
+					code = !img.isNull() && img.save(cli.value(report)) ? 0 : 1;
+				}
+				obs_source_dec_active(src);
+				obs_source_release(src);
+				break;
+			}
 	} else if (cli.isSet(liveTest)) {
 		// A whole live to local servers, without a window: every destination at
 		// once, then the numbers that matter on air (lost or late pictures).

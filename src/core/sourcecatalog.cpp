@@ -47,6 +47,26 @@ QVector<SourceCategory> categories()
 	srt.missing = T("Le module de lecture réseau manque.");
 	list << srt;
 
+	// Any other software on this computer or the network (OBS, vMix, Zoom,
+	// Ecamm, an app) sends to the régie as if it were YouTube.
+	SourceCategory soft{"software", T("Autre logiciel (RTMP)"), T("OBS, vMix, Zoom, appli mobile : il envoie ici comme vers YouTube")};
+	soft.kind = SourceCategory::Network;
+	soft.sourceId = firstAvailable({"ffmpeg_source"});
+	soft.missing = T("Le module de lecture réseau manque.");
+	list << soft;
+
+	SourceCategory link{"link", T("Lien vidéo"), T("Adresse d'une vidéo ou d'un direct : .mp4, .m3u8, rtmp, srt")};
+	link.kind = SourceCategory::Link;
+	link.sourceId = firstAvailable({"ffmpeg_source"});
+	link.missing = T("Le module de lecture réseau manque.");
+	list << link;
+
+	SourceCategory ipcam{"ipcam", T("Caméra IP"), T("Caméra de surveillance ou caméra réseau en RTSP")};
+	ipcam.kind = SourceCategory::Link;
+	ipcam.sourceId = firstAvailable({"ffmpeg_source"});
+	ipcam.missing = T("Le module de lecture réseau manque.");
+	list << ipcam;
+
 	SourceCategory guest{"guest", T("Invité à distance"), T("Un lien, il se connecte depuis son navigateur")};
 	guest.kind = SourceCategory::Guest;
 	guest.sourceId = "studiospace_guest";
@@ -69,6 +89,29 @@ QVector<SourceCategory> categories()
 								  : "display";
 	screen.missing = T("Aucun module de capture d'écran sur cette machine.");
 	list << screen;
+
+	// One window only (PowerPoint, Keynote, a browser, any software), even when
+	// it is behind other windows.
+	SourceCategory window{"window", T("Fenêtre d'un logiciel"), T("PowerPoint, Keynote, navigateur, n'importe quel logiciel")};
+	window.sourceId = firstAvailable({"screen_capture", "window_capture", "xcomposite_input"});
+	window.deviceKey = window.sourceId == "screen_capture"	   ? "window"
+			   : window.sourceId == "xcomposite_input" ? "capture_window"
+								   : "window";
+	window.missing = T("Aucun module de capture de fenêtre sur cette machine.");
+	list << window;
+
+	SourceCategory slides{"slides", T("Diaporama ou présentation"), T("Un dossier de photos, ou une présentation exportée en images")};
+	slides.kind = SourceCategory::File;
+	slides.sourceId = firstAvailable({"slideshow_v2", "slideshow"});
+	slides.missing = T("Le module diaporama manque.");
+	list << slides;
+
+	SourceCategory web{"web", T("Page web"), T("Site, tableau de scores, chat du direct, alertes")};
+	web.kind = SourceCategory::Link;
+	web.sourceId = firstAvailable({"browser_source"});
+	web.missing = T("Le module navigateur n'est pas encore dans cette version. En attendant, ouvrez la page dans "
+			"votre navigateur et ajoutez-la avec « Fenêtre d'un logiciel ».");
+	list << web;
 
 	for (SourceCategory &c : list)
 		if (c.kind != SourceCategory::Unavailable && c.sourceId.isEmpty())
@@ -100,7 +143,13 @@ QVector<SourceDevice> devices(const SourceCategory &c)
 #endif
 	// Some inputs (Linux V4L2, others) only list devices for a real instance,
 	// so a short-lived private source is created just to read its properties.
-	obs_source_t *probe = obs_source_create_private(c.sourceId.toUtf8().constData(), "probe", nullptr);
+	obs_data_t *probeSettings = nullptr;
+	if (c.key == "window" && c.sourceId == "screen_capture") {
+		probeSettings = obs_data_create();
+		obs_data_set_int(probeSettings, "type", 1); // one window
+	}
+	obs_source_t *probe = obs_source_create_private(c.sourceId.toUtf8().constData(), "probe", probeSettings);
+	obs_data_release(probeSettings);
 	if (!probe)
 		return out;
 	obs_properties_t *props = obs_source_properties(probe);
@@ -154,6 +203,56 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 		obs_data_set_bool(d, "hw_decode", kHwDecode);
 		obs_data_set_bool(d, "clear_on_media_end", false);
 		obs_data_set_int(d, "reconnect_delay_sec", 2);
+	} else if (c.key == "software") {
+		// The régie listens like a small RTMP server; the key is the last part.
+		obs_data_set_bool(d, "is_local_file", false);
+		obs_data_set_string(d, "input", QString("rtmp://0.0.0.0:%1/live/studiospace").arg(value).toUtf8().constData());
+		obs_data_set_string(d, "input_format", "flv");
+		obs_data_set_string(d, "ffmpeg_options", "listen=1");
+		obs_data_set_bool(d, "hw_decode", kHwDecode);
+		obs_data_set_bool(d, "clear_on_media_end", false);
+		obs_data_set_int(d, "reconnect_delay_sec", 1);
+	} else if (c.key == "link" || c.key == "ipcam") {
+		obs_data_set_bool(d, "is_local_file", false);
+		obs_data_set_string(d, "input", value.toUtf8().constData());
+		const bool file = !value.startsWith("rtsp") && !value.startsWith("rtmp") && !value.startsWith("srt") &&
+				  !value.contains(".m3u8");
+		obs_data_set_bool(d, "looping", file);
+		if (value.startsWith("rtsp"))
+			obs_data_set_string(d, "ffmpeg_options", "rtsp_transport=tcp"); // no grey pictures over Wi-Fi
+		obs_data_set_bool(d, "hw_decode", kHwDecode);
+		obs_data_set_bool(d, "clear_on_media_end", false);
+		obs_data_set_int(d, "reconnect_delay_sec", 2);
+	} else if (c.key == "web") {
+		obs_data_set_string(d, "url", value.toUtf8().constData());
+		obs_data_set_int(d, "width", 1920);
+		obs_data_set_int(d, "height", 1080);
+		obs_data_set_bool(d, "reroute_audio", true);
+	} else if (c.key == "slides") {
+		obs_data_array_t *files = obs_data_array_create();
+		for (const QString &f : imagesIn(value)) {
+			obs_data_t *it = obs_data_create();
+			obs_data_set_string(it, "value", f.toUtf8().constData());
+			obs_data_array_push_back(files, it);
+			obs_data_release(it);
+		}
+		obs_data_set_array(d, "files", files);
+		obs_data_array_release(files);
+		obs_data_set_int(d, "slide_time", 6000);
+		obs_data_set_string(d, "transition", "fade");
+		obs_data_set_int(d, "transition_speed", 700);
+		obs_data_set_bool(d, "loop", true);
+		obs_data_set_string(d, "playback_behavior", "always_play");
+	} else if (c.key == "window") {
+		if (c.sourceId == "screen_capture") {
+			obs_data_set_int(d, "type", 1);
+			obs_data_set_int(d, "window", value.toLongLong());
+			obs_data_set_bool(d, "show_cursor", false);
+		} else {
+			obs_data_set_string(d, c.deviceKey.toUtf8().constData(), value.toUtf8().constData());
+			if (c.sourceId == "window_capture")
+				obs_data_set_int(d, "method", 0); // automatic
+		}
 	} else if (c.key == "phone" || c.key == "guest") {
 		obs_data_set_string(d, "room", value.toUtf8().constData());
 		obs_data_set_string(d, "mode", c.key == "phone" ? "camera" : "guest");
@@ -168,6 +267,22 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 			obs_data_set_bool(d, "active", true);
 	}
 	return d;
+}
+
+QStringList imagesIn(const QString &folder)
+{
+	QStringList out;
+	const QDir dir(folder);
+	for (const QString &f : dir.entryList({"*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp", "*.gif", "*.PNG", "*.JPG", "*.JPEG"},
+					      QDir::Files, QDir::Name | QDir::IgnoreCase))
+		out << dir.absoluteFilePath(f);
+	return out;
+}
+
+QString localUrl(const QString &scheme, int port, const QString &path)
+{
+	const QString srt = phoneUrl(port);
+	return scheme + srt.mid(3) + path;
 }
 
 QString phoneUrl(int port)

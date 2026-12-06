@@ -1,12 +1,13 @@
 #pragma once
 #include <obs.h>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 // What the "Ajouter une source" screen can offer, mapped to libobs input
 // types per operating system.
 struct SourceCategory {
-	enum Kind { Devices, File, Network, Guest, Unavailable };
+	enum Kind { Devices, File, Network, Guest, Link, Unavailable };
 	QString key;         // "camera", "ndi", "phone", "guest", "media", "screen"
 	QString label;       // "Caméra par câble"
 	QString description; // one line under the label
@@ -31,4 +32,8 @@ QVector<SourceDevice> devices(const SourceCategory &c);
 obs_data_t *settingsFor(const SourceCategory &c, const QString &value);
 // Address phones and encoders push to for the "phone" category.
 QString phoneUrl(int port);
+// Same machine address, any scheme ("rtmp" for the "software" category).
+QString localUrl(const QString &scheme, int port, const QString &path = {});
+// Images of a folder, sorted by name (photo slideshows, exported presentations).
+QStringList imagesIn(const QString &folder);
 }

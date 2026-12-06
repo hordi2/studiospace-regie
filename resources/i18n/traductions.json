@@ -2514,5 +2514,141 @@
  "Facebook, Instagram et TikTok s'arrêtent au 1080p : un direct 4K leur est envoyé en Full HD.": {
   "en": "Facebook, Instagram and TikTok stop at 1080p: a 4K live is sent to them in Full HD.",
   "es": "Facebook, Instagram y TikTok llegan hasta 1080p: un directo 4K se les envía en Full HD."
+ },
+ "ADRESSE DE LA PAGE": {
+  "en": "PAGE ADDRESS",
+  "es": "DIRECCIÓN DE LA PÁGINA"
+ },
+ "ADRESSE DE LA VIDÉO": {
+  "en": "VIDEO ADDRESS",
+  "es": "DIRECCIÓN DEL VÍDEO"
+ },
+ "ADRESSE RTSP DE LA CAMÉRA": {
+  "en": "CAMERA RTSP ADDRESS",
+  "es": "DIRECCIÓN RTSP DE LA CÁMARA"
+ },
+ "Adresse d'une vidéo ou d'un direct : .mp4, .m3u8, rtmp, srt": {
+  "en": "Address of a video or a live: .mp4, .m3u8, rtmp, srt",
+  "es": "Dirección de un vídeo o directo: .mp4, .m3u8, rtmp, srt"
+ },
+ "Aucun module de capture de fenêtre sur cette machine.": {
+  "en": "No window capture module on this machine.",
+  "es": "No hay módulo de captura de ventana en este equipo."
+ },
+ "Autre logiciel": {
+  "en": "Other software",
+  "es": "Otro programa"
+ },
+ "Autre logiciel (RTMP)": {
+  "en": "Other software (RTMP)",
+  "es": "Otro programa (RTMP)"
+ },
+ "CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU": {
+  "en": "NDI CAMERAS FOUND ON THE NETWORK",
+  "es": "CÁMARAS NDI ENCONTRADAS EN LA RED"
+ },
+ "Caméra IP": {
+  "en": "IP camera",
+  "es": "Cámara IP"
+ },
+ "Caméra de surveillance ou caméra réseau en RTSP": {
+  "en": "Security or network camera over RTSP",
+  "es": "Cámara de vigilancia o de red por RTSP"
+ },
+ "Ce dossier ne contient pas d'images (PNG, JPG). Exportez la présentation en images, puis choisissez le dossier.": {
+  "en": "This folder has no images (PNG, JPG). Export the presentation as images, then choose the folder.",
+  "es": "Esta carpeta no tiene imágenes (PNG, JPG). Exporte la presentación como imágenes y elija la carpeta."
+ },
+ "Choisir le dossier des images": {
+  "en": "Choose the image folder",
+  "es": "Elegir la carpeta de imágenes"
+ },
+ "Choisir un dossier…": {
+  "en": "Choose a folder…",
+  "es": "Elegir una carpeta…"
+ },
+ "Choisissez un dossier de photos : elles défilent toutes les 6 secondes, en fondu. Pour une présentation PowerPoint ou Keynote, exportez-la en images (Fichier › Exporter › PNG), ou ajoutez sa fenêtre avec « Fenêtre d'un logiciel ».": {
+  "en": "Choose a photo folder: they change every 6 seconds with a fade. For a PowerPoint or Keynote presentation, export it as images (File › Export › PNG), or add its window with “Software window”.",
+  "es": "Elija una carpeta de fotos: cambian cada 6 segundos con fundido. Para una presentación PowerPoint o Keynote, expórtela como imágenes (Archivo › Exportar › PNG) o añada su ventana con «Ventana de un programa»."
+ },
+ "Clé : ": {
+  "en": "Key: ",
+  "es": "Clave: "
+ },
+ "Collez l'adresse d'une page : scores, chat du direct, alertes, minuteur…": {
+  "en": "Paste a page address: scores, live chat, alerts, timer…",
+  "es": "Pegue la dirección de una página: marcador, chat del directo, alertas, temporizador…"
+ },
+ "Collez le lien direct d'une vidéo (.mp4) ou d'un direct (.m3u8, rtmp://, srt://). Les liens de page YouTube ou Facebook ne sont pas des vidéos directes.": {
+  "en": "Paste the direct link of a video (.mp4) or a live (.m3u8, rtmp://, srt://). YouTube or Facebook page links are not direct videos.",
+  "es": "Pegue el enlace directo de un vídeo (.mp4) o de un directo (.m3u8, rtmp://, srt://). Los enlaces de página de YouTube o Facebook no son vídeos directos."
+ },
+ "Connecter": {
+  "en": "Connect",
+  "es": "Conectar"
+ },
+ "DOSSIER D'IMAGES": {
+  "en": "IMAGE FOLDER",
+  "es": "CARPETA DE IMÁGENES"
+ },
+ "Dans OBS, vMix, Zoom (diffusion personnalisée) ou une appli mobile, choisissez « Serveur personnalisé » et entrez cette adresse et cette clé. Sur un autre ordinateur, il doit être sur le même réseau.": {
+  "en": "In OBS, vMix, Zoom (custom streaming) or a mobile app, choose “Custom server” and enter this address and key. On another computer, it must be on the same network.",
+  "es": "En OBS, vMix, Zoom (transmisión personalizada) o una app móvil, elija «Servidor personalizado» e introduzca esta dirección y clave. En otro ordenador, debe estar en la misma red."
+ },
+ "Diaporama ou présentation": {
+  "en": "Slideshow or presentation",
+  "es": "Presentación de diapositivas"
+ },
+ "Elle est dans la notice ou l'appli de la caméra. Exemple : rtsp://admin:motdepasse@192.168.1.20:554/stream1": {
+  "en": "It is in the camera's manual or app. Example: rtsp://admin:password@192.168.1.20:554/stream1",
+  "es": "Está en el manual o la app de la cámara. Ejemplo: rtsp://admin:contraseña@192.168.1.20:554/stream1"
+ },
+ "FENÊTRES OUVERTES": {
+  "en": "OPEN WINDOWS",
+  "es": "VENTANAS ABIERTAS"
+ },
+ "Fenêtre d'un logiciel": {
+  "en": "Software window",
+  "es": "Ventana de un programa"
+ },
+ "L'image apparaît dans l'aperçu dès que l'appareil envoie.": {
+  "en": "The picture appears in the preview as soon as the device sends.",
+  "es": "La imagen aparece en la vista previa en cuanto el dispositivo envía."
+ },
+ "Le module diaporama manque.": {
+  "en": "The slideshow module is missing.",
+  "es": "Falta el módulo de diapositivas."
+ },
+ "Le module navigateur n'est pas encore dans cette version. En attendant, ouvrez la page dans votre navigateur et ajoutez-la avec « Fenêtre d'un logiciel ».": {
+  "en": "The browser module is not in this version yet. Meanwhile, open the page in your browser and add it with “Software window”.",
+  "es": "El módulo navegador aún no está en esta versión. Mientras tanto, abra la página en su navegador y añádala con «Ventana de un programa»."
+ },
+ "Lien vidéo": {
+  "en": "Video link",
+  "es": "Enlace de vídeo"
+ },
+ "OBS, vMix, Zoom, appli mobile : il envoie ici comme vers YouTube": {
+  "en": "OBS, vMix, Zoom, mobile app: it sends here like to YouTube",
+  "es": "OBS, vMix, Zoom, app móvil: envía aquí como a YouTube"
+ },
+ "Page web": {
+  "en": "Web page",
+  "es": "Página web"
+ },
+ "PowerPoint, Keynote, navigateur, n'importe quel logiciel": {
+  "en": "PowerPoint, Keynote, browser, any software",
+  "es": "PowerPoint, Keynote, navegador, cualquier programa"
+ },
+ "Site, tableau de scores, chat du direct, alertes": {
+  "en": "Site, scoreboard, live chat, alerts",
+  "es": "Sitio, marcador, chat del directo, alertas"
+ },
+ "Un dossier de photos, ou une présentation exportée en images": {
+  "en": "A photo folder, or a presentation exported as images",
+  "es": "Una carpeta de fotos o una presentación exportada como imágenes"
+ },
+ "ÉCRANS DE CET ORDINATEUR": {
+  "en": "SCREENS OF THIS COMPUTER",
+  "es": "PANTALLAS DE ESTE ORDENADOR"
  }
 }

@@ -3,6 +3,8 @@
 #include "core/appsettings.h"
 #include "core/guests.h"
 #include "qr.h"
+#include <QTcpServer>
+#include <QUrl>
 #include "core/studio.h"
 #include "sourcedisplay.h"
 #include "theme.h"
@@ -22,6 +24,17 @@
 
 // Port the phones send to, chosen in the settings (9000 by default).
 static int phonePort() { return appsettings::get("telephone/port", 9000).toInt(); }
+
+// First RTMP port nobody listens on yet, so several software sources can coexist.
+static int freeRtmpPort()
+{
+	for (int p = 1935; p < 1965; ++p) {
+		QTcpServer probe;
+		if (probe.listen(QHostAddress::Any, quint16(p)))
+			return p;
+	}
+	return 1935;
+}
 
 static QLabel *lbl(const QString &t, const char *name)
 {
@@ -94,23 +107,28 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	auto *filePage = new QWidget;
 	auto *fv = new QVBoxLayout(filePage);
 	fv->setContentsMargins(0, 0, 0, 0);
-	fv->addWidget(lbl(T("Choisissez une vidéo, une photo ou un fichier son. Il passera en boucle."), "muted"));
-	auto *pick = new QPushButton(T("Choisir un fichier…"));
-	pick->setObjectName("pill");
-	fv->addWidget(pick, 0, Qt::AlignLeft);
+	m_fileHelp = lbl("", "muted");
+	m_fileHelp->setWordWrap(true);
+	fv->addWidget(m_fileHelp);
+	m_pick = new QPushButton;
+	m_pick->setObjectName("pill");
+	fv->addWidget(m_pick, 0, Qt::AlignLeft);
 	fv->addStretch();
 	m_middle->addWidget(filePage);
 
 	auto *phonePage = new QWidget;
 	auto *pv = new QVBoxLayout(phonePage);
 	pv->setContentsMargins(0, 0, 0, 0);
-	pv->addWidget(lbl(T("Dans l'appli Larix Broadcaster (gratuite), un boîtier ou un logiciel qui envoie en SRT, "
-			  "entrez cette adresse. L'appareil et la régie doivent être sur le même réseau."),
-			  "muted"));
+	m_netHelp = lbl("", "muted");
+	m_netHelp->setWordWrap(true);
+	pv->addWidget(m_netHelp);
 	m_phoneUrl = lbl("", "code");
 	m_phoneUrl->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	pv->addWidget(m_phoneUrl);
-	pv->addWidget(lbl(T("L'image apparaît dans l'aperçu dès que le téléphone envoie."), "muted"));
+	m_netKey = lbl("", "code");
+	m_netKey->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	pv->addWidget(m_netKey);
+	pv->addWidget(lbl(T("L'image apparaît dans l'aperçu dès que l'appareil envoie."), "muted"));
 	pv->addStretch();
 	m_middle->addWidget(phonePage);
 
@@ -149,6 +167,31 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	gv->addLayout(gq);
 	gv->addStretch();
 	m_middle->addWidget(guestPage);
+
+	auto *linkPage = new QWidget;
+	auto *lv = new QVBoxLayout(linkPage);
+	lv->setContentsMargins(0, 0, 0, 0);
+	m_linkHelp = lbl("", "muted");
+	m_linkHelp->setWordWrap(true);
+	lv->addWidget(m_linkHelp);
+	m_link = new QLineEdit;
+	lv->addWidget(m_link);
+	auto *connectLink = new QPushButton(T("Connecter"));
+	connectLink->setObjectName("pill");
+	lv->addWidget(connectLink, 0, Qt::AlignLeft);
+	lv->addStretch();
+	m_middle->addWidget(linkPage);
+	auto openLink = [this] {
+		QString url = m_link->text().trimmed();
+		if (url.isEmpty())
+			return;
+		if (!url.contains("://"))
+			url = (m_categories[m_category].key == "ipcam" ? "rtsp://" : "https://") + url;
+		m_candidateValue.clear(); // same address again = reconnect
+		selectDevice(url, QUrl(url).host().isEmpty() ? m_categories[m_category].label : QUrl(url).host());
+	};
+	connect(connectLink, &QPushButton::clicked, this, openLink);
+	connect(m_link, &QLineEdit::returnPressed, this, openLink);
 	mid->addWidget(m_middle, 1);
 	cols->addWidget(midPanel, 1);
 
@@ -190,7 +233,18 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 		if (it)
 			selectDevice(it->data(Qt::UserRole).toString(), it->text());
 	});
-	connect(pick, &QPushButton::clicked, this, [this] {
+	connect(m_pick, &QPushButton::clicked, this, [this] {
+		if (m_categories[m_category].key == "slides") {
+			const QString dir = QFileDialog::getExistingDirectory(this, T("Choisir le dossier des images"));
+			if (dir.isEmpty())
+				return;
+			if (catalog::imagesIn(dir).isEmpty()) {
+				m_fileHelp->setText(T("Ce dossier ne contient pas d'images (PNG, JPG). Exportez la présentation en images, puis choisissez le dossier."));
+				return;
+			}
+			selectDevice(dir, QFileInfo(dir).fileName());
+			return;
+		}
 		const QString f = QFileDialog::getOpenFileName(
 			this, T("Choisir un média"), QString(),
 			T("Médias (*.mp4 *.mov *.mkv *.webm *.m4v *.mp3 *.wav *.m4a *.png *.jpg *.jpeg);;Tous (*)"));
@@ -229,21 +283,66 @@ void AddSourceDialog::selectCategory(int row)
 	m_name->clear();
 	switch (c.kind) {
 	case SourceCategory::Devices:
-		m_devicesTitle->setText(c.key == "ndi" ? "CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU"
-					: c.key == "screen" ? "ÉCRANS DE CET ORDINATEUR"
+		m_devicesTitle->setText(c.key == "ndi"	    ? T("CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU")
+					: c.key == "screen" ? T("ÉCRANS DE CET ORDINATEUR")
+					: c.key == "window" ? T("FENÊTRES OUVERTES")
 							    : T("CAMÉRAS BRANCHÉES"));
 		m_middle->setCurrentIndex(0);
 		refreshDevices();
 		break;
 	case SourceCategory::File:
-		m_devicesTitle->setText(T("FICHIER"));
+		if (c.key == "slides") {
+			m_devicesTitle->setText(T("DOSSIER D'IMAGES"));
+			m_fileHelp->setText(T("Choisissez un dossier de photos : elles défilent toutes les 6 secondes, en fondu. "
+					      "Pour une présentation PowerPoint ou Keynote, exportez-la en images (Fichier › Exporter › PNG), "
+					      "ou ajoutez sa fenêtre avec « Fenêtre d'un logiciel »."));
+			m_pick->setText(T("Choisir un dossier…"));
+		} else {
+			m_devicesTitle->setText(T("FICHIER"));
+			m_fileHelp->setText(T("Choisissez une vidéo, une photo ou un fichier son. Il passera en boucle."));
+			m_pick->setText(T("Choisir un fichier…"));
+		}
 		m_middle->setCurrentIndex(1);
 		break;
 	case SourceCategory::Network:
 		m_devicesTitle->setText(T("ADRESSE À ENTRER DANS L'ENCODEUR"));
-		m_phoneUrl->setText(catalog::phoneUrl(phonePort()));
 		m_middle->setCurrentIndex(2);
-		selectDevice(QString::number(phonePort()), T("Encodeur SRT"));
+		if (c.key == "software") {
+			const int port = freeRtmpPort();
+			m_netHelp->setText(T("Dans OBS, vMix, Zoom (diffusion personnalisée) ou une appli mobile, choisissez "
+					     "« Serveur personnalisé » et entrez cette adresse et cette clé. Sur un autre ordinateur, "
+					     "il doit être sur le même réseau."));
+			m_phoneUrl->setText(catalog::localUrl("rtmp", port, "/live"));
+			m_netKey->setText(T("Clé : ") + "studiospace");
+			m_netKey->show();
+			selectDevice(QString::number(port), T("Autre logiciel"));
+		} else {
+			m_netHelp->setText(T("Dans l'appli Larix Broadcaster (gratuite), un boîtier ou un logiciel qui envoie en SRT, "
+					     "entrez cette adresse. L'appareil et la régie doivent être sur le même réseau."));
+			m_phoneUrl->setText(catalog::phoneUrl(phonePort()));
+			m_netKey->hide();
+			selectDevice(QString::number(phonePort()), T("Encodeur SRT"));
+		}
+		break;
+	case SourceCategory::Link:
+		m_link->clear();
+		if (c.key == "ipcam") {
+			m_devicesTitle->setText(T("ADRESSE RTSP DE LA CAMÉRA"));
+			m_linkHelp->setText(T("Elle est dans la notice ou l'appli de la caméra. Exemple : "
+					      "rtsp://admin:motdepasse@192.168.1.20:554/stream1"));
+			m_link->setPlaceholderText("rtsp://…");
+		} else if (c.key == "web") {
+			m_devicesTitle->setText(T("ADRESSE DE LA PAGE"));
+			m_linkHelp->setText(T("Collez l'adresse d'une page : scores, chat du direct, alertes, minuteur…"));
+			m_link->setPlaceholderText("https://…");
+		} else {
+			m_devicesTitle->setText(T("ADRESSE DE LA VIDÉO"));
+			m_linkHelp->setText(T("Collez le lien direct d'une vidéo (.mp4) ou d'un direct (.m3u8, rtmp://, srt://). "
+					      "Les liens de page YouTube ou Facebook ne sont pas des vidéos directes."));
+			m_link->setPlaceholderText("https://…/video.mp4");
+		}
+		m_middle->setCurrentIndex(5);
+		m_link->setFocus();
 		break;
 	case SourceCategory::Guest: {
 		const bool cam = c.key == "phone";
