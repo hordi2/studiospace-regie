@@ -1,4 +1,5 @@
 #include "habillage.h"
+#include "undo.h"
 #include "ui/i18n.h"
 #include "overlaysource.h"
 #include "appsettings.h"
@@ -298,12 +299,53 @@ Graphic Habillage::example(GraphicKind k)
 	return g;
 }
 
+QVector<Graphic> Habillage::plain() const
+{
+	QVector<Graphic> out = m_graphics;
+	for (Graphic &g : out) {
+		g.onAir = false;
+		g.anim = 0;
+	}
+	return out;
+}
+
+void Habillage::restore(const QVector<Graphic> &list)
+{
+	// A graphic still in the same place keeps its live state.
+	QVector<Graphic> next = list;
+	for (int i = 0; i < next.size(); ++i)
+		if (i < m_graphics.size() && m_graphics[i].kind == next[i].kind) {
+			next[i].onAir = m_graphics[i].onAir;
+			next[i].anim = m_graphics[i].anim;
+		}
+	bool wasOn = false;
+	for (const Graphic &g : m_graphics)
+		wasOn = wasOn || g.onAir;
+	m_graphics = next;
+	ensureRunning();
+	render();
+	emit listReplaced();
+	emit changed();
+	if (wasOn)
+		emit onAirChanged();
+}
+
+void Habillage::record(const QString &label, const QVector<Graphic> &before, const QString &key)
+{
+	if (!m_undo || m_undo->replaying())
+		return;
+	const QVector<Graphic> after = plain();
+	m_undo->push(label, [this, before] { restore(before); }, [this, after] { restore(after); }, key);
+}
+
 int Habillage::add(const Graphic &g)
 {
+	const QVector<Graphic> before = plain();
 	Graphic copy = g;
 	copy.onAir = false;
 	copy.anim = 0;
 	m_graphics.append(copy);
+	record(T("ajout d'un graphique"), before);
 	emit changed();
 	return int(m_graphics.size()) - 1;
 }
@@ -312,6 +354,7 @@ void Habillage::update(int i, const Graphic &g)
 {
 	if (i < 0 || i >= m_graphics.size())
 		return;
+	const QVector<Graphic> before = plain();
 	Graphic &cur = m_graphics[i];
 	const bool kindChanged = cur.kind != g.kind;
 	cur.title = g.title;
@@ -324,6 +367,7 @@ void Habillage::update(int i, const Graphic &g)
 		cur.onAir = false;
 		setOnAir(i, true);
 	}
+	record(T("modification du graphique"), before, QString("graphique:%1").arg(i));
 	render();
 	emit changed();
 }
@@ -332,8 +376,10 @@ void Habillage::remove(int i)
 {
 	if (i < 0 || i >= m_graphics.size())
 		return;
+	const QVector<Graphic> before = plain();
 	const bool wasOn = m_graphics[i].onAir || m_graphics[i].anim > 0;
 	m_graphics.removeAt(i);
+	record(T("suppression du graphique"), before);
 	render();
 	emit changed();
 	if (wasOn)

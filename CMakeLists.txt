@@ -39,6 +39,7 @@ set(SOURCES
   src/core/virtualcam.cpp src/core/virtualcam.h
   src/core/sdiout.cpp src/core/sdiout.h
   src/core/remote.cpp src/core/remote.h
+  src/core/undo.cpp src/core/undo.h
   src/core/livechat.cpp src/core/livechat.h src/ui/chatdialog.cpp src/ui/chatdialog.h
   src/core/gradefilter.cpp src/core/gradefilter.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h

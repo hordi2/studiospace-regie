@@ -54,6 +54,10 @@ public:
 	static QString placeLabel(const QString &id);
 
 	const QVector<Graphic> &graphics() const { return m_graphics; }
+	void setUndo(class UndoStack *u) { m_undo = u; }
+	// The graphics without their live state, and back (undo / redo).
+	QVector<Graphic> plain() const;
+	void restore(const QVector<Graphic> &list);
 	int add(const Graphic &g);
 	void update(int i, const Graphic &g); // keeps the live state
 	void remove(int i);
@@ -87,8 +91,11 @@ public:
 signals:
 	void changed();      // list or texts changed: save
 	void onAirChanged(); // something went on or off air
+	void listReplaced(); // undo / redo replaced the whole list
 
 private:
+	void record(const QString &label, const QVector<Graphic> &before, const QString &key = {});
+	class UndoStack *m_undo = nullptr;
 	void tick();
 	void render();
 	void ensureRunning();

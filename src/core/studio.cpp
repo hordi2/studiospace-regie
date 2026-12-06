@@ -1,4 +1,6 @@
 #include "studio.h"
+#include "undo.h"
+#include <memory>
 #include "ui/i18n.h"
 #include <QMetaObject>
 #include <QDir>
@@ -245,6 +247,13 @@ void Studio::removeShot(int i)
 	if (i < 0 || i >= m_shots.size() || inTransition())
 		return;
 	const bool wasProgram = i == m_program;
+	if (m_undo && !m_undo->replaying()) {
+		// The step keeps the shot's scene alive until it is forgotten.
+		Shot kept = m_shots[i];
+		std::shared_ptr<obs_scene_t> hold(obs_scene_get_ref(kept.scene), obs_scene_release);
+		m_undo->push(QString(T("suppression du plan « %1 »")).arg(kept.name),
+			     [this, i, kept, hold] { restoreShot(i, kept); }, [this, i] { removeShot(i); });
+	}
 	obs_source_dec_active(obs_scene_get_source(m_shots[i].scene));
 	obs_scene_release(m_shots[i].scene);
 	m_shots.removeAt(i);
@@ -265,10 +274,33 @@ void Studio::removeShot(int i)
 	emit previewChanged(m_preview);
 }
 
+void Studio::restoreShot(int at, const Shot &s)
+{
+	at = std::clamp(at, 0, int(m_shots.size()));
+	Shot copy = s;
+	copy.scene = obs_scene_get_ref(s.scene); // the list owns one reference
+	obs_source_inc_active(obs_scene_get_source(copy.scene));
+	m_shots.insert(at, copy);
+	if (m_program >= at)
+		++m_program;
+	if (m_preview >= at)
+		++m_preview;
+	if (m_program < 0)
+		takeProgram(at);
+	emit shotsChanged();
+	emit programChanged(m_program);
+	emit previewChanged(m_preview);
+}
+
 void Studio::renameShot(int i, const QString &name)
 {
 	if (i < 0 || i >= m_shots.size() || name.trimmed().isEmpty())
 		return;
+	if (m_undo) {
+		const QString before = m_shots[i].name, after = name.trimmed();
+		m_undo->push(T("nouveau nom du plan"), [this, i, before] { renameShot(i, before); },
+			     [this, i, after] { renameShot(i, after); }, QString("nom:%1").arg(i));
+	}
 	m_shots[i].name = name.trimmed();
 	emit shotsChanged();
 }
@@ -389,6 +421,11 @@ void Studio::setView(int i, double zoom, double cx, double cy)
 	if (i < 0 || i >= m_shots.size() || m_shots[i].layout.kind != "single")
 		return;
 	Shot &s = m_shots[i];
+	if (m_undo) {
+		const ShotLayout before = s.layout;
+		m_undo->push(T("cadrage du plan"), [this, i, before] { setView(i, before.zoom, before.cx, before.cy); },
+			     [this, i, zoom, cx, cy] { setView(i, zoom, cx, cy); }, QString("cadrage:%1").arg(i));
+	}
 	s.layout.zoom = std::clamp(zoom, 1.0, 8.0);
 	s.layout.cx = std::clamp(cx, 0.0, 1.0);
 	s.layout.cy = std::clamp(cy, 0.0, 1.0);

@@ -257,6 +257,10 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 	root->addLayout(cols, 1);
 
 	connect(m_h, &Habillage::onAirChanged, this, &HabillageDialog::refreshRows);
+	connect(m_h, &Habillage::listReplaced, this, [this] {
+		rebuildRows();
+		select(std::min(m_selected, int(m_h->graphics().size()) - 1));
+	});
 	rebuildRows();
 	select(m_h->graphics().isEmpty() ? -1 : 0);
 }

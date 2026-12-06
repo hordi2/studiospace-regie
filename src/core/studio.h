@@ -54,6 +54,7 @@ public:
 	int addShot(const QString &name, const QString &subtitle, const QString &group,
 		    obs_source_t *input);
 	void addTestShots(int count, const QString &media = {});
+	void setUndo(class UndoStack *u) { m_undo = u; }
 	void removeShot(int i);
 	void renameShot(int i, const QString &name);
 
@@ -112,6 +113,8 @@ signals:
 
 private:
 	int insertShot(const Shot &s);
+	void restoreShot(int at, const Shot &s); // undo of removeShot
+	class UndoStack *m_undo = nullptr;
 	void applyLayout(Shot &s, bool force);
 	void applyLayouts();
 	void takeProgram(int index);

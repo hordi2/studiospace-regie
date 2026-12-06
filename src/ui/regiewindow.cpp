@@ -33,6 +33,8 @@
 #include "core/sdiout.h"
 #include "core/remote.h"
 #include "core/livechat.h"
+#include "core/undo.h"
+#include <QShortcut>
 #include "ui/chatdialog.h"
 #include "ui/qr.h"
 #include <QCheckBox>
@@ -358,6 +360,39 @@ QWidget *RegieWindow::buildTopBar()
 		sdi->setText(T("Sortie SDI · ") + name);
 	});
 	h->addWidget(sdi);
+	// Annuler / rétablir, also inside the régie's dialogs (text fields keep
+	// their own Ctrl+Z while they have the focus).
+	m_undo = new UndoStack(this);
+	m_studio->setUndo(m_undo);
+	m_habillage->setUndo(m_undo);
+	auto *undoKey = new QShortcut(QKeySequence::Undo, this);
+	undoKey->setContext(Qt::ApplicationShortcut);
+	connect(undoKey, &QShortcut::activated, m_undo, &UndoStack::undo);
+	auto *redoKey = new QShortcut(QKeySequence::Redo, this);
+	redoKey->setContext(Qt::ApplicationShortcut);
+	connect(redoKey, &QShortcut::activated, m_undo, &UndoStack::redo);
+	auto *redoKey2 = new QShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z), this);
+	redoKey2->setContext(Qt::ApplicationShortcut);
+	connect(redoKey2, &QShortcut::activated, m_undo, &UndoStack::redo);
+	auto *undoBtn = new QPushButton(QStringLiteral("↶"));
+	undoBtn->setObjectName("topChip");
+	undoBtn->setCursor(Qt::PointingHandCursor);
+	undoBtn->setEnabled(false);
+	connect(undoBtn, &QPushButton::clicked, m_undo, &UndoStack::undo);
+	auto *redoBtn = new QPushButton(QStringLiteral("↷"));
+	redoBtn->setObjectName("topChip");
+	redoBtn->setCursor(Qt::PointingHandCursor);
+	redoBtn->setEnabled(false);
+	connect(redoBtn, &QPushButton::clicked, m_undo, &UndoStack::redo);
+	connect(m_undo, &UndoStack::changed, this, [this, undoBtn, redoBtn] {
+		undoBtn->setEnabled(m_undo->canUndo());
+		redoBtn->setEnabled(m_undo->canRedo());
+		undoBtn->setToolTip(m_undo->canUndo() ? T("Annuler : ") + m_undo->undoLabel() + "  (Ctrl+Z)" : T("Rien à annuler"));
+		redoBtn->setToolTip(m_undo->canRedo() ? T("Rétablir : ") + m_undo->redoLabel() + "  (Ctrl+Maj+Z)"
+						      : T("Rien à rétablir"));
+	});
+	h->addWidget(undoBtn);
+	h->addWidget(redoBtn);
 	m_remote = new Remote(m_studio, m_habillage, m_broadcaster, this);
 	auto *remote = new QPushButton(T("Télécommande"));
 	remote->setObjectName("topChip");

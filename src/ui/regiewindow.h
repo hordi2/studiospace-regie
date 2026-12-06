@@ -56,6 +56,7 @@ private:
 	void openGuests();
 	void openRemote();
 	void openChat();
+	class UndoStack *m_undo = nullptr;
 	class LiveChat *m_chat = nullptr;
 	QPointer<class ChatDialog> m_chatDialog;
 	class Remote *m_remote = nullptr;

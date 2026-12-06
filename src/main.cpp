@@ -6,6 +6,7 @@
 #include "core/habillage.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
+#include "core/undo.h"
 #include "core/appsettings.h"
 #include "core/virtualcam.h"
 #include "core/modes.h"
@@ -72,8 +73,9 @@ int main(int argc, char **argv)
 	QCommandLineOption keyTest("fond-vert", "Avec --source-test : retire le fond vert de la source.");
 	QCommandLineOption gradeTest("etalonnage", "Avec --source-test : look (chaud, cinema, nb…) et masque ellipse, image du programme.", "look");
 	QCommandLineOption remoteTest("telecommande-test", "Ouvre la télécommande (port 8788, code 0000) pendant n secondes puis quitte (tests).", "n");
+	QCommandLineOption undoTest("annuler-test", "Supprime, renomme, ajoute puis annule et rétablit ; affiche le résultat (tests).");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -119,7 +121,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -265,6 +267,34 @@ int main(int argc, char **argv)
 				QCoreApplication::processEvents();
 		}
 		code = cam ? 0 : 1;
+	} else if (cli.isSet(undoTest)) {
+		UndoStack undo;
+		studio->setUndo(&undo);
+		habillage->setUndo(&undo);
+		auto names = [&] {
+			QStringList n;
+			for (const Shot &sh : studio->shots())
+				n << sh.name;
+			return n.join('|') + QString(" / %1 graphiques").arg(habillage->graphics().size());
+		};
+		const QString start = names();
+		studio->removeShot(2);
+		studio->renameShot(0, "Large A");
+		studio->renameShot(0, "Large B"); // merges with the previous step
+		habillage->add(Habillage::example(GraphicKind::Text));
+		habillage->remove(0);
+		const QString changed = names();
+		while (undo.canUndo())
+			undo.undo();
+		const QString undone = names();
+		while (undo.canRedo())
+			undo.redo();
+		const QString redone = names();
+		printf("depart   : %s\nmodifie  : %s\nannule   : %s\nretabli  : %s\n", qPrintable(start), qPrintable(changed),
+		       qPrintable(undone), qPrintable(redone));
+		code = (undone == start && redone == changed) ? 0 : 1;
+		studio->setUndo(nullptr);
+		habillage->setUndo(nullptr);
 	} else if (cli.isSet(remoteTest)) {
 		appsettings::set("telecommande/code", "0000"); // the test needs a known code
 		Remote remote(studio, habillage, broadcaster);
