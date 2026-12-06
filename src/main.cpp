@@ -3,6 +3,7 @@
 #include "core/studio.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
+#include "core/nettest.h"
 #include "core/habillage.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
@@ -78,6 +79,9 @@ int main(int argc, char **argv)
 	QCommandLineOption scriptTest("script-test", "Lance un script .js pendant n secondes (--report = fichier), affiche son journal (tests).", "n");
 	QCommandLineOption hdrOpt("hdr", "Programme HDR : hlg ou pq (tests).", "type");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
+	QCommandLineOption cutTest("couper", "Avec --direct-test : coupe la 1re destination au tiers du direct puis la remet aux deux tiers (tests).");
+	QCommandLineOption netTest("reseau-test", "Mesure l'envoi (ou prend v Mb/s si v > 0) et affiche la qualité conseillée pour les destinations de --serveurs (tests).", "v");
+	cli.addOptions({cutTest, netTest});
 	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt, scriptTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
@@ -125,7 +129,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -166,6 +170,13 @@ int main(int argc, char **argv)
 		mixer->load(audioPath);
 		broadcaster->load(diffusionPath);
 	}
+	if (useDemo && cli.isSet(liveDest) && !cli.isSet(liveTest))
+		for (const QString &e : cli.value(liveDest).split(',', Qt::SkipEmptyParts)) {
+			// Platforms by name for tests: "youtube", "tiktok@9:16", "facebook@4:5"…
+			broadcaster->addDestination(e.section('@', 0, 0));
+			if (e.contains('@') && !broadcaster->destinations().isEmpty())
+				broadcaster->destinations().last().format = e.section('@', 1);
+		}
 	if (cli.isSet(habFile))
 		habillage->load(cli.value(habFile));
 	else if (useDemo || !habillage->load(habillagePath)) // first start: one example of each graphic
@@ -393,6 +404,35 @@ int main(int argc, char **argv)
 				obs_source_release(src);
 				break;
 			}
+	} else if (cli.isSet(netTest)) {
+		// Recommended quality per platform for a measured (or given) speed.
+		double up = cli.value(netTest).toDouble() * 1000;
+		if (up <= 0) {
+			NetTest test;
+			bool done = false;
+			QString err;
+			QObject::connect(&test, &NetTest::finished, [&](double kbps, const QString &e) {
+				up = kbps;
+				err = e;
+				done = true;
+			});
+			test.start();
+			while (!done)
+				QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+			if (up <= 0)
+				fprintf(stderr, "test impossible : %s\n", qPrintable(err));
+		}
+		const LivePlan plan = broadcaster->recommend(up);
+		printf("{\"envoi_kbps\": %.0f, \"qualite_kbps\": %d, \"total_kbps\": %d, \"ca_passe\": %s, \"destinations\": [",
+		       up, plan.kbps, plan.totalKbps, plan.fits ? "true" : "false");
+		for (int i = 0; i < plan.maxHeight.size(); ++i) {
+			const Destination &d = broadcaster->destinations()[i];
+			printf("%s{\"nom\": \"%s\", \"format\": \"%s\", \"hauteur_max\": %d, \"kbps\": %d}", i ? ", " : "",
+			       qPrintable(d.name), qPrintable(d.format), plan.maxHeight[i], plan.destKbps[i]);
+		}
+		printf("]}\n");
+		fflush(stdout);
+		code = up > 0 ? 0 : 1;
 	} else if (cli.isSet(liveTest)) {
 		// A whole live to local servers, without a window: every destination at
 		// once, then the numbers that matter on air (lost or late pictures).
@@ -402,13 +442,21 @@ int main(int argc, char **argv)
 					  e.section('=', -1).toInt() >= 0 && !e.section('=', -1).contains('/') &&
 					  e.section('=', -1).at(0).isDigit();
 			const QString url = hasH ? e.section('=', 0, -2) : e, h = hasH ? e.section('=', -1) : QString();
+			// "…@1:1": picture shape for this server.
+			QString url2 = url, fmt;
+			if (url.contains('@') && Broadcaster::formats().contains(url.section('@', -1))) {
+				fmt = url.section('@', -1);
+				url2 = url.section('@', 0, -2);
+			}
 			broadcaster->addDestination("custom");
 			Destination &d = broadcaster->destinations().last();
-			if (url.startsWith("rtmp")) {
-				d.server = url.section('/', 0, -2);
-				d.key = url.section('/', -1);
+			if (!fmt.isEmpty())
+				d.format = fmt;
+			if (url2.startsWith("rtmp")) {
+				d.server = url2.section('/', 0, -2);
+				d.key = url2.section('/', -1);
 			} else { // srt://, rist://, https:// (WHIP): the whole address
-				d.server = url;
+				d.server = url2;
 			}
 			d.name = QString("essai %1").arg(broadcaster->destinations().size());
 			d.maxHeight = h.toInt();
@@ -427,8 +475,33 @@ int main(int argc, char **argv)
 			t.start();
 			QVector<double> sum(broadcaster->destinations().size());
 			int n = 0;
+			QStringList cutLog; // states seen around the cut and the comeback
+			int cutStep = 0;
 			while (t.elapsed() < secs * 1000) {
 				QCoreApplication::processEvents();
+				if (cli.isSet(cutTest) && broadcaster->destinations().size() > 1) {
+					auto states = [&] {
+						QStringList l;
+						for (const Destination &d : broadcaster->destinations())
+							l << d.name + "=" + d.status;
+						return l.join(" | ");
+					};
+					if (cutStep == 0 && t.elapsed() > secs * 1000 / 3) {
+						cutStep = 1;
+						broadcaster->setDestinationLive(0, false);
+					} else if (cutStep == 1 && t.elapsed() > secs * 1000 / 3 + 1500) {
+						cutStep = 2;
+						cutLog << "apres_coupure: " + states();
+					} else if (cutStep == 2 && t.elapsed() > secs * 2000 / 3) {
+						cutStep = 3;
+						QString e;
+						if (!broadcaster->setDestinationLive(0, true, &e))
+							cutLog << "retour_refuse: " + e;
+					} else if (cutStep == 3 && t.elapsed() > secs * 2000 / 3 + 3000) {
+						cutStep = 4;
+						cutLog << "apres_retour: " + states();
+					}
+				}
 				static qint64 last = 0;
 				if (t.elapsed() - last >= 1000 && t.elapsed() > 3000) {
 					last = t.elapsed();
@@ -452,6 +525,8 @@ int main(int argc, char **argv)
 				       d.output ? obs_output_get_frames_dropped(d.output) : 0);
 			}
 			printf("]}\n");
+			for (const QString &l : cutLog)
+				printf("%s\n", qPrintable(l));
 			fflush(stdout);
 			broadcaster->stopStreaming();
 			t.restart();

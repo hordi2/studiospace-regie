@@ -239,6 +239,16 @@ jobs:
           path: essai_web.png
           if-no-files-found: ignore
 
+      - name: Network test and advice
+        continue-on-error: true
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "macOS" ]; then EXE=build/StudioSpace.app/Contents/MacOS/StudioSpace; else EXE=pkg/StudioSpace/StudioSpace.exe; fi
+          "$EXE" --demo --reseau-test 0 --serveurs "youtube,facebook@4:5,tiktok@9:16,twitch,linkedin@1:1" > reseau.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 60); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill $PID 2>/dev/null || true
+          grep -E "^\{|impossible" reseau.log || tail -5 reseau.log
       - name: HDR recording test
         continue-on-error: true
         shell: bash

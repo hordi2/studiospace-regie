@@ -1,5 +1,6 @@
 #pragma once
 #include <QDialog>
+#include "core/broadcaster.h"
 
 class Broadcaster;
 class QVBoxLayout;
@@ -24,5 +25,9 @@ private:
 	QPushButton *m_go = nullptr, *m_rec = nullptr;
 	QLabel *m_summary = nullptr, *m_error = nullptr, *m_recInfo = nullptr;
 	QVector<QLabel *> m_statusLabels;
+	class NetTest *m_test = nullptr;
+	LivePlan m_plan; // last network test, shown on each row
+	QLabel *m_testInfo = nullptr;
+	QPushButton *m_testBtn = nullptr, *m_applyBtn = nullptr;
 	bool m_editing = false;
 };

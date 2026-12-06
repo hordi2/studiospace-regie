@@ -184,7 +184,8 @@ Habillage::~Habillage()
 	if (m_source) {
 		obs_set_output_source(kChannel, nullptr);
 		obs_source_release(m_source);
-		obs_source_release(m_vsource);
+		for (Shape &sh : m_shapes)
+			obs_source_release(sh.source);
 	}
 }
 
@@ -479,29 +480,41 @@ void Habillage::render()
 		paint(p, m_frame.size());
 	}
 	overlay_source::setImage(m_source, m_frame);
-	if (m_vsource) { // also when off: the 9:16 window shows it
-		m_vframe.fill(Qt::transparent);
+	for (int i = 0; i < m_shapes.size(); ++i) {
+		Shape &sh = m_shapes[i];
+		if (i > 0 && !sh.active) // the 9:16 one also when off: its window shows it
+			continue;
+		sh.frame.fill(Qt::transparent);
 		{
-			QPainter p(&m_vframe);
-			paint(p, m_vframe.size());
+			QPainter p(&sh.frame);
+			paint(p, sh.frame.size());
 		}
-		overlay_source::setImage(m_vsource, m_vframe);
+		overlay_source::setImage(sh.source, sh.frame);
 	}
 }
 
 obs_source_t *Habillage::verticalSource(const QSize &size)
 {
-	if (!m_vsource) {
-		m_vframe = QImage(size, QImage::Format_ARGB32_Premultiplied);
-		m_vframe.fill(Qt::transparent);
-		m_vsource = overlay_source::create("Habillage vertical", uint32_t(size.width()), uint32_t(size.height()));
-	}
-	return m_vsource;
+	for (const Shape &sh : m_shapes)
+		if (sh.frame.size() == size)
+			return sh.source;
+	Shape sh;
+	sh.frame = QImage(size, QImage::Format_ARGB32_Premultiplied);
+	sh.frame.fill(Qt::transparent);
+	const QString name = QString("Habillage %1x%2").arg(size.width()).arg(size.height());
+	sh.source = overlay_source::create(name.toUtf8().constData(), uint32_t(size.width()), uint32_t(size.height()));
+	m_shapes.push_back(sh);
+	return sh.source;
 }
 
-void Habillage::setVerticalActive(bool on)
+void Habillage::setVerticalActive(const QSize &size, bool on)
 {
-	m_vActive = on;
+	for (Shape &sh : m_shapes)
+		if (sh.frame.size() == size)
+			sh.active = on;
+	m_vActive = false;
+	for (const Shape &sh : m_shapes)
+		m_vActive = m_vActive || sh.active;
 	render();
 }
 
@@ -564,7 +577,7 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 	p.setOpacity(e);
 	// Vertical picture: TikTok, Reels and Shorts cover the bottom with their
 	// own captions and buttons, so the bottom graphics sit higher.
-	if (H > W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
+	if (H > 1.5 * W && (g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Verse ||
 		      g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Ticker ||
 		      ((g.kind == GraphicKind::Image || g.kind == GraphicKind::Text) && (g.place == "bg" || g.place == "bd" || g.place == "bc"))))
 		p.translate(0, -0.13 * H);

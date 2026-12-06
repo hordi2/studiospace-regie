@@ -74,7 +74,7 @@ public:
 
 	// The same habillage laid out for the vertical 9:16 picture.
 	obs_source_t *verticalSource(const QSize &size);
-	void setVerticalActive(bool on);
+	void setVerticalActive(const QSize &size, bool on);
 
 	QSize canvasSize() const { return QSize(int(m_w), int(m_h)); }
 	QImage frame() const { return m_frame; }
@@ -103,8 +103,13 @@ private:
 
 	uint32_t m_w, m_h;
 	obs_source_t *m_source = nullptr;
-	obs_source_t *m_vsource = nullptr;
-	QImage m_vframe;
+	// Other picture shapes (9:16 first, then 1:1, 4:5), one overlay each.
+	struct Shape {
+		obs_source_t *source = nullptr;
+		QImage frame;
+		bool active = false;
+	};
+	QVector<Shape> m_shapes;
 	bool m_vActive = false;
 	QVector<Graphic> m_graphics;
 	QString m_note;

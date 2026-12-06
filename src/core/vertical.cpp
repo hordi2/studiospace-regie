@@ -53,14 +53,22 @@ void Vertical::registerSource()
 	obs_register_source(&info);
 }
 
-Vertical::Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *habillage, QObject *parent)
+Vertical::Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *habillage, QObject *parent, int ratioW,
+		   int ratioH)
 	: QObject(parent), m_pw(programWidth), m_ph(programHeight), m_habillage(habillage)
 {
-	// 1080p program → 1080×1920 vertical: the tall side is the program's width.
-	m_h = (m_pw + 1) & ~1u;
-	m_w = ((m_h * 9 / 16) + 1) & ~1u;
+	if (ratioW * 16 == ratioH * 9) {
+		// 1080p program → 1080×1920 vertical: the tall side is the program's width.
+		m_h = (m_pw + 1) & ~1u;
+		m_w = ((m_h * 9 / 16) + 1) & ~1u;
+	} else {
+		// Square and 4:5 (feed posts): as wide as the program is tall,
+		// 1080p program → 1080×1080 or 1080×1350.
+		m_w = (m_ph + 1) & ~1u;
+		m_h = ((m_w * uint32_t(ratioH) / uint32_t(ratioW)) + 1) & ~1u;
+	}
 
-	m_scene = obs_scene_create_private("StudioSpace vertical");
+	m_scene = obs_scene_create_private(QString("StudioSpace %1:%2").arg(ratioW).arg(ratioH).toUtf8().constData());
 	obs_data_t *s = obs_data_create();
 	obs_data_set_int(s, "width", m_pw);
 	obs_data_set_int(s, "height", m_ph);
@@ -73,6 +81,13 @@ Vertical::Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *hab
 	if (obs_source_t *gfx = m_habillage->verticalSource(QSize(int(m_w), int(m_h))))
 		obs_scene_add(m_scene, gfx);
 	place();
+}
+
+Vertical *Vertical::sibling(int ratioW, int ratioH, QObject *parent) const
+{
+	auto *v = new Vertical(m_pw, m_ph, m_habillage, parent, ratioW, ratioH);
+	v->setFraming(m_framing);
+	return v;
 }
 
 Vertical::~Vertical()
@@ -127,9 +142,9 @@ void Vertical::setEnabled(bool on)
 			m_view = nullptr;
 			return;
 		}
-		m_habillage->setVerticalActive(true);
+		m_habillage->setVerticalActive(QSize(int(m_w), int(m_h)), true);
 	} else {
-		m_habillage->setVerticalActive(false);
+		m_habillage->setVerticalActive(QSize(int(m_w), int(m_h)), false);
 		obs_view_remove(m_view);
 		obs_view_set_source(m_view, 0, nullptr);
 		obs_view_destroy(m_view);

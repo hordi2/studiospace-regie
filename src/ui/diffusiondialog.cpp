@@ -1,6 +1,8 @@
 #include "diffusiondialog.h"
 #include "i18n.h"
 #include "core/broadcaster.h"
+#include "core/nettest.h"
+#include <obs.h>
 #include "theme.h"
 #include <QCheckBox>
 #include <QComboBox>
@@ -13,11 +15,26 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QSignalBlocker>
 #include <QStyle>
 #include <QTime>
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+
+// "4K", "1080p", "720p" or the reframed shape, for a destination's picture.
+static QString pictureLabel(const Destination &d, int maxHeight)
+{
+	if (d.reframed())
+		return d.format;
+	obs_video_info ovi = {};
+	int h = obs_get_video_info(&ovi) ? int(ovi.output_height) : 1080;
+	if (maxHeight > 0 && maxHeight < h)
+		h = maxHeight;
+	return h >= 2160 ? QString("4K") : h >= 1440 ? QString("1440p") : QString("%1p").arg(h);
+}
+
+static QString mbps(double kbps) { return QString::number(kbps / 1000.0, 'f', 1) + " Mb/s"; }
 
 static QLabel *lbl(const QString &t, const char *name)
 {
@@ -42,6 +59,12 @@ static QString badgeStyle(const QString &platform)
 		return "background:#7EA6FF; color:#070B24;";
 	if (platform == "tiktok")
 		return "background:#070B24; border:1px solid #7EA6FF;";
+	if (platform == "twitch" || platform == "kick")
+		return "background:#3D2BC8;";
+	if (platform == "linkedin" || platform == "vimeo")
+		return "background:#1240C8;";
+	if (platform == "x")
+		return "background:#000000; border:1px solid #FFFFFF;";
 	return "background:#0D1846; border:1px solid rgba(126,166,255,0.45);";
 }
 
@@ -136,6 +159,58 @@ QLabel#error { color: #FF3D57; }
 	adapt->setWordWrap(true);
 	rv->addWidget(adapt);
 	rv->addWidget(lbl(T("Encodeur : ") + m_b->encoderLabel(), "muted"));
+	connect(m_b, &Broadcaster::stateChanged, quality, [this, quality] {
+		const int i = quality->findData(m_b->videoKbps());
+		if (i >= 0 && i != quality->currentIndex()) {
+			QSignalBlocker block(quality);
+			quality->setCurrentIndex(i);
+		}
+	});
+
+	// Network test: how fast this computer sends, and what each platform can get.
+	rv->addSpacing(6);
+	rv->addWidget(lbl(T("CONNEXION"), "eyebrow"));
+	m_testInfo = lbl(T("Testez la connexion avant le direct : chaque plateforme est un envoi en plus."), "muted");
+	m_testInfo->setWordWrap(true);
+	rv->addWidget(m_testInfo);
+	auto *testRow = new QHBoxLayout;
+	m_testBtn = new QPushButton(T("Tester ma connexion"));
+	m_testBtn->setObjectName("pill");
+	m_applyBtn = new QPushButton(T("Appliquer le conseil"));
+	m_applyBtn->setObjectName("pill");
+	m_applyBtn->setVisible(false);
+	testRow->addWidget(m_testBtn);
+	testRow->addWidget(m_applyBtn);
+	testRow->addStretch();
+	rv->addLayout(testRow);
+	m_test = new NetTest(this);
+	connect(m_testBtn, &QPushButton::clicked, this, [this] {
+		m_testBtn->setEnabled(false);
+		m_applyBtn->setVisible(false);
+		m_testInfo->setText(T("Test en cours… (10 secondes)"));
+		m_test->start();
+	});
+	connect(m_test, &NetTest::progress, this,
+		[this](int p) { m_testInfo->setText(QString(T("Test en cours… %1 %")).arg(p)); });
+	connect(m_test, &NetTest::finished, this, [this](double up, const QString &err) {
+		m_testBtn->setEnabled(true);
+		m_testBtn->setText(T("Refaire le test"));
+		if (up <= 0) {
+			m_testInfo->setText(T("Test impossible : ") + err);
+			return;
+		}
+		m_plan = m_b->recommend(up);
+		QString text = QString(T("Envoi mesuré : %1. Conseil : qualité %2 pour %3 envoyés.")).arg(mbps(up), mbps(m_plan.kbps), mbps(m_plan.totalKbps));
+		if (!m_plan.fits)
+			text += " " + T("La connexion est trop juste pour toutes ces plateformes : coupez-en une ou passez en filaire.");
+		m_testInfo->setText(text);
+		m_applyBtn->setVisible(true);
+		rebuild();
+	});
+	connect(m_applyBtn, &QPushButton::clicked, this, [this] {
+		m_b->applyPlan(m_plan);
+		m_applyBtn->setVisible(false);
+	});
 
 	rv->addSpacing(10);
 	rv->addWidget(lbl(T("ENREGISTREMENT"), "eyebrow"));
@@ -212,10 +287,12 @@ void DiffusionDialog::rebuild()
 		delete it;
 	}
 	m_statusLabels.clear();
+	if (m_plan.maxHeight.size() != m_b->destinations().size())
+		m_plan = LivePlan(); // a platform was added or removed: test again
 	for (int i = 0; i < m_b->destinations().size(); ++i)
 		m_rows->addWidget(makeRow(i));
 	if (m_b->destinations().isEmpty()) {
-		auto *empty = lbl(T("Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok ou un autre serveur."),
+		auto *empty = lbl(T("Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok, Twitch, LinkedIn ou un autre serveur."),
 				  "muted");
 		empty->setWordWrap(true);
 		m_rows->addWidget(empty);
@@ -240,18 +317,24 @@ QWidget *DiffusionDialog::makeRow(int i)
 	auto *status = new QLabel;
 	m_statusLabels << status;
 	top->addWidget(status, 1);
-	auto *on = new QCheckBox(T("Active"));
+	auto *on = new QCheckBox(m_b->streaming() ? T("À l'antenne") : T("Active"));
 	on->setChecked(d.enabled);
-	on->setEnabled(!m_b->streaming());
+	on->setToolTip(T("Pendant le direct : cochez pour rejoindre, décochez pour couper cette plateforme. Les autres continuent."));
 	connect(on, &QCheckBox::toggled, this, [this, i](bool v) {
-		m_b->destinations()[i].enabled = v;
-		m_b->destinations()[i].status = v ? "Prêt" : "Désactivée";
-		refreshLive();
+		// Later: the row is rebuilt when the platform's state changes.
+		QTimer::singleShot(0, this, [this, i, v] {
+			QString err;
+			if (!m_b->setDestinationLive(i, v, &err) && !err.isEmpty())
+				m_error->setText(m_b->destinations()[i].name + " : " + (err.startsWith("Erreur : ") ? T("Erreur : ") + T(err.mid(9)) : T(err)));
+			refreshLive();
+		});
 	});
 	top->addWidget(on);
 	auto *rm = new QPushButton(T("Retirer"));
 	rm->setObjectName("remove");
-	rm->setEnabled(!m_b->streaming());
+	// During the live a platform is cut first, then it can be removed.
+	const bool locked = m_b->streaming() && d.enabled;
+	rm->setEnabled(!locked);
 	connect(rm, &QPushButton::clicked, this, [this, i] {
 		QTimer::singleShot(0, this, [this, i] { m_b->removeDestination(i); });
 	});
@@ -265,18 +348,21 @@ QWidget *DiffusionDialog::makeRow(int i)
 	key->setPlaceholderText(d.protocol() == "rtmp" ? T("Clé de diffusion") : T("Clé ou jeton (facultatif)"));
 	key->setEchoMode(QLineEdit::Password);
 	for (QLineEdit *e : {server, key})
-		e->setEnabled(!m_b->streaming());
+		e->setEnabled(!locked);
 	connect(server, &QLineEdit::textEdited, this, [this, i](const QString &t) { m_b->destinations()[i].server = t.trimmed(); });
 	connect(key, &QLineEdit::textEdited, this, [this, i](const QString &t) { m_b->destinations()[i].key = t.trimmed(); });
 	fields->addWidget(server, 3);
 	fields->addWidget(key, 2);
 	auto *format = new QComboBox;
-	format->addItem(T("Horizontal 16:9"), false);
-	format->addItem(T("Vertical 9:16"), true);
-	format->setCurrentIndex(d.vertical ? 1 : 0);
-	format->setEnabled(!m_b->streaming());
+	format->addItem(T("Horizontal 16:9"), "16:9");
+	format->addItem(T("Vertical 9:16"), "9:16");
+	format->addItem(T("Carré 1:1"), "1:1");
+	format->addItem(T("Portrait 4:5"), "4:5");
+	format->setCurrentIndex(qMax(0, format->findData(d.format)));
+	format->setToolTip(T("Carré 1:1 et portrait 4:5 : fil Instagram, Facebook et LinkedIn. Même cadrage que le vertical."));
+	format->setEnabled(!locked);
 	connect(format, &QComboBox::currentIndexChanged, this,
-		[this, i, format](int) { m_b->destinations()[i].vertical = format->currentData().toBool(); });
+		[this, i, format](int) { m_b->destinations()[i].format = format->currentData().toString(); });
 	fields->addWidget(format, 1);
 	auto *size = new QComboBox;
 	size->addItem(T("Qualité du programme"), 0);
@@ -284,11 +370,19 @@ QWidget *DiffusionDialog::makeRow(int i)
 	size->addItem(T("HD 720p max"), 720);
 	size->setCurrentIndex(qMax(0, size->findData(d.maxHeight)));
 	size->setToolTip(T("Facebook, Instagram et TikTok s'arrêtent au 1080p : un direct 4K leur est envoyé en Full HD."));
-	size->setEnabled(!m_b->streaming());
+	size->setEnabled(!locked);
 	connect(size, &QComboBox::currentIndexChanged, this,
 		[this, i, size](int) { m_b->destinations()[i].maxHeight = size->currentData().toInt(); });
 	fields->addWidget(size, 1);
 	v->addLayout(fields);
+	if (i < m_plan.maxHeight.size() && (m_plan.maxHeight[i] >= 0 || d.enabled)) {
+		const bool off = m_plan.maxHeight[i] < 0;
+		auto *reco = lbl(off ? T("Conseillé : couper cette plateforme, la connexion est trop juste")
+				     : QString(T("Conseillé : %1 · %2")).arg(pictureLabel(d, m_plan.maxHeight[i]), mbps(m_plan.destKbps[i])),
+				 "muted");
+		reco->setStyleSheet(off ? "font-size: 11px; color: #FFD60A;" : "font-size: 11px; color: #22C55E;");
+		v->addWidget(reco);
+	}
 	for (const PlatformPreset &p : Broadcaster::presets())
 		if (p.id == d.platform) {
 			auto *help = lbl(T("Où trouver la clé : ") + p.help, "muted");

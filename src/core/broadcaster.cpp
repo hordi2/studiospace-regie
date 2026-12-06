@@ -7,6 +7,7 @@
 #include <QMetaObject>
 #include <QStandardPaths>
 #include <QTimer>
+#include <algorithm>
 #include <initializer_list>
 
 static QString firstEncoder(std::initializer_list<const char *> ids)
@@ -16,6 +17,8 @@ static QString firstEncoder(std::initializer_list<const char *> ids)
 			return QString::fromUtf8(id);
 	return {};
 }
+
+static obs_data_t *videoSettings(const QString &id, int kbps, bool recording);
 
 QVector<PlatformPreset> Broadcaster::presets()
 {
@@ -27,6 +30,14 @@ QVector<PlatformPreset> Broadcaster::presets()
 		{"instagram", "Instagram", "",
 		 T("Instagram › Direct › Logiciel de diffusion : copier l'URL du serveur et la clé")},
 		{"tiktok", "TikTok", "", T("TikTok LIVE › Clé de diffusion : copier l'URL du serveur et la clé")},
+		{"twitch", "Twitch", "rtmp://live.twitch.tv/app",
+		 T("Twitch › Tableau de bord des créateurs › Paramètres › Stream › Clé de stream principale")},
+		{"kick", "Kick", "",
+		 T("Kick › Tableau de bord › Paramètres › Stream : copier l'URL du flux et la clé")},
+		{"linkedin", "LinkedIn", "",
+		 T("LinkedIn › Événement en direct › Outil de diffusion personnalisé : copier l'URL et la clé")},
+		{"x", "X", "", T("X › Media Studio › Producer › Source : copier l'URL RTMP et la clé")},
+		{"vimeo", "Vimeo", "", T("Vimeo › Événement en direct › Configurer › RTMP : copier l'URL et la clé")},
 		{"custom", T("Autre serveur RTMP"), "", T("Adresse rtmp:// ou rtmps:// et clé fournies par la plateforme")},
 		{"srt", T("Autre régie ou serveur (SRT)"), "srt://",
 		 T("Adresse srt://ip:port fournie par l'autre régie (vMix, OBS, serveur SRT). Clé = streamid, facultative")},
@@ -94,6 +105,7 @@ Broadcaster::~Broadcaster()
 	stopMoments();
 	for (Destination &d : m_dest)
 		releaseOutput(d);
+	releaseFormats();
 	obs_encoder_release(m_venc);
 	for (obs_encoder_t *e : m_scaled)
 		obs_encoder_release(e);
@@ -151,6 +163,155 @@ bool Broadcaster::ensureVertical(QString *error)
 	return true;
 }
 
+Vertical *Broadcaster::formatPicture(const QString &format)
+{
+	if (format == "9:16")
+		return m_vertical;
+	if (!m_vertical || (format != "1:1" && format != "4:5"))
+		return nullptr;
+	Vertical *&v = m_formats[format];
+	if (!v) {
+		v = m_vertical->sibling(format == "1:1" ? 1 : 4, format == "1:1" ? 1 : 5, this);
+		// Same framing as the 9:16 picture, chosen once in « Vertical ».
+		connect(m_vertical, &Vertical::changed, v, [this, v] { v->setFraming(m_vertical->framing()); });
+	}
+	return v;
+}
+
+obs_encoder_t *Broadcaster::formatEncoder(const QString &format, QString *error)
+{
+	if (format == "9:16") {
+		if (!m_vvenc && ensureVertical(error)) {
+			obs_data_t *s = videoSettings(m_avcId, qMin(m_videoKbps, 6000), false);
+			m_vvenc = obs_video_encoder_create(m_avcId.toUtf8().constData(), "StudioSpace vidéo verticale", s,
+							   nullptr);
+			obs_data_release(s);
+			obs_encoder_set_video(m_vvenc, m_vertical->video());
+		}
+		return m_vvenc;
+	}
+	Vertical *v = formatPicture(format);
+	if (!v) {
+		if (error)
+			*error = T("Ce format n'est pas disponible.");
+		return nullptr;
+	}
+	obs_encoder_t *&e = m_fmtEnc[format];
+	if (!e) {
+		v->setEnabled(true);
+		if (!v->video()) {
+			if (error)
+				*error = T("Ce format n'a pas démarré.");
+			return nullptr;
+		}
+		obs_data_t *s = videoSettings(m_avcId, qMin(m_videoKbps, 6000), false);
+		const QString name = "StudioSpace vidéo " + format;
+		e = obs_video_encoder_create(m_avcId.toUtf8().constData(), name.toUtf8().constData(), s, nullptr);
+		obs_data_release(s);
+		if (e)
+			obs_encoder_set_video(e, v->video());
+	}
+	return e;
+}
+
+void Broadcaster::releaseFormats()
+{
+	// The square and 4:5 pictures cost graphics power: off when the live stops.
+	for (obs_encoder_t *e : m_fmtEnc)
+		obs_encoder_release(e);
+	m_fmtEnc.clear();
+	for (Vertical *v : m_formats)
+		v->setEnabled(false);
+}
+
+// Bitrate one destination sends at live quality `kbps`, sound included.
+static int destinationKbps(const Destination &d, int maxHeight, int kbps, int programHeight)
+{
+	int video = kbps;
+	if (d.reframed())
+		video = qMin(kbps, 6000); // 9:16, 1:1 and 4:5 pictures are 1080 wide at most
+	else if (maxHeight > 0 && programHeight > maxHeight)
+		video = qMin(kbps, maxHeight >= 1080 ? 6000 : 4000);
+	return video + 160;
+}
+
+LivePlan Broadcaster::recommend(double upKbps) const
+{
+	LivePlan plan;
+	plan.upKbps = upKbps;
+	obs_video_info ovi = {};
+	const int progH = obs_get_video_info(&ovi) ? int(ovi.output_height) : 1080;
+	// Keep a quarter of the line free: speed varies during a live.
+	const double budget = upKbps * 0.75;
+	// Candidates from best to lowest: a height cap for the full-picture
+	// platforms (0 = none) and the live quality. A 4K picture below 15 Mb/s
+	// or a 1080p one below 6 Mb/s looks worse than the size below.
+	struct Step {
+		int cap, kbps;
+	};
+	QVector<Step> steps;
+	if (progH > 1080)
+		steps = {{0, 35000}, {0, 25000}, {0, 15000}, {1080, 6000}, {720, 3000}};
+	else if (progH > 720)
+		steps = {{0, 9000}, {0, 6000}, {720, 3000}};
+	else
+		steps = {{0, 6000}, {0, 3000}};
+	auto total = [&](const QVector<int> &heights, int k) {
+		int t = 0;
+		for (int i = 0; i < m_dest.size(); ++i)
+			if (heights[i] >= 0)
+				t += destinationKbps(m_dest[i], heights[i], k, progH);
+		return t;
+	};
+	QVector<int> base;
+	for (const Destination &d : m_dest)
+		base << (d.enabled ? d.maxHeight : -1);
+	QVector<int> heights = base;
+	for (const Step &st : steps) {
+		heights = base;
+		if (st.cap)
+			for (int i = 0; i < m_dest.size(); ++i)
+				if (heights[i] >= 0 && !m_dest[i].reframed() && (heights[i] == 0 || heights[i] > st.cap))
+					heights[i] = st.cap;
+		plan.kbps = st.kbps;
+		if (total(heights, st.kbps) <= budget)
+			break;
+		plan.kbps = 0;
+	}
+	const int lowest = steps.last().kbps;
+	if (!plan.kbps) {
+		// Too many platforms for this line: the last ones in the list (the
+		// list is in order of importance) are advised off.
+		plan.kbps = lowest;
+		plan.fits = false;
+		for (int i = m_dest.size() - 1; i > 0 && total(heights, plan.kbps) > budget; --i)
+			if (heights[i] >= 0 && std::count_if(heights.begin(), heights.end(), [](int h) { return h >= 0; }) > 1)
+				heights[i] = -1;
+	}
+	plan.maxHeight = heights;
+	for (int i = 0; i < m_dest.size(); ++i)
+		plan.destKbps << (heights[i] >= 0 ? destinationKbps(m_dest[i], heights[i], plan.kbps, progH) : 0);
+	plan.totalKbps = total(heights, plan.kbps);
+	return plan;
+}
+
+void Broadcaster::applyPlan(const LivePlan &plan)
+{
+	for (int i = 0; i < m_dest.size() && i < plan.maxHeight.size(); ++i) {
+		Destination &d = m_dest[i];
+		if (m_streaming && d.output && obs_output_active(d.output))
+			continue; // on air: changed at the next live
+		if (plan.maxHeight[i] >= 0)
+			d.maxHeight = plan.maxHeight[i];
+		else if (d.enabled && !plan.fits) {
+			d.enabled = false;
+			d.status = "Désactivée";
+		}
+	}
+	setVideoKbps(plan.kbps);
+	emit stateChanged();
+}
+
 QString Broadcaster::encoderLabel() const
 {
 	if (m_videoEncoderId.isEmpty())
@@ -168,7 +329,7 @@ void Broadcaster::addDestination(const QString &platform)
 			d.platform = p.id;
 			d.name = p.label;
 			d.server = p.server;
-			d.vertical = p.id == "tiktok"; // TikTok lives are vertical
+			d.format = p.id == "tiktok" ? "9:16" : "16:9"; // TikTok lives are vertical
 			d.maxHeight = defaultMaxHeight(p.id);
 			d.status = "Prêt";
 			m_dest.push_back(d);
@@ -208,7 +369,9 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 int Broadcaster::defaultMaxHeight(const QString &platform)
 {
 	// YouTube and private servers take 4K; the social networks stop at 1080p.
-	return platform == "youtube" || platform == "custom" || platform == "srt" || platform == "whip" ? 0 : 1080;
+	if (platform == "youtube" || platform == "custom" || platform == "srt" || platform == "whip")
+		return 0;
+	return platform == "x" ? 720 : 1080; // X takes 720p (1080p for Premium only)
 }
 
 // Bitrate for a picture scaled down to `height`, never above the live setting.
@@ -270,8 +433,8 @@ obs_encoder_t *Broadcaster::sdrEncoderFor(const Destination &d)
 
 obs_encoder_t *Broadcaster::encoderFor(const Destination &d)
 {
-	if (d.vertical)
-		return m_vvenc;
+	if (d.reframed())
+		return formatEncoder(d.format);
 	if (m_hdr && !takesHdr(d))
 		if (obs_encoder_t *e = sdrEncoderFor(d))
 			return e;
@@ -346,11 +509,17 @@ void Broadcaster::setVideoKbps(int kbps)
 	m_videoKbps = kbps;
 	for (obs_encoder_t *e : {m_venc, m_vvenc, m_whipVenc})
 		if (e) {
-			obs_data_t *s = videoSettings(QString::fromUtf8(obs_encoder_get_id(e)), kbps, false);
+			obs_data_t *s = videoSettings(QString::fromUtf8(obs_encoder_get_id(e)), e == m_vvenc ? qMin(kbps, 6000) : kbps, false);
 			if (e == m_whipVenc) {
 				obs_data_set_string(s, "profile", "baseline");
 				obs_data_set_int(s, "bf", 0);
 			}
+			obs_encoder_update(e, s);
+			obs_data_release(s);
+		}
+	for (obs_encoder_t *e : m_fmtEnc)
+		if (e) {
+			obs_data_t *s = videoSettings(m_avcId, qMin(kbps, 6000), false);
 			obs_encoder_update(e, s);
 			obs_data_release(s);
 		}
@@ -377,6 +546,86 @@ void Broadcaster::releaseOutput(Destination &d)
 	d.service = nullptr;
 }
 
+bool Broadcaster::startOne(Destination &d)
+{
+	if (!d.ready()) {
+		d.status = d.enabled ? "Adresse ou clé manquante" : "Désactivée";
+		return false;
+	}
+	releaseOutput(d);
+	const QString proto = d.protocol();
+	const char *outputId = proto == "whip" ? "whip_output"
+			       : proto == "rtmp" ? "rtmp_output"
+						 : "ffmpeg_mpegts_muxer"; // SRT and RIST
+	if (!hasOutputType(outputId)) {
+		d.status = proto == "whip" ? "Erreur : module WebRTC absent" : "Erreur : module de diffusion absent";
+		return false;
+	}
+	obs_data_t *ss = obs_data_create();
+	QString server = d.server.trimmed();
+	if (proto == "whip") {
+		obs_data_set_string(ss, "server", server.toUtf8().constData());
+		obs_data_set_string(ss, "bearer_token", d.key.toUtf8().constData());
+		d.service = obs_service_create("whip_custom", d.name.toUtf8().constData(), ss, nullptr);
+	} else {
+		// SRT: the key is the stream id, added to the address when it
+		// does not carry one already.
+		if (proto == "srt" && !d.key.isEmpty() && !server.contains("streamid="))
+			server += QString(server.contains('?') ? "&" : "?") + "streamid=" + d.key;
+		obs_data_set_string(ss, "server", server.toUtf8().constData());
+		obs_data_set_string(ss, "key", proto == "rtmp" ? d.key.toUtf8().constData() : "");
+		d.service = obs_service_create("rtmp_custom", d.name.toUtf8().constData(), ss, nullptr);
+	}
+	obs_data_release(ss);
+
+	obs_data_t *os = obs_data_create();
+	if (proto == "rtmp") {
+		// Adaptive bitrate: the encoder lowers the bitrate when the network
+		// is congested and goes back up when it clears.
+		obs_data_set_bool(os, "dyn_bitrate", true);
+		obs_data_set_bool(os, "new_socket_loop_enabled", true);
+	}
+	d.output = obs_output_create(outputId, d.name.toUtf8().constData(), os, nullptr);
+	obs_data_release(os);
+	if (!d.output || !d.service) {
+		d.status = "Erreur : module de diffusion absent";
+		return false;
+	}
+	// Lives have no time limit: reconnect forever, every 3 s.
+	obs_output_set_reconnect_settings(d.output, 0, 3);
+	obs_output_set_service(d.output, d.service);
+	obs_encoder_t *framed = d.reframed() ? formatEncoder(d.format) : nullptr;
+	if (d.reframed() && !framed) {
+		d.status = "Erreur : format " + d.format + " indisponible";
+		return false;
+	}
+	if (proto == "whip") {
+		if (!ensureWhipEncoders()) {
+			d.status = "Erreur : encodeur WebRTC indisponible";
+			return false;
+		}
+		obs_output_set_video_encoder(d.output, framed ? framed : m_whipVenc);
+		obs_output_set_audio_encoder(d.output, m_opus, 0);
+	} else {
+		obs_output_set_video_encoder(d.output, encoderFor(d));
+		obs_output_set_audio_encoder(d.output, m_aenc, 0);
+	}
+	signal_handler_t *sh = obs_output_get_signal_handler(d.output);
+	for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
+		signal_handler_connect(sh, sig, &Broadcaster::onOutputSignal, this);
+	d.status = "Connexion…";
+	d.kbps = 0;
+	d.dropped = 0;
+	d.lastBytes = 0;
+	if (obs_output_start(d.output)) {
+		return true;
+	} else {
+		const char *e = obs_output_get_last_error(d.output);
+		d.status = QString("Erreur : %1").arg(e ? QString::fromUtf8(e) : "connexion refusée");
+	}
+	return false;
+}
+
 bool Broadcaster::startStreaming(QString *error)
 {
 	if (m_streaming)
@@ -391,94 +640,10 @@ bool Broadcaster::startStreaming(QString *error)
 		return false;
 	}
 	ensureStreamEncoders();
-	bool wantVertical = false;
-	for (const Destination &d : m_dest)
-		if (d.ready() && d.vertical)
-			wantVertical = true;
-	if (wantVertical && ensureVertical(error) && !m_vvenc) {
-		obs_data_t *s = videoSettings(m_avcId, m_videoKbps, false);
-		m_vvenc = obs_video_encoder_create(m_avcId.toUtf8().constData(), "StudioSpace vidéo verticale",
-						   s, nullptr);
-		obs_data_release(s);
-		obs_encoder_set_video(m_vvenc, m_vertical->video());
-	}
 	int started = 0;
-	for (Destination &d : m_dest) {
-		if (!d.ready()) {
-			d.status = d.enabled ? "Adresse ou clé manquante" : "Désactivée";
-			continue;
-		}
-		releaseOutput(d);
-		const QString proto = d.protocol();
-		const char *outputId = proto == "whip" ? "whip_output"
-				       : proto == "rtmp" ? "rtmp_output"
-							 : "ffmpeg_mpegts_muxer"; // SRT and RIST
-		if (!hasOutputType(outputId)) {
-			d.status = proto == "whip" ? "Erreur : module WebRTC absent" : "Erreur : module de diffusion absent";
-			continue;
-		}
-		obs_data_t *ss = obs_data_create();
-		QString server = d.server.trimmed();
-		if (proto == "whip") {
-			obs_data_set_string(ss, "server", server.toUtf8().constData());
-			obs_data_set_string(ss, "bearer_token", d.key.toUtf8().constData());
-			d.service = obs_service_create("whip_custom", d.name.toUtf8().constData(), ss, nullptr);
-		} else {
-			// SRT: the key is the stream id, added to the address when it
-			// does not carry one already.
-			if (proto == "srt" && !d.key.isEmpty() && !server.contains("streamid="))
-				server += QString(server.contains('?') ? "&" : "?") + "streamid=" + d.key;
-			obs_data_set_string(ss, "server", server.toUtf8().constData());
-			obs_data_set_string(ss, "key", proto == "rtmp" ? d.key.toUtf8().constData() : "");
-			d.service = obs_service_create("rtmp_custom", d.name.toUtf8().constData(), ss, nullptr);
-		}
-		obs_data_release(ss);
-
-		obs_data_t *os = obs_data_create();
-		if (proto == "rtmp") {
-			// Adaptive bitrate: the encoder lowers the bitrate when the network
-			// is congested and goes back up when it clears.
-			obs_data_set_bool(os, "dyn_bitrate", true);
-			obs_data_set_bool(os, "new_socket_loop_enabled", true);
-		}
-		d.output = obs_output_create(outputId, d.name.toUtf8().constData(), os, nullptr);
-		obs_data_release(os);
-		if (!d.output || !d.service) {
-			d.status = "Erreur : module de diffusion absent";
-			continue;
-		}
-		// Lives have no time limit: reconnect forever, every 3 s.
-		obs_output_set_reconnect_settings(d.output, 0, 3);
-		obs_output_set_service(d.output, d.service);
-		if (d.vertical && !m_vvenc) {
-			d.status = "Erreur : format vertical indisponible";
-			continue;
-		}
-		if (proto == "whip") {
-			if (!ensureWhipEncoders()) {
-				d.status = "Erreur : encodeur WebRTC indisponible";
-				continue;
-			}
-			obs_output_set_video_encoder(d.output, d.vertical ? m_vvenc : m_whipVenc);
-			obs_output_set_audio_encoder(d.output, m_opus, 0);
-		} else {
-			obs_output_set_video_encoder(d.output, encoderFor(d));
-			obs_output_set_audio_encoder(d.output, m_aenc, 0);
-		}
-		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
-		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
-			signal_handler_connect(sh, sig, &Broadcaster::onOutputSignal, this);
-		d.status = "Connexion…";
-		d.kbps = 0;
-		d.dropped = 0;
-		d.lastBytes = 0;
-		if (obs_output_start(d.output)) {
+	for (Destination &d : m_dest)
+		if (startOne(d))
 			++started;
-		} else {
-			const char *e = obs_output_get_last_error(d.output);
-			d.status = QString("Erreur : %1").arg(e ? QString::fromUtf8(e) : "connexion refusée");
-		}
-	}
 	if (!started) {
 		if (error)
 			*error = T("Aucune destination n'a pu démarrer.");
@@ -493,6 +658,33 @@ bool Broadcaster::startStreaming(QString *error)
 	return true;
 }
 
+bool Broadcaster::setDestinationLive(int i, bool on, QString *error)
+{
+	if (i < 0 || i >= m_dest.size())
+		return false;
+	Destination &d = m_dest[i];
+	d.enabled = on;
+	if (!m_streaming) {
+		d.status = on ? "Prêt" : "Désactivée";
+		emit stateChanged();
+		return true;
+	}
+	if (!on) {
+		// This platform stops; the others go on.
+		if (d.output && obs_output_active(d.output))
+			obs_output_stop(d.output);
+		d.status = "Coupée";
+		d.kbps = 0;
+		emit stateChanged();
+		return true;
+	}
+	const bool ok = startOne(d);
+	if (!ok && error)
+		*error = d.status;
+	emit stateChanged();
+	return ok;
+}
+
 void Broadcaster::stopStreaming()
 {
 	if (!m_streaming)
@@ -504,6 +696,11 @@ void Broadcaster::stopStreaming()
 		d.kbps = 0;
 	}
 	m_streaming = false;
+	// Once the outputs have let go of them, the 1:1 and 4:5 pictures stop.
+	QTimer::singleShot(4000, this, [this] {
+		if (!m_streaming)
+			releaseFormats();
+	});
 	if (!m_recording) {
 		m_stats->stop();
 		stopMoments();
@@ -663,7 +860,7 @@ bool Broadcaster::save(const QString &path) const
 		obs_data_set_string(o, "server", d.server.toUtf8().constData());
 		obs_data_set_string(o, "key", d.key.toUtf8().constData());
 		obs_data_set_bool(o, "enabled", d.enabled);
-		obs_data_set_bool(o, "vertical", d.vertical);
+		obs_data_set_string(o, "format", d.format.toUtf8().constData());
 		obs_data_set_int(o, "max_height", d.maxHeight);
 		obs_data_array_push_back(arr, o);
 		obs_data_release(o);
@@ -694,7 +891,9 @@ bool Broadcaster::load(const QString &path)
 		d.server = QString::fromUtf8(obs_data_get_string(o, "server"));
 		d.key = QString::fromUtf8(obs_data_get_string(o, "key"));
 		d.enabled = obs_data_get_bool(o, "enabled");
-		d.vertical = obs_data_get_bool(o, "vertical");
+		d.format = QString::fromUtf8(obs_data_get_string(o, "format"));
+		if (!formats().contains(d.format)) // files from before the 1:1 and 4:5 formats
+			d.format = obs_data_get_bool(o, "vertical") ? "9:16" : "16:9";
 		d.maxHeight = obs_data_has_user_value(o, "max_height") ? int(obs_data_get_int(o, "max_height"))
 										: defaultMaxHeight(d.platform);
 		d.status = d.enabled ? "Prêt" : "Désactivée";

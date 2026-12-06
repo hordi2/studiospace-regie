@@ -3382,5 +3382,113 @@
  "Automatiser la régie : compte à rebours, tour des caméras… (touche J).": {
   "en": "Automate the control room: countdown, camera tour… (key J).",
   "es": "Automatizar la régie: cuenta atrás, ronda de cámaras… (tecla J)."
+ },
+ "Appliquer le conseil": {
+  "en": "Apply the advice",
+  "es": "Aplicar el consejo"
+ },
+ "Aucune destination. Ajoutez YouTube, Facebook, Instagram, TikTok, Twitch, LinkedIn ou un autre serveur.": {
+  "en": "No destination. Add YouTube, Facebook, Instagram, TikTok, Twitch, LinkedIn or another server.",
+  "es": "Ningún destino. Añada YouTube, Facebook, Instagram, TikTok, Twitch, LinkedIn u otro servidor."
+ },
+ "CONNEXION": {
+  "en": "CONNECTION",
+  "es": "CONEXIÓN"
+ },
+ "Carré 1:1": {
+  "en": "Square 1:1",
+  "es": "Cuadrado 1:1"
+ },
+ "Carré 1:1 et portrait 4:5 : fil Instagram, Facebook et LinkedIn. Même cadrage que le vertical.": {
+  "en": "Square 1:1 and portrait 4:5: Instagram, Facebook and LinkedIn feeds. Same framing as the vertical picture.",
+  "es": "Cuadrado 1:1 y retrato 4:5: feed de Instagram, Facebook y LinkedIn. Mismo encuadre que el vertical."
+ },
+ "Ce format n'a pas démarré.": {
+  "en": "This format did not start.",
+  "es": "Este formato no se inició."
+ },
+ "Ce format n'est pas disponible.": {
+  "en": "This format is not available.",
+  "es": "Este formato no está disponible."
+ },
+ "Conseillé : %1 · %2": {
+  "en": "Advised: %1 · %2",
+  "es": "Recomendado: %1 · %2"
+ },
+ "Conseillé : couper cette plateforme, la connexion est trop juste": {
+  "en": "Advised: turn this platform off, the connection is too tight",
+  "es": "Recomendado: desactive esta plataforma, la conexión es insuficiente"
+ },
+ "Coupée": {
+  "en": "Cut",
+  "es": "Cortada"
+ },
+ "Envoi mesuré : %1. Conseil : qualité %2 pour %3 envoyés.": {
+  "en": "Measured upload: %1. Advice: quality %2, %3 sent in all.",
+  "es": "Subida medida: %1. Consejo: calidad %2, %3 enviados en total."
+ },
+ "Kick › Tableau de bord › Paramètres › Stream : copier l'URL du flux et la clé": {
+  "en": "Kick › Dashboard › Settings › Stream: copy the stream URL and key",
+  "es": "Kick › Panel › Ajustes › Stream: copie la URL y la clave"
+ },
+ "La connexion est trop juste pour toutes ces plateformes : coupez-en une ou passez en filaire.": {
+  "en": "The connection is too tight for all these platforms: turn one off or use a cable.",
+  "es": "La conexión es insuficiente para todas estas plataformas: desactive una o use cable."
+ },
+ "LinkedIn › Événement en direct › Outil de diffusion personnalisé : copier l'URL et la clé": {
+  "en": "LinkedIn › Live event › Custom stream tool: copy the URL and key",
+  "es": "LinkedIn › Evento en directo › Herramienta personalizada: copie la URL y la clave"
+ },
+ "Pas de réponse du serveur de test.": {
+  "en": "No answer from the test server.",
+  "es": "Sin respuesta del servidor de prueba."
+ },
+ "Pendant le direct : cochez pour rejoindre, décochez pour couper cette plateforme. Les autres continuent.": {
+  "en": "During the live: tick to join, untick to cut this platform. The others go on.",
+  "es": "Durante el directo: marque para unirse, desmarque para cortar esta plataforma. Las demás siguen."
+ },
+ "Portrait 4:5": {
+  "en": "Portrait 4:5",
+  "es": "Retrato 4:5"
+ },
+ "Refaire le test": {
+  "en": "Test again",
+  "es": "Repetir la prueba"
+ },
+ "Test en cours… %1 %": {
+  "en": "Testing… %1 %",
+  "es": "Probando… %1 %"
+ },
+ "Test en cours… (10 secondes)": {
+  "en": "Testing… (10 seconds)",
+  "es": "Probando… (10 segundos)"
+ },
+ "Test impossible : ": {
+  "en": "Test failed: ",
+  "es": "Prueba imposible: "
+ },
+ "Tester ma connexion": {
+  "en": "Test my connection",
+  "es": "Probar mi conexión"
+ },
+ "Testez la connexion avant le direct : chaque plateforme est un envoi en plus.": {
+  "en": "Test the connection before the live: each platform is one more upload.",
+  "es": "Pruebe la conexión antes del directo: cada plataforma es un envío más."
+ },
+ "Twitch › Tableau de bord des créateurs › Paramètres › Stream › Clé de stream principale": {
+  "en": "Twitch › Creator dashboard › Settings › Stream › Primary stream key",
+  "es": "Twitch › Panel de creador › Configuración › Transmisión › Clave principal"
+ },
+ "Vimeo › Événement en direct › Configurer › RTMP : copier l'URL et la clé": {
+  "en": "Vimeo › Live event › Configure › RTMP: copy the URL and key",
+  "es": "Vimeo › Evento en directo › Configurar › RTMP: copie la URL y la clave"
+ },
+ "X › Media Studio › Producer › Source : copier l'URL RTMP et la clé": {
+  "en": "X › Media Studio › Producer › Source: copy the RTMP URL and key",
+  "es": "X › Media Studio › Producer › Fuente: copie la URL RTMP y la clave"
+ },
+ "À l'antenne": {
+  "en": "On air",
+  "es": "Al aire"
  }
 }

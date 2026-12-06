@@ -16,7 +16,11 @@ public:
 	// Registers the "program mirror" source (call once after obs_startup).
 	static void registerSource();
 
-	Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *habillage, QObject *parent = nullptr);
+	// ratioW:ratioH is the picture's shape: 9:16 (default), 1:1 or 4:5.
+	Vertical(uint32_t programWidth, uint32_t programHeight, Habillage *habillage, QObject *parent = nullptr,
+		 int ratioW = 9, int ratioH = 16);
+	// Another shape of the same programme and habillage (square, 4:5…).
+	Vertical *sibling(int ratioW, int ratioH, QObject *parent) const;
 	~Vertical() override;
 
 	bool enabled() const { return m_view != nullptr; }

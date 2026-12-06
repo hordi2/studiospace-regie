@@ -4,6 +4,7 @@
 #include <QMap>
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 
 // A place the live goes to: YouTube, Facebook, Instagram, TikTok or any RTMP
@@ -15,7 +16,10 @@ struct Destination {
 	QString server;   // rtmp(s)://…, srt://…, rist://… or https://… (WebRTC WHIP)
 	QString key;      // stream key, SRT stream id or WHIP token (kept on this computer only)
 	bool enabled = true;
-	bool vertical = false; // sends the vertical 9:16 picture (TikTok, Reels, Shorts)
+	// Picture shape sent: "16:9" (the programme), "9:16" (TikTok, Reels,
+	// Shorts), "1:1" or "4:5" (Instagram and Facebook feed, LinkedIn).
+	QString format = "16:9";
+	bool reframed() const { return format != "16:9"; }
 	// Highest picture this platform takes: 0 = the programme as it is (4K goes
 	// out in 4K), 1080 or 720 = scaled down. Facebook, Instagram and TikTok stop
 	// at 1080p, so a 4K live sends 4K to YouTube and 1080p to them at once.
@@ -37,6 +41,17 @@ struct Destination {
 
 class Vertical;
 
+// What the network test recommends: the live quality and, for each
+// destination, the highest picture it gets (same order as destinations()).
+struct LivePlan {
+	double upKbps = 0;        // sending speed measured
+	int kbps = 0;             // live quality to choose (Diffusion › Qualité)
+	QVector<int> maxHeight;   // per destination; -1 = not sent (switched off)
+	QVector<int> destKbps;    // per destination, sound included
+	int totalKbps = 0;
+	bool fits = true;         // false: even the lowest quality is too much, use fewer platforms
+};
+
 struct PlatformPreset {
 	QString id, label, server, help;
 };
@@ -50,11 +65,17 @@ public:
 	~Broadcaster() override;
 
 	static QVector<PlatformPreset> presets();
+	static QStringList formats() { return {"16:9", "9:16", "1:1", "4:5"}; }
 	void setVertical(Vertical *v);
 
 	QVector<Destination> &destinations() { return m_dest; }
 	void addDestination(const QString &platform);
 	void removeDestination(int i);
+	// Network test → quality per platform that the connection can carry.
+	LivePlan recommend(double upKbps) const;
+	void applyPlan(const LivePlan &plan);
+	// During the live: one platform joins or leaves, the others go on.
+	bool setDestinationLive(int i, bool on, QString *error = nullptr);
 
 	// Streaming -----------------------------------------------------------
 	bool startStreaming(QString *error = nullptr);
@@ -102,10 +123,15 @@ signals:
 private:
 	void ensureStreamEncoders();
 	bool ensureWhipEncoders();
+	bool startOne(Destination &d);
 	bool hdr() const { return m_hdr; }
 	obs_encoder_t *encoderFor(const Destination &d);
 	static int defaultMaxHeight(const QString &platform);
 	bool ensureVertical(QString *error);
+	// Encoder of a reframed picture (9:16, 1:1, 4:5), made on first use.
+	obs_encoder_t *formatEncoder(const QString &format, QString *error = nullptr);
+	Vertical *formatPicture(const QString &format);
+	void releaseFormats();
 	void releaseVerticalEncoders();
 	void releaseOutput(Destination &d);
 	void pollStats();
@@ -125,6 +151,9 @@ private:
 	obs_output_t *m_recOutput = nullptr;
 	Vertical *m_vertical = nullptr;
 	obs_encoder_t *m_vvenc = nullptr, *m_recVVenc = nullptr;
+	// Square 1:1 and portrait 4:5 pictures, built from the 9:16 one's framing.
+	QMap<QString, Vertical *> m_formats;
+	QMap<QString, obs_encoder_t *> m_fmtEnc;
 	obs_output_t *m_recVOutput = nullptr;
 	bool m_recordVertical = false;
 	uint32_t m_recordTracks = 1;
