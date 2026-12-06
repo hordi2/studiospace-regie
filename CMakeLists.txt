@@ -29,7 +29,7 @@ set(SOURCES
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
-  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/cinelut.h
+  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/edit/editproject.h src/core/edit/editproject.cpp src/core/edit/mediareader.h src/core/edit/mediareader.cpp src/core/edit/editrender.h src/core/edit/editrender.cpp src/core/edit/editexport.h src/core/edit/editexport.cpp src/core/edit/editdemo.h src/core/edit/editdemo.cpp src/core/cinelut.h
   src/ui/montagedialog.cpp src/ui/montagedialog.h
   src/core/appsettings.h
   src/core/platform.h
@@ -56,6 +56,7 @@ set(SOURCES
   src/ui/modesdialog.cpp src/ui/modesdialog.h
   src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
+  src/ui/studiomontage.h src/ui/studiomontage.cpp src/ui/studiotimeline.cpp src/ui/colorwheel.h src/ui/colorwheel.cpp
   resources/resources.qrc)
 
 if(APPLE)
@@ -113,8 +114,11 @@ find_path(FFMPEG_INCLUDE_DIR libavcodec/avcodec.h REQUIRED)
 find_library(AVCODEC_LIBRARY avcodec REQUIRED)
 find_library(AVUTIL_LIBRARY avutil REQUIRED)
 find_library(AVFORMAT_LIBRARY avformat REQUIRED) # editing studio: lossless fast export
+find_library(SWSCALE_LIBRARY swscale REQUIRED)       # editing studio: picture conversion
+find_library(SWRESAMPLE_LIBRARY swresample REQUIRED) # editing studio: sound conversion
 target_include_directories(studiospace PRIVATE ${FFMPEG_INCLUDE_DIR})
-target_link_libraries(studiospace PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${AVUTIL_LIBRARY})
+target_link_libraries(studiospace PRIVATE ${AVFORMAT_LIBRARY} ${AVCODEC_LIBRARY} ${SWSCALE_LIBRARY} ${SWRESAMPLE_LIBRARY}
+  ${AVUTIL_LIBRARY})
 
 if(APPLE)
   set_source_files_properties(resources/StudioSpace.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

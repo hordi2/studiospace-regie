@@ -16,6 +16,7 @@
 #include "core/ptz.h"
 #include "guestsdialog.h"
 #include "montagedialog.h"
+#include "studiomontage.h"
 #include "core/guests.h"
 #include "aidialogs.h"
 #include "core/autodirector.h"
@@ -1142,7 +1143,7 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 
 void RegieWindow::openMontage()
 {
-	MontageDialog dlg(m_broadcaster, this);
+	StudioMontage dlg(this);
 	dlg.exec();
 }
 

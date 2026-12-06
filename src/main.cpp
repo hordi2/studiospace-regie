@@ -8,6 +8,8 @@
 #include "core/habillage.h"
 #include "ui/catalogue.h"
 #include "core/cinelut.h"
+#include "core/edit/editdemo.h"
+#include "ui/studiomontage.h"
 #include <QDir>
 #include "core/sdiout.h"
 #include "core/remote.h"
@@ -93,7 +95,12 @@ int main(int argc, char **argv)
 	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
 	QCommandLineOption catDesigns("designs", "Avec --catalogue : seulement les designs de verset et leur clip.");
 	QCommandLineOption lutOpt("luts", "Écrit les LUT cinéma (.cube) et, avec --fond (photos séparées par des virgules), un aperçu de chaque look, puis quitte (tests).", "dossier");
-	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt});
+	QCommandLineOption demoOpt("montage-demo", "Monte un film de démonstration avec les médias de --fond, écrit des images et l'exporte, puis quitte (tests).", "dossier");
+	QCommandLineOption demoSize("montage-taille", "Petit côté de l'export de démonstration (720, 1080, 2160).", "pixels", "1080");
+	QCommandLineOption demoFormat("montage-format", "Format de l'export de démonstration (16:9, 9:16, 1:1, 4:5).", "format", "16:9");
+	QCommandLineOption studioShots("montage-captures", "Ouvre le studio de montage sur le projet --montage-projet, enregistre une image de chaque page dans ce dossier, puis quitte (tests).", "dossier");
+	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
+	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
 	cli.addOption(modeOpt);
@@ -119,6 +126,15 @@ int main(int argc, char **argv)
 	if (!cli.isSet(fps))
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
+
+	if (cli.isSet(demoOpt))
+		return edit::runDemo(cli.value(demoOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts),
+				     cli.value(demoSize).toInt(), cli.value(demoFormat));
+
+	if (cli.isSet(studioShots)) {
+		StudioMontage dlg(nullptr, cli.value(studioProject));
+		return dlg.captureTour(cli.value(studioShots));
+	}
 
 	if (cli.isSet(lutOpt)) {
 		// Colour only: no video engine needed.

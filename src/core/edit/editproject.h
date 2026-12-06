@@ -1,0 +1,182 @@
+#pragma once
+#include <QJsonObject>
+#include <QString>
+#include <QStringList>
+#include <QVector>
+
+// The editing studio's project: a multitrack timeline, in the spirit of
+// DaVinci Resolve. Three video tracks (V1 at the bottom, V3 on top), three
+// audio tracks (A1-A3). Everything is in milliseconds of the timeline.
+//
+// A clip shows a slice [in, out) of a media file, starting at `start` on the
+// timeline, at a speed (slow motion < 1, fast > 1, reverse). It carries its
+// own colour grade (look + primaries + one window), effects, a transform
+// (position, size, rotation, opacity, optionally animated from start to end),
+// entrance/exit animations and the transition that opens it.
+//
+// Clips that are not media: "titre" (text with a style), "intro" (a
+// StudioSpace intro: logo, title and subtitle, all editable), "couleur"
+// (a solid colour or gradient plate).
+namespace edit {
+
+enum { kVideoTracks = 3, kAudioTracks = 3, kTracks = kVideoTracks + kAudioTracks };
+inline bool isVideoTrack(int t) { return t >= 0 && t < kVideoTracks; }
+inline bool isAudioTrack(int t) { return t >= kVideoTracks && t < kTracks; }
+
+struct Media {
+	enum Kind { Video, Audio, Image };
+	QString id;
+	QString path;
+	Kind kind = Video;
+	qint64 durationMs = 0; // images: 0 (any length)
+	int width = 0, height = 0;
+	double fps = 0;
+	bool hasAudio = false;
+	QString name() const;
+};
+
+struct Transform {
+	double x = 0, y = 0;  // offset, in fractions of the frame (0 = centred)
+	double scale = 1;     // 1 = fills the frame
+	double rotation = 0;  // degrees
+	double opacity = 1;
+	bool operator==(const Transform &o) const;
+};
+
+struct Grade {
+	QString look;                      // cinelut id, "" = none
+	double lookAmount = 1;             // 0..1
+	double exposure = 0;               // stops, -2..2
+	double contrast = 0;               // -1..1
+	double saturation = 0;             // -1..1
+	double temperature = 0;            // -1 (blue) .. 1 (amber)
+	double tint = 0;                   // -1 (green) .. 1 (magenta)
+	double lift[3] = {0, 0, 0};        // colour wheels, -0.2..0.2 per channel
+	double gamma[3] = {0, 0, 0};
+	double gain[3] = {0, 0, 0};
+	double finish = 1;                 // strength of the look's spatial nodes (sky, halo, grain)
+	bool isNeutral() const;
+	QString key() const;               // identifies the colour transform (LUT cache)
+};
+
+// A power window: a shape on the picture with its own correction inside
+// (or outside when inverted). "degrade" is a graduated filter (sky).
+struct Window {
+	QString shape;                     // "", "ellipse", "rectangle", "degrade"
+	double cx = 0.5, cy = 0.5;         // centre (fractions)
+	double w = 0.5, h = 0.6;           // size (fractions)
+	double angle = 0;                  // degrees
+	double feather = 0.35;             // softness 0..1
+	bool invert = false;
+	double exposure = 0, saturation = 0, warmth = 0; // correction inside, -1..1
+	double blur = 0;                                 // 0..1 (blur inside: background blur when inverted)
+	bool active() const { return !shape.isEmpty(); }
+};
+
+struct Effect {
+	QString id;          // see effectIds()
+	double amount = 0.5; // 0..1
+};
+
+struct Clip {
+	QString id;
+	QString kind = "media";   // "media", "titre", "intro", "couleur"
+	QString mediaId;
+	int track = 0;            // 0-2 video V1-V3, 3-5 audio A1-A3
+	qint64 start = 0;         // on the timeline
+	qint64 in = 0, out = 0;   // in the media (ms); for generated clips: out - in = length
+	double speed = 1;         // 0.1 .. 8
+	bool reverse = false;
+	bool smoothSlow = true;   // blend frames in slow motion
+	QString link;             // a video clip and its sound share the same link
+
+	// Picture.
+	Transform xf;             // at the start of the clip
+	Transform xfEnd;          // at the end, when animated (Ken Burns, moves)
+	bool animated = false;
+	Grade grade;
+	Window window;
+	QVector<Effect> effects;
+	QString transition;       // opens the clip, over the cut with the previous clip on the same track
+	qint64 transitionMs = 0;
+	QString animIn, animOut;  // entrance / exit animations
+	qint64 animInMs = 600, animOutMs = 500;
+
+	// Sound.
+	double volume = 1;        // 0..2
+	qint64 fadeIn = 0, fadeOut = 0;
+	bool muted = false;
+
+	// Generated clips.
+	QString text, subtext;
+	QString style;            // title style / intro template
+	QString color = "#0d1b4c", color2 = "#2a5bd7", textColor = "#ffffff";
+
+	qint64 sourceLength() const { return out - in; }
+	qint64 length() const;    // on the timeline (speed applied)
+	qint64 end() const { return start + length(); }
+	// Media time shown at a timeline time (speed and reverse applied).
+	double sourceAt(double timelineMs) const;
+};
+
+struct SubLine {
+	qint64 a = 0, b = 0;
+	QString text;
+};
+
+struct Project {
+	QString name;
+	int width = 1920, height = 1080; // canvas = export picture
+	double fps = 30;
+	QString format = "16:9";         // "16:9", "9:16", "1:1", "4:5"
+	QVector<Media> media;
+	QVector<Clip> clips;
+	QVector<SubLine> subtitles;
+	bool burnSubtitles = false;
+	QString subtitleStyle = "bandeau";
+
+	qint64 duration() const;
+	const Media *mediaById(const QString &id) const;
+	Clip *clipById(const QString &id);
+	const Clip *clipById(const QString &id) const;
+	QVector<int> clipsOnTrack(int track) const; // indices, sorted by start
+	// The clip just before / after a clip on its track (-1 when none, or not touching).
+	int previousOnTrack(int index) const;
+	int nextOnTrack(int index) const;
+	QString newId(const QString &prefix) const;
+
+	// Adds a media file to the bin (probes it). Returns its id, "" when unreadable.
+	QString importMedia(const QString &path, QString *error = nullptr);
+	// Puts a media on the timeline at `start` (end of the track when < 0).
+	// A video with sound gets its linked audio clip on A1. Returns the clip id.
+	QString addToTimeline(const QString &mediaId, int track, qint64 start = -1);
+
+	// Editing operations.
+	bool split(const QString &clipId, qint64 at);          // razor
+	void remove(const QString &clipId, bool ripple);       // and its linked clip
+	void setSpeed(const QString &clipId, double speed);    // keeps the start, recomputes the length
+	void setFormat(const QString &format, int shortSide);  // canvas size from format + quality
+	static QStringList formats();
+
+	QJsonObject toJson() const;
+	static Project fromJson(const QJsonObject &o);
+	bool save(const QString &path) const;
+	static Project load(const QString &path, bool *ok = nullptr);
+};
+
+// Catalogues, French names shown in the app (translated with T()).
+struct Named {
+	QString id;
+	QString name;
+};
+QVector<Named> transitionIds();
+QVector<Named> effectIds();
+QVector<Named> animationIds();
+QVector<Named> titleStyles();
+QVector<Named> introTemplates();
+QString nameIn(const QVector<Named> &list, const QString &id);
+
+// Probes a file (duration, size, fps, sound) with FFmpeg.
+bool probe(const QString &path, Media &m, QString *error = nullptr);
+
+} // namespace edit

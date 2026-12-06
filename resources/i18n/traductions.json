@@ -4718,5 +4718,785 @@
  "Couleurs, fond, police, durées, place, taille et animations du texte d'origine": {
   "en": "Original colours, background, font, durations, position, size and text animations",
   "es": "Colores, fondo, fuente, duraciones, posición, tamaño y animaciones del texto originales"
+ },
+ "StudioSpace · Studio de montage": {
+  "en": "StudioSpace · Editing studio",
+  "es": "StudioSpace · Estudio de edición"
+ },
+ "Sélection (A)": {
+  "en": "Select (A)",
+  "es": "Selección (A)"
+ },
+ "Lame (B)": {
+  "en": "Blade (B)",
+  "es": "Cuchilla (B)"
+ },
+ "Couper au curseur (Ctrl+B)": {
+  "en": "Cut at playhead (Ctrl+B)",
+  "es": "Cortar en el cursor (Ctrl+B)"
+ },
+ "Supprimer": {
+  "en": "Delete",
+  "es": "Eliminar"
+ },
+ "Supprimer et raccorder": {
+  "en": "Ripple delete",
+  "es": "Eliminar y unir"
+ },
+ "Média sélectionné": {
+  "en": "Selected media",
+  "es": "Medio seleccionado"
+ },
+ "Clique un média pour le voir.": {
+  "en": "Click a media file to view it.",
+  "es": "Haz clic en un medio para verlo."
+ },
+ "Ajouter sur V%1": {
+  "en": "Add to V%1",
+  "es": "Añadir a V%1"
+ },
+ "Son du clip": {
+  "en": "Clip sound",
+  "es": "Sonido del clip"
+ },
+ "Sélectionne un clip son (A1 à A3) ou une vidéo.": {
+  "en": "Select a sound clip (A1 to A3) or a video.",
+  "es": "Selecciona un clip de sonido (A1 a A3) o un vídeo."
+ },
+ "Couper le son de ce clip": {
+  "en": "Mute this clip",
+  "es": "Silenciar este clip"
+ },
+ "Volume": {
+  "en": "Volume",
+  "es": "Volumen"
+ },
+ "Fondu d'entrée": {
+  "en": "Fade in",
+  "es": "Fundido de entrada"
+ },
+ "Fondu de sortie": {
+  "en": "Fade out",
+  "es": "Fundido de salida"
+ },
+ "Le ralenti et l'accéléré changent aussi la hauteur du son, comme une bande. Pour un ralenti, coupe souvent le son et pose une musique sur A2.": {
+  "en": "Slow motion and speed-ups also change the pitch, like tape. For slow motion, mute the clip and put music on A2.",
+  "es": "La cámara lenta y la rápida también cambian el tono, como una cinta. Para una cámara lenta, silencia el clip y pon música en A2."
+ },
+ "Exporter le film": {
+  "en": "Export the film",
+  "es": "Exportar la película"
+ },
+ "Ouvrir le dossier des exports": {
+  "en": "Open the exports folder",
+  "es": "Abrir la carpeta de exportaciones"
+ },
+ "Médias": {
+  "en": "Media",
+  "es": "Medios"
+ },
+ "Son": {
+  "en": "Sound",
+  "es": "Sonido"
+ },
+ "Nouveau": {
+  "en": "New",
+  "es": "Nuevo"
+ },
+ "Ouvrir…": {
+  "en": "Open…",
+  "es": "Abrir…"
+ },
+ "Enregistrer sous…": {
+  "en": "Save as…",
+  "es": "Guardar como…"
+ },
+ "Bibliothèque de médias": {
+  "en": "Media library",
+  "es": "Biblioteca de medios"
+ },
+ "Importer…": {
+  "en": "Import…",
+  "es": "Importar…"
+ },
+ "Derniers enregistrements": {
+  "en": "Latest recordings",
+  "es": "Últimas grabaciones"
+ },
+ "Glisse un média sur la timeline, ou dépose des fichiers de l'ordinateur ici. Vidéos, sons et images de toute sorte.": {
+  "en": "Drag a media file onto the timeline, or drop files from your computer here. Any kind of video, sound or picture.",
+  "es": "Arrastra un medio a la línea de tiempo o suelta aquí archivos del ordenador. Vídeos, sonidos e imágenes de todo tipo."
+ },
+ "Importer des médias": {
+  "en": "Import media",
+  "es": "Importar medios"
+ },
+ "Tous les fichiers": {
+  "en": "All files",
+  "es": "Todos los archivos"
+ },
+ "Aucun enregistrement trouvé dans le dossier Vidéos.": {
+  "en": "No recording found in the Movies folder.",
+  "es": "No se encontró ninguna grabación en la carpeta Vídeos."
+ },
+ "Vidéo avec son": {
+  "en": "Video with sound",
+  "es": "Vídeo con sonido"
+ },
+ "Illisible : %1": {
+  "en": "Unreadable: %1",
+  "es": "Ilegible: %1"
+ },
+ "Glisse sur la timeline, ou double-clique pour ajouter à la fin de V1.": {
+  "en": "Drag onto the timeline, or double-click to add at the end of V1.",
+  "es": "Arrastra a la línea de tiempo o haz doble clic para añadir al final de V1."
+ },
+ "Double-clique : la transition s'applique au début du clip sélectionné (sur la coupe avec le clip d'avant).": {
+  "en": "Double-click: the transition goes at the start of the selected clip (on the cut with the clip before).",
+  "es": "Doble clic: la transición se aplica al inicio del clip seleccionado (en el corte con el clip anterior)."
+ },
+ "Transitions": {
+  "en": "Transitions",
+  "es": "Transiciones"
+ },
+ "Titres": {
+  "en": "Titles",
+  "es": "Títulos"
+ },
+ "Intros StudioSpace": {
+  "en": "StudioSpace intros",
+  "es": "Intros StudioSpace"
+ },
+ "Fond de couleur / dégradé": {
+  "en": "Colour / gradient background",
+  "es": "Fondo de color / degradado"
+ },
+ "Double-clique : posé au curseur (titres sur V3, intros et fonds sur V1). Le texte, les couleurs et le logo se changent à droite.": {
+  "en": "Double-click: placed at the playhead (titles on V3, intros and backgrounds on V1). Text, colours and logo are changed on the right.",
+  "es": "Doble clic: se coloca en el cursor (títulos en V3, intros y fondos en V1). El texto, los colores y el logo se cambian a la derecha."
+ },
+ "Double-clique pour ajouter l'effet au clip sélectionné. Son dosage se règle à droite.": {
+  "en": "Double-click to add the effect to the selected clip. Its amount is set on the right.",
+  "es": "Doble clic para añadir el efecto al clip seleccionado. Su intensidad se ajusta a la derecha."
+ },
+ "Effets": {
+  "en": "Effects",
+  "es": "Efectos"
+ },
+ "Inspecteur": {
+  "en": "Inspector",
+  "es": "Inspector"
+ },
+ "Clique un clip sur la timeline pour régler sa position, sa vitesse, ses animations, sa transition et ses effets.": {
+  "en": "Click a clip on the timeline to set its position, speed, animations, transition and effects.",
+  "es": "Haz clic en un clip de la línea de tiempo para ajustar su posición, velocidad, animaciones, transición y efectos."
+ },
+ "Sous-texte": {
+  "en": "Subtext",
+  "es": "Subtexto"
+ },
+ "Logo de l'intro : choisir une image…": {
+  "en": "Intro logo: choose a picture…",
+  "es": "Logo de la intro: elegir una imagen…"
+ },
+ "Images": {
+  "en": "Picture",
+  "es": "Imagen"
+ },
+ "Animer du début à la fin du clip (Ken Burns)": {
+  "en": "Animate from start to end of the clip (Ken Burns)",
+  "es": "Animar del inicio al final del clip (Ken Burns)"
+ },
+ "Ces réglages = fin du mouvement": {
+  "en": "These settings = end of the move",
+  "es": "Estos ajustes = final del movimiento"
+ },
+ "Coche l'animation : les réglages ci-dessus deviennent le départ. Change-les puis clique « fin du mouvement ».": {
+  "en": "Tick the animation: the settings above become the start. Change them, then click \"end of the move\".",
+  "es": "Marca la animación: los ajustes de arriba pasan a ser el inicio. Cámbialos y haz clic en «final del movimiento»."
+ },
+ "Vitesse": {
+  "en": "Speed",
+  "es": "Velocidad"
+ },
+ "Lecture à l'envers": {
+  "en": "Play backwards",
+  "es": "Reproducir al revés"
+ },
+ "Ralenti fluide (images fondues)": {
+  "en": "Smooth slow motion (blended frames)",
+  "es": "Cámara lenta fluida (imágenes fundidas)"
+ },
+ "Animations": {
+  "en": "Animations",
+  "es": "Animaciones"
+ },
+ "Transition d'ouverture": {
+  "en": "Opening transition",
+  "es": "Transición de apertura"
+ },
+ "Coupe franche": {
+  "en": "Straight cut",
+  "es": "Corte seco"
+ },
+ "Effets du clip": {
+  "en": "Clip effects",
+  "es": "Efectos del clip"
+ },
+ "Dosage": {
+  "en": "Amount",
+  "es": "Intensidad"
+ },
+ "Looks cinéma": {
+  "en": "Cinema looks",
+  "es": "Looks de cine"
+ },
+ "Dosage du look": {
+  "en": "Look amount",
+  "es": "Intensidad del look"
+ },
+ "Voir": {
+  "en": "View",
+  "es": "Ver"
+ },
+ "Résultat": {
+  "en": "Result",
+  "es": "Resultado"
+ },
+ "Avant": {
+  "en": "Before",
+  "es": "Antes"
+ },
+ "Avant | Après": {
+  "en": "Before | After",
+  "es": "Antes | Después"
+ },
+ "Masque de la fenêtre": {
+  "en": "Window mask",
+  "es": "Máscara de la ventana"
+ },
+ "Programme complet": {
+  "en": "Full programme",
+  "es": "Programa completo"
+ },
+ "Nœuds": {
+  "en": "Nodes",
+  "es": "Nodos"
+ },
+ "1 Conversion": {
+  "en": "1 Conversion",
+  "es": "1 Conversión"
+ },
+ "2 Primaires": {
+  "en": "2 Primaries",
+  "es": "2 Primarias"
+ },
+ "3 Roues": {
+  "en": "3 Wheels",
+  "es": "3 Ruedas"
+ },
+ "4 Look": {
+  "en": "4 Look",
+  "es": "4 Look"
+ },
+ "5 Fenêtre": {
+  "en": "5 Window",
+  "es": "5 Ventana"
+ },
+ "6 Finition": {
+  "en": "6 Finish",
+  "es": "6 Acabado"
+ },
+ "Entrée Rec.709 de la caméra → lumière de scène → Log StudioSpace (courbe type LogC). Tout l'étalonnage se fait dans cet espace large, puis une émulation de tirage film ramène en Rec.709 pour la diffusion.": {
+  "en": "Camera Rec.709 input → scene light → StudioSpace Log (LogC-style curve). All grading happens in this wide space, then a film print emulation brings it back to Rec.709 for delivery.",
+  "es": "Entrada Rec.709 de la cámara → luz de escena → Log StudioSpace (curva tipo LogC). Toda la corrección se hace en este espacio amplio y luego una emulación de copia de película vuelve a Rec.709 para la difusión."
+ },
+ "Double-clique sur une roue pour la remettre à zéro.": {
+  "en": "Double-click a wheel to reset it.",
+  "es": "Haz doble clic en una rueda para ponerla a cero."
+ },
+ "Choisis un look dans la galerie à gauche et règle son dosage. Les 14 looks aventure : courbes teinte/saturation, protection de la peau, rendu pellicule.": {
+  "en": "Pick a look in the gallery on the left and set its amount. The 14 adventure looks: hue/saturation curves, skin protection, film rendering.",
+  "es": "Elige un look en la galería de la izquierda y ajusta su intensidad. Los 14 looks de aventura: curvas de tono/saturación, protección de la piel, acabado de película."
+ },
+ "Retirer le look": {
+  "en": "Remove the look",
+  "es": "Quitar el look"
+ },
+ "Ellipse": {
+  "en": "Ellipse",
+  "es": "Elipse"
+ },
+ "Rectangle": {
+  "en": "Rectangle",
+  "es": "Rectángulo"
+ },
+ "Dégradé": {
+  "en": "Gradient",
+  "es": "Degradado"
+ },
+ "Inverser (corriger autour de la forme)": {
+  "en": "Invert (correct around the shape)",
+  "es": "Invertir (corregir alrededor de la forma)"
+ },
+ "Déplace la forme dans l'image, tire le petit carré pour la taille. Exemples : ellipse inversée + exposition basse = vignette sur mesure ; dégradé en haut + exposition basse = ciel plus dense ; ellipse + flou inversé = arrière-plan flou.": {
+  "en": "Move the shape in the picture, drag the small square for its size. Examples: inverted ellipse + lower exposure = custom vignette; gradient at the top + lower exposure = denser sky; ellipse + inverted blur = blurred background.",
+  "es": "Mueve la forma en la imagen y arrastra el cuadradito para el tamaño. Ejemplos: elipse invertida + exposición baja = viñeta a medida; degradado arriba + exposición baja = cielo más denso; elipse + desenfoque invertido = fondo desenfocado."
+ },
+ "Finitions du look : ciel dégradé, lumière douce sur le visage, vignette, halo autour des lumières (halation), bloom et grain de film.": {
+  "en": "Look finishing: graduated sky, soft light on the face, vignette, halo around lights (halation), bloom and film grain.",
+  "es": "Acabados del look: cielo degradado, luz suave en el rostro, viñeta, halo alrededor de las luces (halation), bloom y grano de película."
+ },
+ "Force des finitions": {
+  "en": "Finish strength",
+  "es": "Fuerza de los acabados"
+ },
+ "Copier l'étalonnage": {
+  "en": "Copy grade",
+  "es": "Copiar corrección"
+ },
+ "Coller": {
+  "en": "Paste",
+  "es": "Pegar"
+ },
+ "Appliquer à tous les clips": {
+  "en": "Apply to all clips",
+  "es": "Aplicar a todos los clips"
+ },
+ "Étalonnage copié.": {
+  "en": "Grade copied.",
+  "es": "Corrección copiada."
+ },
+ "Pistes son": {
+  "en": "Sound tracks",
+  "es": "Pistas de sonido"
+ },
+ "A1 reçoit le son des vidéos. Pose une musique sur A2 et des voix ou bruitages sur A3. Les fondus se règlent à droite et se voient en jaune sur la timeline.": {
+  "en": "A1 gets the sound of the videos. Put music on A2 and voices or sound effects on A3. Fades are set on the right and shown in yellow on the timeline.",
+  "es": "A1 recibe el sonido de los vídeos. Pon música en A2 y voces o efectos en A3. Los fundidos se ajustan a la derecha y se ven en amarillo en la línea de tiempo."
+ },
+ "Format": {
+  "en": "Format",
+  "es": "Formato"
+ },
+ "16:9 YouTube": {
+  "en": "16:9 YouTube",
+  "es": "16:9 YouTube"
+ },
+ "9:16 Reels / TikTok": {
+  "en": "9:16 Reels / TikTok",
+  "es": "9:16 Reels / TikTok"
+ },
+ "1:1 carré": {
+  "en": "1:1 square",
+  "es": "1:1 cuadrado"
+ },
+ "4:5 Instagram": {
+  "en": "4:5 Instagram",
+  "es": "4:5 Instagram"
+ },
+ "Qualité": {
+  "en": "Quality",
+  "es": "Calidad"
+ },
+ "Images par seconde": {
+  "en": "Frames per second",
+  "es": "Imágenes por segundo"
+ },
+ "Nom du fichier": {
+  "en": "File name",
+  "es": "Nombre del archivo"
+ },
+ "Incruster les sous-titres dans l'image": {
+  "en": "Burn subtitles into the picture",
+  "es": "Incrustar los subtítulos en la imagen"
+ },
+ "Bandeau sombre": {
+  "en": "Dark band",
+  "es": "Banda oscura"
+ },
+ "Contour (sans fond)": {
+  "en": "Outline (no background)",
+  "es": "Contorno (sin fondo)"
+ },
+ "Importer des sous-titres (.srt)…": {
+  "en": "Import subtitles (.srt)…",
+  "es": "Importar subtítulos (.srt)…"
+ },
+ "Mon film": {
+  "en": "My film",
+  "es": "Mi película"
+ },
+ "%1 × %2 · %3 i/s · %4 · %5 sous-titres": {
+  "en": "%1 × %2 · %3 fps · %4 · %5 subtitles",
+  "es": "%1 × %2 · %3 i/s · %4 · %5 subtítulos"
+ },
+ "Sans titre": {
+  "en": "Untitled",
+  "es": "Sin título"
+ },
+ "%1 clips · durée %2": {
+  "en": "%1 clips · length %2",
+  "es": "%1 clips · duración %2"
+ },
+ "Intro": {
+  "en": "Intro",
+  "es": "Intro"
+ },
+ "Titre": {
+  "en": "Title",
+  "es": "Título"
+ },
+ "Fond de couleur": {
+  "en": "Colour background",
+  "es": "Fondo de color"
+ },
+ "Aucun look sur ce clip.": {
+  "en": "No look on this clip.",
+  "es": "Ningún look en este clip."
+ },
+ "Sélectionne un clip vidéo ou photo sur la timeline pour l'étalonner.": {
+  "en": "Select a video or photo clip on the timeline to grade it.",
+  "es": "Selecciona un clip de vídeo o foto en la línea de tiempo para corregirlo."
+ },
+ "Votre titre": {
+  "en": "Your title",
+  "es": "Tu título"
+ },
+ "StudioSpace présente": {
+  "en": "StudioSpace presents",
+  "es": "StudioSpace presenta"
+ },
+ "Le titre de votre film": {
+  "en": "Your film's title",
+  "es": "El título de tu película"
+ },
+ "Sélectionne d'abord le clip qui suit la coupe.": {
+  "en": "First select the clip after the cut.",
+  "es": "Primero selecciona el clip que sigue al corte."
+ },
+ "Sélectionne d'abord un clip.": {
+  "en": "Select a clip first.",
+  "es": "Primero selecciona un clip."
+ },
+ "Nouveau montage": {
+  "en": "New edit",
+  "es": "Nuevo montaje"
+ },
+ "Ouvrir un montage": {
+  "en": "Open an edit",
+  "es": "Abrir un montaje"
+ },
+ "Montage StudioSpace": {
+  "en": "StudioSpace edit",
+  "es": "Montaje StudioSpace"
+ },
+ "Ce fichier n'est pas un montage StudioSpace.": {
+  "en": "This file is not a StudioSpace edit.",
+  "es": "Este archivo no es un montaje StudioSpace."
+ },
+ "Enregistrer le montage": {
+  "en": "Save the edit",
+  "es": "Guardar el montaje"
+ },
+ "Montage enregistré.": {
+  "en": "Edit saved.",
+  "es": "Montaje guardado."
+ },
+ "Export en cours…": {
+  "en": "Exporting…",
+  "es": "Exportando…"
+ },
+ "Export : %1 % · %2× le temps réel · encore %3 s": {
+  "en": "Export: %1 % · %2× real time · %3 s left",
+  "es": "Exportación: %1 % · %2× tiempo real · faltan %3 s"
+ },
+ "Terminé en %1 s (%2× le temps réel, encodeur %3).<br>%4": {
+  "en": "Done in %1 s (%2× real time, encoder %3).<br>%4",
+  "es": "Terminado en %1 s (%2× tiempo real, codificador %3).<br>%4"
+ },
+ "L'export a échoué : %1": {
+  "en": "The export failed: %1",
+  "es": "La exportación falló: %1"
+ },
+ "Un export est en cours. L'annuler et fermer ?": {
+  "en": "An export is running. Cancel it and close?",
+  "es": "Hay una exportación en curso. ¿Cancelarla y cerrar?"
+ },
+ "Importe des vidéos dans « Médias », puis glisse-les sur la timeline.": {
+  "en": "Import videos in \"Media\", then drag them onto the timeline.",
+  "es": "Importa vídeos en «Medios» y arrástralos a la línea de tiempo."
+ },
+ "Fondu enchaîné": {
+  "en": "Cross dissolve",
+  "es": "Fundido encadenado"
+ },
+ "Fondu au noir": {
+  "en": "Dip to black",
+  "es": "Fundido a negro"
+ },
+ "Fondu au blanc": {
+  "en": "Dip to white",
+  "es": "Fundido a blanco"
+ },
+ "Flash lumineux": {
+  "en": "Light flash",
+  "es": "Destello"
+ },
+ "Brûlure de pellicule": {
+  "en": "Film burn",
+  "es": "Quemado de película"
+ },
+ "Fondu flou": {
+  "en": "Blur dissolve",
+  "es": "Fundido desenfocado"
+ },
+ "Volet vers la gauche": {
+  "en": "Wipe left",
+  "es": "Cortinilla a la izquierda"
+ },
+ "Volet vers la droite": {
+  "en": "Wipe right",
+  "es": "Cortinilla a la derecha"
+ },
+ "Volet vers le haut": {
+  "en": "Wipe up",
+  "es": "Cortinilla hacia arriba"
+ },
+ "Volet vers le bas": {
+  "en": "Wipe down",
+  "es": "Cortinilla hacia abajo"
+ },
+ "Glisser depuis la droite": {
+  "en": "Slide from the right",
+  "es": "Deslizar desde la derecha"
+ },
+ "Glisser depuis la gauche": {
+  "en": "Slide from the left",
+  "es": "Deslizar desde la izquierda"
+ },
+ "Glisser depuis le bas": {
+  "en": "Slide from the bottom",
+  "es": "Deslizar desde abajo"
+ },
+ "Pousser vers la gauche": {
+  "en": "Push left",
+  "es": "Empujar a la izquierda"
+ },
+ "Pousser vers la droite": {
+  "en": "Push right",
+  "es": "Empujar a la derecha"
+ },
+ "Pousser vers le haut": {
+  "en": "Push up",
+  "es": "Empujar hacia arriba"
+ },
+ "Iris (cercle)": {
+  "en": "Iris (circle)",
+  "es": "Iris (círculo)"
+ },
+ "Stores": {
+  "en": "Blinds",
+  "es": "Persianas"
+ },
+ "Aiguille d'horloge": {
+  "en": "Clock wipe",
+  "es": "Reloj"
+ },
+ "Losange": {
+  "en": "Diamond",
+  "es": "Rombo"
+ },
+ "Dissolution en grains": {
+  "en": "Grain dissolve",
+  "es": "Disolución en granos"
+ },
+ "Volet diagonal": {
+  "en": "Diagonal wipe",
+  "es": "Cortinilla diagonal"
+ },
+ "Flou": {
+  "en": "Blur",
+  "es": "Desenfoque"
+ },
+ "Netteté": {
+  "en": "Sharpen",
+  "es": "Nitidez"
+ },
+ "Sépia": {
+  "en": "Sepia",
+  "es": "Sepia"
+ },
+ "Lueur (glow)": {
+  "en": "Glow",
+  "es": "Resplandor (glow)"
+ },
+ "Grain de film": {
+  "en": "Film grain",
+  "es": "Grano de película"
+ },
+ "Bandes cinéma": {
+  "en": "Cinema bars",
+  "es": "Bandas de cine"
+ },
+ "Aberration chromatique": {
+  "en": "Chromatic aberration",
+  "es": "Aberración cromática"
+ },
+ "Caméra à l'épaule": {
+  "en": "Handheld camera",
+  "es": "Cámara en mano"
+ },
+ "Miroir": {
+  "en": "Mirror",
+  "es": "Espejo"
+ },
+ "Pixellisation": {
+  "en": "Pixelate",
+  "es": "Pixelado"
+ },
+ "Cassette VHS": {
+  "en": "VHS tape",
+  "es": "Cinta VHS"
+ },
+ "Fuite de lumière": {
+  "en": "Light leak",
+  "es": "Fuga de luz"
+ },
+ "Glisse depuis la gauche": {
+  "en": "Slides in from the left",
+  "es": "Entra desde la izquierda"
+ },
+ "Glisse depuis la droite": {
+  "en": "Slides in from the right",
+  "es": "Entra desde la derecha"
+ },
+ "Monte du bas": {
+  "en": "Rises from the bottom",
+  "es": "Sube desde abajo"
+ },
+ "Descend du haut": {
+  "en": "Drops from the top",
+  "es": "Baja desde arriba"
+ },
+ "Zoom (grandit)": {
+  "en": "Zoom (grows)",
+  "es": "Zoom (crece)"
+ },
+ "Zoom (rétrécit)": {
+  "en": "Zoom (shrinks)",
+  "es": "Zoom (se reduce)"
+ },
+ "Rebond": {
+  "en": "Bounce",
+  "es": "Rebote"
+ },
+ "Mise au point": {
+  "en": "Focus pull",
+  "es": "Enfoque"
+ },
+ "Cinéma (lettres espacées)": {
+  "en": "Cinema (spaced letters)",
+  "es": "Cine (letras espaciadas)"
+ },
+ "Bandeau dégradé": {
+  "en": "Gradient lower third",
+  "es": "Rótulo degradado"
+ },
+ "Pastille": {
+  "en": "Pill",
+  "es": "Píldora"
+ },
+ "Grand titre centré": {
+  "en": "Big centred title",
+  "es": "Gran título centrado"
+ },
+ "Chapitre": {
+  "en": "Chapter",
+  "es": "Capítulo"
+ },
+ "Citation": {
+  "en": "Quote",
+  "es": "Cita"
+ },
+ "Générique de fin": {
+  "en": "End credits",
+  "es": "Créditos finales"
+ },
+ "Logo dans la lumière": {
+  "en": "Logo in the light",
+  "es": "Logo en la luz"
+ },
+ "Titre cinéma": {
+  "en": "Cinema title",
+  "es": "Título de cine"
+ },
+ "Dégradé StudioSpace": {
+  "en": "StudioSpace gradient",
+  "es": "Degradado StudioSpace"
+ },
+ "Compte à rebours": {
+  "en": "Countdown",
+  "es": "Cuenta atrás"
+ },
+ "Lignes qui se croisent": {
+  "en": "Crossing lines",
+  "es": "Líneas que se cruzan"
+ },
+ "Couleur 1": {
+  "en": "Colour 1",
+  "es": "Color 1"
+ },
+ "Couleur 2": {
+  "en": "Colour 2",
+  "es": "Color 2"
+ },
+ "Position X": {
+  "en": "Position X",
+  "es": "Posición X"
+ },
+ "Position Y": {
+  "en": "Position Y",
+  "es": "Posición Y"
+ },
+ "Opacité": {
+  "en": "Opacity",
+  "es": "Opacidad"
+ },
+ "Tons moyens": {
+  "en": "Midtones",
+  "es": "Medios tonos"
+ },
+ "Lumières": {
+  "en": "Highlights",
+  "es": "Luces"
+ },
+ "Douceur": {
+  "en": "Softness",
+  "es": "Suavidad"
+ },
+ "Angle": {
+  "en": "Angle",
+  "es": "Ángulo"
+ },
+ "Chaleur": {
+  "en": "Warmth",
+  "es": "Calidez"
+ },
+ "720p": {
+  "en": "720p",
+  "es": "720p"
+ },
+ "1080p (HD)": {
+  "en": "1080p (HD)",
+  "es": "1080p (HD)"
+ },
+ "1440p (2K)": {
+  "en": "1440p (2K)",
+  "es": "1440p (2K)"
+ },
+ "2160p (4K)": {
+  "en": "2160p (4K)",
+  "es": "2160p (4K)"
  }
 }

@@ -1,0 +1,2200 @@
+#include "studiomontage.h"
+#include "colorwheel.h"
+#include "i18n.h"
+#include "theme.h"
+#include "core/appsettings.h"
+#include "core/cinelut.h"
+#include "core/montage.h"
+#include "core/edit/editexport.h"
+#include "core/edit/editrender.h"
+#include "miniaudio.h"
+#include <obs.h>
+#include <QApplication>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QCloseEvent>
+#include <QColorDialog>
+#include <QComboBox>
+#include <QDesktopServices>
+#include <QDir>
+#include <QDoubleSpinBox>
+#include <QDrag>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QFileDialog>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QKeyEvent>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QMimeData>
+#include <QPainter>
+#include <QProgressBar>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QScrollArea>
+#include <QSlider>
+#include <QStackedWidget>
+#include <QStandardPaths>
+#include <QTabWidget>
+#include <QTextStream>
+#include <QTimer>
+#include <QUrl>
+#include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
+#include <thread>
+
+using namespace edit;
+
+namespace {
+
+QString tc(qint64 ms, double fps)
+{
+	ms = std::max<qint64>(0, ms);
+	const qint64 s = ms / 1000;
+	const int f = int((ms % 1000) * fps / 1000);
+	return QString("%1:%2:%3:%4")
+		.arg(s / 3600, 2, 10, QChar('0'))
+		.arg(s / 60 % 60, 2, 10, QChar('0'))
+		.arg(s % 60, 2, 10, QChar('0'))
+		.arg(f, 2, 10, QChar('0'));
+}
+
+QPushButton *pill(const QString &text, const char *name = "pill")
+{
+	auto *b = new QPushButton(text);
+	b->setObjectName(name);
+	b->setCursor(Qt::PointingHandCursor);
+	b->setFocusPolicy(Qt::NoFocus);
+	return b;
+}
+
+QLabel *section(const QString &text)
+{
+	auto *l = new QLabel(text);
+	l->setStyleSheet("font-family: 'Sora'; font-weight: 600; font-size: 13px; color: #7EA6FF; margin-top: 8px;");
+	return l;
+}
+
+QLabel *hint(const QString &text)
+{
+	auto *l = new QLabel(text);
+	l->setWordWrap(true);
+	l->setStyleSheet("color: #8A95C9; font-size: 12px;");
+	return l;
+}
+
+QSlider *slider(int min, int max, int value = 0)
+{
+	auto *s = new QSlider(Qt::Horizontal);
+	s->setRange(min, max);
+	s->setValue(value);
+	s->setFocusPolicy(Qt::NoFocus);
+	return s;
+}
+
+QDoubleSpinBox *spin(double min, double max, double step, int decimals, const QString &suffix = QString())
+{
+	auto *s = new QDoubleSpinBox;
+	s->setRange(min, max);
+	s->setSingleStep(step);
+	s->setDecimals(decimals);
+	s->setSuffix(suffix);
+	s->setKeyboardTracking(false);
+	return s;
+}
+
+QWidget *scrollWrap(QWidget *inner)
+{
+	auto *sa = new QScrollArea;
+	// Panels have a fixed width: let the content follow it instead of overflowing.
+	if (inner->layout())
+		inner->layout()->setSizeConstraint(QLayout::SetNoConstraint);
+	inner->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	sa->setWidget(inner);
+	sa->setWidgetResizable(true);
+	sa->setFrameShape(QFrame::NoFrame);
+	sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	sa->setStyleSheet("QScrollArea { background: transparent; } QScrollArea > QWidget > QWidget { background: transparent; }");
+	return sa;
+}
+
+QString projectsFolder()
+{
+	const QString d = appsettings::folder() + "/montages";
+	QDir().mkpath(d);
+	return d;
+}
+
+QVector<SubLine> readSrt(const QString &path)
+{
+	QVector<SubLine> out;
+	QFile f(path);
+	if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
+		return out;
+	const QString all = QString::fromUtf8(f.readAll());
+	static const QRegularExpression block(R"((\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)\s*\n([\s\S]*?)(?:\n\s*\n|$))");
+	auto it = block.globalMatch(all);
+	while (it.hasNext()) {
+		const auto m = it.next();
+		auto ms = [&](int i) {
+			return m.captured(i).toLongLong() * 3600000 + m.captured(i + 1).toLongLong() * 60000 +
+			       m.captured(i + 2).toLongLong() * 1000 + m.captured(i + 3).leftJustified(3, '0').left(3).toLongLong();
+		};
+		out.push_back({ms(1), ms(5), m.captured(9).trimmed()});
+	}
+	return out;
+}
+
+} // namespace
+
+// --- Preview sound (miniaudio) -------------------------------------------------------------
+
+struct StudioMontage::AudioOut {
+	ma_device device{};
+	bool ok = false;
+	std::mutex mx;
+	Project project;
+	AudioMix mix;
+	std::atomic<qint64> samples{0}; // played since start
+	qint64 startMs = 0;
+	std::atomic<bool> playing{false};
+
+	static void callback(ma_device *d, void *out, const void *, ma_uint32 frames)
+	{
+		auto *self = static_cast<AudioOut *>(d->pUserData);
+		float *o = static_cast<float *>(out);
+		if (!self->playing) {
+			std::fill(o, o + frames * 2, 0.f);
+			return;
+		}
+		std::lock_guard<std::mutex> lock(self->mx);
+		const qint64 at = self->startMs + qint64(self->samples * 1000.0 / 48000.0);
+		self->mix.mix(self->project, at, int(frames), o);
+		self->samples += frames;
+	}
+	AudioOut()
+	{
+		ma_device_config cfg = ma_device_config_init(ma_device_type_playback);
+		cfg.playback.format = ma_format_f32;
+		cfg.playback.channels = 2;
+		cfg.sampleRate = 48000;
+		cfg.dataCallback = callback;
+		cfg.pUserData = this;
+		ok = ma_device_init(nullptr, &cfg, &device) == MA_SUCCESS;
+	}
+	~AudioOut()
+	{
+		if (ok)
+			ma_device_uninit(&device);
+	}
+	void start(const Project &p, qint64 ms)
+	{
+		if (!ok)
+			return;
+		{
+			std::lock_guard<std::mutex> lock(mx);
+			project = p;
+			startMs = ms;
+			samples = 0;
+		}
+		playing = true;
+		ma_device_start(&device);
+	}
+	void stop()
+	{
+		playing = false;
+		if (ok)
+			ma_device_stop(&device);
+	}
+	qint64 positionMs() const { return startMs + qint64(samples * 1000.0 / 48000.0); }
+};
+
+// --- Window ----------------------------------------------------------------------------------
+
+StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDialog(parent)
+{
+	setWindowTitle(T("StudioSpace · Studio de montage"));
+	setWindowFlag(Qt::WindowMaximizeButtonHint);
+	resize(1560, 940);
+	setStyleSheet(theme::styleSheet() +
+		"QDialog { background: #070B24; }"
+		"QLabel { color: #C9D3FF; }"
+		"QPushButton#pill { background: #142060; border: none; border-radius: 13px; padding: 6px 12px; color: #fff; font-weight: 600; }"
+		"QPushButton#pill:hover { background: #1A2A7A; }"
+		"QPushButton#pill:checked { background: #1A5BFF; }"
+		"QScrollBar:vertical { background: transparent; width: 8px; }"
+		"QScrollBar::handle:vertical { background: rgba(126,166,255,0.35); border-radius: 4px; min-height: 30px; }"
+		"QScrollBar::add-line, QScrollBar::sub-line { height: 0; }"
+		"QListWidget { background: #0b1233; border: none; border-radius: 10px; }"
+		"QListWidget::item { color: white; border-radius: 6px; padding: 3px; }"
+		"QListWidget::item:selected { background: #1A5BFF; }"
+		"QComboBox, QDoubleSpinBox, QLineEdit { background: #0D1846; border: 1px solid rgba(126,166,255,0.35); border-radius: 8px; padding: 4px 8px; color: white; }"
+		"QComboBox QAbstractItemView { background: #0D1846; color: white; selection-background-color: #1A5BFF; }"
+		"QCheckBox { color: white; }"
+		"QTabWidget::pane { border: none; }"
+		"QTabBar::tab { background: transparent; color: #8A95C9; padding: 6px 10px; font-weight: 600; }"
+		"QTabBar::tab:selected { color: white; border-bottom: 2px solid #1A5BFF; }"
+		"QProgressBar { background: #0D1846; border: none; border-radius: 6px; height: 12px; text-align: center; color: white; }"
+		"QProgressBar::chunk { background: #1A5BFF; border-radius: 6px; }");
+
+	m_clock = new QElapsedTimer;
+	m_worker = new ViewerWorker;
+	m_worker->moveToThread(&m_thread);
+	connect(&m_thread, &QThread::finished, m_worker, &QObject::deleteLater);
+	m_thread.start();
+	m_audio = std::make_unique<AudioOut>();
+
+	auto *root = new QVBoxLayout(this);
+	root->setContentsMargins(12, 10, 12, 10);
+	root->setSpacing(8);
+	root->addWidget(buildHeader());
+
+	// Middle: left panel | viewer | right panel.
+	auto *mid = new QHBoxLayout;
+	mid->setSpacing(10);
+	m_left = new QStackedWidget;
+	m_left->setFixedWidth(320);
+	m_right = new QStackedWidget;
+	m_right->setFixedWidth(360);
+
+	auto *centre = new QVBoxLayout;
+	m_viewer = new StudioViewer;
+	centre->addWidget(m_viewer, 1);
+	auto *transport = new QHBoxLayout;
+	auto *toStart = pill(QStringLiteral("⏮"));
+	auto *back = pill(QStringLiteral("◀︎"));
+	m_playBtn = pill(QStringLiteral("▶"));
+	m_playBtn->setMinimumWidth(56);
+	auto *fwd = pill(QStringLiteral("▶︎▶︎"));
+	auto *toEnd = pill(QStringLiteral("⏭"));
+	m_time = new QLabel;
+	m_time->setStyleSheet("font-family: 'Sora'; font-size: 16px; font-weight: 600; color: white;");
+	transport->addStretch();
+	for (QWidget *w : {static_cast<QWidget *>(toStart), static_cast<QWidget *>(back), static_cast<QWidget *>(m_playBtn),
+			   static_cast<QWidget *>(fwd), static_cast<QWidget *>(toEnd)})
+		transport->addWidget(w);
+	transport->addSpacing(16);
+	transport->addWidget(m_time);
+	transport->addStretch();
+	centre->addLayout(transport);
+	connect(toStart, &QPushButton::clicked, this, [this] { setPlayhead(0); });
+	connect(toEnd, &QPushButton::clicked, this, [this] { setPlayhead(m_p.duration()); });
+	connect(back, &QPushButton::clicked, this, [this] { setPlayhead(m_ms - qint64(1000 / m_p.fps)); });
+	connect(fwd, &QPushButton::clicked, this, [this] { setPlayhead(m_ms + qint64(1000 / m_p.fps)); });
+	connect(m_playBtn, &QPushButton::clicked, this, &StudioMontage::togglePlay);
+	connect(m_viewer, &StudioViewer::wheelTime, this, [this](int f) { setPlayhead(m_ms + qint64(f * 1000 / m_p.fps)); });
+	connect(m_viewer, &StudioViewer::windowMoved, this, [this] {
+		if (Clip *c = sel()) {
+			Q_UNUSED(c);
+			m_dirty = true;
+			refreshColor();
+			requestFrame();
+		}
+	});
+
+	mid->addWidget(m_left);
+	mid->addLayout(centre, 1);
+	mid->addWidget(m_right);
+	root->addLayout(mid, 3);
+
+	// Timeline with its tools.
+	m_timelineBox = new QWidget;
+	auto *tl = new QVBoxLayout(m_timelineBox);
+	tl->setContentsMargins(0, 0, 0, 0);
+	tl->setSpacing(4);
+	auto *tools = new QHBoxLayout;
+	auto *selectBtn = pill(T("Sélection (A)"));
+	m_bladeBtn = pill(T("Lame (B)"));
+	selectBtn->setCheckable(true);
+	m_bladeBtn->setCheckable(true);
+	selectBtn->setChecked(true);
+	auto *toolGroup = new QButtonGroup(this);
+	toolGroup->addButton(selectBtn);
+	toolGroup->addButton(m_bladeBtn);
+	auto *cutHere = pill(T("Couper au curseur (Ctrl+B)"));
+	auto *del = pill(T("Supprimer"));
+	auto *ripple = pill(T("Supprimer et raccorder"));
+	auto *undoBtn = pill(QStringLiteral("↶"));
+	auto *redoBtn = pill(QStringLiteral("↷"));
+	auto *zin = pill(QStringLiteral("＋"));
+	auto *zout = pill(QStringLiteral("－"));
+	m_status = new QLabel;
+	m_status->setStyleSheet("color: #8A95C9;");
+	for (QPushButton *b : {selectBtn, m_bladeBtn, cutHere, del, ripple, undoBtn, redoBtn})
+		tools->addWidget(b);
+	tools->addStretch();
+	tools->addWidget(m_status);
+	tools->addSpacing(10);
+	tools->addWidget(zout);
+	tools->addWidget(zin);
+	tl->addLayout(tools);
+	m_timeline = new StudioTimeline(this);
+	tl->addWidget(m_timeline, 1);
+	root->addWidget(m_timelineBox, 2);
+	connect(selectBtn, &QPushButton::clicked, this, [this] { m_timeline->setBlade(false); });
+	connect(m_bladeBtn, &QPushButton::clicked, this, [this] { m_timeline->setBlade(true); });
+	connect(cutHere, &QPushButton::clicked, this, &StudioMontage::bladeAtPlayhead);
+	connect(del, &QPushButton::clicked, this, [this] { deleteSelected(false); });
+	connect(ripple, &QPushButton::clicked, this, [this] { deleteSelected(true); });
+	connect(undoBtn, &QPushButton::clicked, this, &StudioMontage::undo);
+	connect(redoBtn, &QPushButton::clicked, this, &StudioMontage::redo);
+	connect(zin, &QPushButton::clicked, this, [this] { m_timeline->zoomBy(1.4); });
+	connect(zout, &QPushButton::clicked, this, [this] { m_timeline->zoomBy(1 / 1.4); });
+
+	// Pages.
+	m_left->addWidget(buildMediaPage());
+	m_left->addWidget(buildEditPanel());
+	m_left->addWidget(buildColorPanel());
+	m_left->addWidget(buildSoundPanel());
+	m_left->addWidget(buildExportPage());
+	m_right->addWidget([this] {
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		l->addWidget(section(T("Média sélectionné")));
+		m_mediaInfo = hint(T("Clique un média pour le voir."));
+		l->addWidget(m_mediaInfo);
+		for (int t = 0; t < kVideoTracks; ++t) {
+			auto *b = pill(T("Ajouter sur V%1").arg(t + 1));
+			connect(b, &QPushButton::clicked, this, [this, t] {
+				if (!m_bin->currentItem())
+					return;
+				snapshot();
+				const QString id = m_bin->currentItem()->data(Qt::UserRole).toString();
+				const Media *m = m_p.mediaById(id);
+				const int track = m && m->kind == Media::Audio ? kVideoTracks + t : t;
+				select(m_p.addToTimeline(id, track, -1));
+				changed();
+			});
+			l->addWidget(b);
+		}
+		l->addStretch();
+		return w;
+	}());
+	m_right->addWidget(buildInspector());
+	m_right->addWidget(buildColorNodes());
+	m_right->addWidget([this] {
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		l->addWidget(section(T("Son du clip")));
+		m_soundInfo = hint(T("Sélectionne un clip son (A1 à A3) ou une vidéo."));
+		l->addWidget(m_soundInfo);
+		auto *f = new QFormLayout;
+		m_volume = slider(0, 200, 100);
+		m_fadeIn = spin(0, 10, 0.1, 1, " s");
+		m_fadeOut = spin(0, 10, 0.1, 1, " s");
+		m_mute = new QCheckBox(T("Couper le son de ce clip"));
+		f->addRow(T("Volume"), m_volume);
+		f->addRow(T("Fondu d'entrée"), m_fadeIn);
+		f->addRow(T("Fondu de sortie"), m_fadeOut);
+		l->addLayout(f);
+		l->addWidget(m_mute);
+		l->addWidget(hint(T("Le ralenti et l'accéléré changent aussi la hauteur du son, comme une bande. Pour un ralenti, coupe souvent le son et pose une musique sur A2.")));
+		l->addStretch();
+		auto apply = [this] {
+			if (m_syncing)
+				return;
+			Clip *c = sel();
+			if (!c)
+				return;
+			snapshot();
+			// A video clip edits its linked sound.
+			for (Clip &o : m_p.clips)
+				if ((o.id == c->id || (!c->link.isEmpty() && o.link == c->link)) && isAudioTrack(o.track)) {
+					o.volume = m_volume->value() / 100.0;
+					o.fadeIn = qint64(m_fadeIn->value() * 1000);
+					o.fadeOut = qint64(m_fadeOut->value() * 1000);
+					o.muted = m_mute->isChecked();
+				}
+			changed(false);
+		};
+		connect(m_volume, &QSlider::valueChanged, this, apply);
+		connect(m_fadeIn, &QDoubleSpinBox::valueChanged, this, apply);
+		connect(m_fadeOut, &QDoubleSpinBox::valueChanged, this, apply);
+		connect(m_mute, &QCheckBox::toggled, this, apply);
+		return w;
+	}());
+	m_right->addWidget([this] {
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		l->addWidget(section(T("Export")));
+		m_exportInfo = hint(QString());
+		l->addWidget(m_exportInfo);
+		m_progress = new QProgressBar;
+		m_progress->setRange(0, 1000);
+		m_progress->setValue(0);
+		l->addWidget(m_progress);
+		m_exportBtn = pill(T("Exporter le film"), "autoButton");
+		m_cancelBtn = pill(T("Annuler"));
+		m_cancelBtn->setEnabled(false);
+		l->addWidget(m_exportBtn);
+		l->addWidget(m_cancelBtn);
+		auto *open = pill(T("Ouvrir le dossier des exports"));
+		l->addWidget(open);
+		l->addStretch();
+		connect(m_exportBtn, &QPushButton::clicked, this, &StudioMontage::startExport);
+		connect(m_cancelBtn, &QPushButton::clicked, this, [this] { m_cancel = true; });
+		connect(open, &QPushButton::clicked, this, [] {
+			const QString d = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/StudioSpace";
+			QDir().mkpath(d);
+			QDesktopServices::openUrl(QUrl::fromLocalFile(d));
+		});
+		return w;
+	}());
+
+	// Page bar (bottom), as in DaVinci Resolve.
+	auto *bar = new QHBoxLayout;
+	bar->addStretch();
+	m_pages = new QButtonGroup(this);
+	const QStringList names = {T("Médias"), T("Montage"), T("Couleur"), T("Son"), T("Export")};
+	for (int i = 0; i < names.size(); ++i) {
+		auto *b = pill(names[i], "tab");
+		b->setCheckable(true);
+		b->setMinimumWidth(110);
+		m_pages->addButton(b, i);
+		bar->addWidget(b);
+	}
+	bar->addStretch();
+	root->addLayout(bar);
+	connect(m_pages, &QButtonGroup::idClicked, this, &StudioMontage::showPage);
+
+	connect(m_worker, &ViewerWorker::ready, this, [this](QImage img, qint64) { m_viewer->setImage(img); });
+	m_timer = new QTimer(this);
+	m_timer->setInterval(15);
+	connect(m_timer, &QTimer::timeout, this, &StudioMontage::tick);
+	auto *autosave = new QTimer(this);
+	autosave->setInterval(20000);
+	connect(autosave, &QTimer::timeout, this, &StudioMontage::autoSave);
+	autosave->start();
+
+	// The last project, or a new one that follows the live settings.
+	QString file = projectFile;
+	if (file.isEmpty())
+		file = appsettings::get("montage/dernier").toString();
+	bool ok = false;
+	if (!file.isEmpty() && QFileInfo::exists(file))
+		m_p = Project::load(file, &ok);
+	if (ok)
+		m_file = file;
+	else
+		newProject();
+	m_pages->button(1)->setChecked(true);
+	showPage(1);
+	changed();
+}
+
+StudioMontage::~StudioMontage()
+{
+	m_cancel = true;
+	m_audio->stop();
+	m_thread.quit();
+	m_thread.wait();
+	delete m_clock;
+}
+
+QWidget *StudioMontage::buildHeader()
+{
+	auto *w = new QWidget;
+	auto *l = new QHBoxLayout(w);
+	l->setContentsMargins(0, 0, 0, 0);
+	auto *logo = new QLabel;
+	logo->setPixmap(QPixmap(":/images/logo_bleu_texteblanc_capsule.png").scaledToHeight(28, Qt::SmoothTransformation));
+	l->addWidget(logo);
+	m_title = new QLabel;
+	m_title->setStyleSheet("font-family: 'Sora'; font-size: 16px; font-weight: 600; color: white; margin-left: 10px;");
+	l->addWidget(m_title);
+	l->addStretch();
+	auto *nouveau = pill(T("Nouveau"));
+	auto *ouvrir = pill(T("Ouvrir…"));
+	auto *enreg = pill(T("Enregistrer"));
+	auto *enregSous = pill(T("Enregistrer sous…"));
+	for (QPushButton *b : {nouveau, ouvrir, enreg, enregSous})
+		l->addWidget(b);
+	connect(nouveau, &QPushButton::clicked, this, [this] {
+		saveProject();
+		newProject();
+		changed();
+	});
+	connect(ouvrir, &QPushButton::clicked, this, &StudioMontage::openProject);
+	connect(enreg, &QPushButton::clicked, this, [this] { saveProject(); });
+	connect(enregSous, &QPushButton::clicked, this, [this] { saveProject(true); });
+	return w;
+}
+
+// --- Médias page -----------------------------------------------------------------------------
+
+QWidget *StudioMontage::buildMediaPage()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->setContentsMargins(0, 0, 0, 0);
+	l->addWidget(section(T("Bibliothèque de médias")));
+	auto *row = new QHBoxLayout;
+	auto *imp = pill(T("Importer…"));
+	auto *rec = pill(T("Derniers enregistrements"));
+	row->addWidget(imp);
+	row->addWidget(rec);
+	l->addLayout(row);
+	m_bin = new QListWidget;
+	m_bin->setViewMode(QListView::IconMode);
+	m_bin->setIconSize(QSize(132, 74));
+	m_bin->setGridSize(QSize(142, 104));
+	m_bin->setResizeMode(QListView::Adjust);
+	m_bin->setMovement(QListView::Static);
+	m_bin->setDragEnabled(true);
+	m_bin->setWordWrap(true);
+	l->addWidget(m_bin, 1);
+	l->addWidget(hint(T("Glisse un média sur la timeline, ou dépose des fichiers de l'ordinateur ici. Vidéos, sons et images de toute sorte.")));
+	connect(imp, &QPushButton::clicked, this, [this] {
+		const QStringList files = QFileDialog::getOpenFileNames(this, T("Importer des médias"), QString(),
+			T("Médias") + " (*.mp4 *.mov *.mkv *.avi *.m4v *.webm *.mts *.mxf *.flv *.mp3 *.wav *.m4a *.aac *.flac *.ogg *.png *.jpg *.jpeg *.webp *.heic *.tif *.tiff *.bmp *.gif);;" + T("Tous les fichiers") + " (*)");
+		importFiles(files);
+	});
+	connect(rec, &QPushButton::clicked, this, [this] {
+		const QString folder = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation);
+		QStringList files = Montage::recentFiles(folder);
+		if (files.isEmpty())
+			files = Montage::recentFiles(folder + "/StudioSpace");
+		if (files.isEmpty()) {
+			m_status->setText(T("Aucun enregistrement trouvé dans le dossier Vidéos."));
+			return;
+		}
+		importFiles(files.mid(0, 8));
+	});
+	connect(m_bin, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *it) {
+		if (!it)
+			return;
+		const Media *m = m_p.mediaById(it->data(Qt::UserRole).toString());
+		if (!m)
+			return;
+		QString info = QString("<b>%1</b><br>").arg(m->name().toHtmlEscaped());
+		if (m->kind != Media::Audio && m->width > 0)
+			info += QString("%1 × %2").arg(m->width).arg(m->height);
+		if (m->fps > 0)
+			info += QString(" · %1 i/s").arg(m->fps, 0, 'f', 2);
+		if (m->durationMs > 0)
+			info += QString("<br>%1").arg(tc(m->durationMs, 30).mid(3, 5));
+		info += "<br>" + (m->kind == Media::Image ? T("Image") : m->kind == Media::Audio ? T("Son") : m->hasAudio ? T("Vidéo avec son") : T("Vidéo"));
+		m_mediaInfo->setText(info);
+		m_viewer->setImage(edit::Renderer().mediaFrame(*m, std::min<qint64>(1000, m->durationMs / 3), 1280, 720));
+	});
+	// Drag from the bin: the media id.
+	m_bin->setDragDropMode(QAbstractItemView::DragOnly);
+	m_bin->installEventFilter(this);
+	connect(m_bin, &QListWidget::itemPressed, this, [this](QListWidgetItem *it) {
+		if (!(QApplication::mouseButtons() & Qt::LeftButton))
+			return;
+		auto *drag = new QDrag(m_bin);
+		auto *mime = new QMimeData;
+		mime->setData("application/x-studiospace-media", it->data(Qt::UserRole).toString().toUtf8());
+		drag->setMimeData(mime);
+		drag->setPixmap(it->icon().pixmap(96, 54));
+		drag->exec(Qt::CopyAction);
+	});
+	return w;
+}
+
+void StudioMontage::importFiles(const QStringList &files, int track, qint64 at)
+{
+	if (files.isEmpty())
+		return;
+	snapshot();
+	QStringList bad;
+	QString last;
+	for (const QString &f : files) {
+		QString err;
+		const QString id = m_p.importMedia(f, &err);
+		if (id.isEmpty()) {
+			bad << QFileInfo(f).fileName();
+			continue;
+		}
+		if (track >= 0) {
+			last = m_p.addToTimeline(id, track, at);
+			// Subtitles of a StudioSpace recording come along.
+			const QString srt = QFileInfo(f).path() + "/" + QFileInfo(f).completeBaseName() + ".srt";
+			if (QFileInfo::exists(srt))
+				if (const Clip *c = m_p.clipById(last))
+					for (const SubLine &s : readSrt(srt))
+						if (s.b > c->in && s.a < c->out)
+							m_p.subtitles.push_back({c->start + qint64((std::max(s.a, c->in) - c->in) / c->speed),
+										 c->start + qint64((std::min(s.b, c->out) - c->in) / c->speed), s.text});
+			if (const Clip *c = m_p.clipById(last))
+				at = c->end();
+		}
+	}
+	if (!last.isEmpty())
+		select(last);
+	if (!bad.isEmpty())
+		m_status->setText(T("Illisible : %1").arg(bad.join(", ")));
+	changed();
+}
+
+void StudioMontage::refreshBin()
+{
+	for (QListWidget *list : {m_bin, m_binSmall}) {
+		if (!list)
+			continue;
+		const QString cur = list->currentItem() ? list->currentItem()->data(Qt::UserRole).toString() : QString();
+		list->clear();
+		for (const Media &m : m_p.media) {
+			auto *it = new QListWidgetItem(QIcon(QPixmap::fromImage(thumbnail(m.id))), m.name());
+			it->setData(Qt::UserRole, m.id);
+			it->setToolTip(m.path);
+			list->addItem(it);
+			if (m.id == cur)
+				list->setCurrentItem(it);
+		}
+	}
+}
+
+QImage StudioMontage::thumbnail(const QString &mediaId)
+{
+	auto it = m_thumbs.find(mediaId);
+	if (it != m_thumbs.end())
+		return it.value();
+	const Media *m = m_p.mediaById(mediaId);
+	QImage img(160, 90, QImage::Format_RGB32);
+	img.fill(QColor("#14532d"));
+	if (m && m->kind != Media::Audio) {
+		const QImage f = edit::Renderer().mediaFrame(*m, std::min<qint64>(1000, m->durationMs / 3), 160, 90);
+		if (!f.isNull()) {
+			img.fill(Qt::black);
+			QPainter p(&img);
+			p.drawImage((160 - f.width()) / 2, (90 - f.height()) / 2, f);
+		}
+	} else {
+		QPainter p(&img);
+		p.setPen(QPen(QColor(255, 255, 255, 140), 2));
+		for (int x = 8; x < 152; x += 5) {
+			const int h = int(8 + 26 * std::abs(std::sin(x * 0.4) * std::cos(x * 0.09)));
+			p.drawLine(x, 45 - h, x, 45 + h);
+		}
+	}
+	m_thumbs.insert(mediaId, img);
+	return img;
+}
+
+// --- Montage page ------------------------------------------------------------------------------
+
+QWidget *StudioMontage::buildEditPanel()
+{
+	auto *tabs = new QTabWidget;
+	// Media (small bin).
+	{
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		m_binSmall = new QListWidget;
+		m_binSmall->setViewMode(QListView::IconMode);
+		m_binSmall->setIconSize(QSize(120, 68));
+		m_binSmall->setGridSize(QSize(132, 96));
+		m_binSmall->setResizeMode(QListView::Adjust);
+		m_binSmall->setMovement(QListView::Static);
+		m_binSmall->setWordWrap(true);
+		l->addWidget(m_binSmall);
+		l->addWidget(hint(T("Glisse sur la timeline, ou double-clique pour ajouter à la fin de V1.")));
+		connect(m_binSmall, &QListWidget::itemPressed, this, [this](QListWidgetItem *it) {
+			auto *drag = new QDrag(m_binSmall);
+			auto *mime = new QMimeData;
+			mime->setData("application/x-studiospace-media", it->data(Qt::UserRole).toString().toUtf8());
+			drag->setMimeData(mime);
+			drag->setPixmap(it->icon().pixmap(96, 54));
+			drag->exec(Qt::CopyAction);
+		});
+		connect(m_binSmall, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) {
+			snapshot();
+			select(m_p.addToTimeline(it->data(Qt::UserRole).toString(), 0, -1));
+			changed();
+		});
+		tabs->addTab(w, T("Médias"));
+	}
+	// Transitions.
+	{
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		auto *list = new QListWidget;
+		for (const Named &n : transitionIds()) {
+			auto *it = new QListWidgetItem(T(n.name));
+			it->setData(Qt::UserRole, n.id);
+			list->addItem(it);
+		}
+		l->addWidget(list);
+		l->addWidget(hint(T("Double-clique : la transition s'applique au début du clip sélectionné (sur la coupe avec le clip d'avant).")));
+		connect(list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) { applyTransition(it->data(Qt::UserRole).toString()); });
+		tabs->addTab(w, T("Transitions"));
+	}
+	// Titles and intros.
+	{
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		l->addWidget(section(T("Titres")));
+		auto *titles = new QListWidget;
+		for (const Named &n : titleStyles()) {
+			auto *it = new QListWidgetItem(T(n.name));
+			it->setData(Qt::UserRole, n.id);
+			titles->addItem(it);
+		}
+		l->addWidget(titles, 1);
+		l->addWidget(section(T("Intros StudioSpace")));
+		auto *intros = new QListWidget;
+		for (const Named &n : introTemplates()) {
+			auto *it = new QListWidgetItem(T(n.name));
+			it->setData(Qt::UserRole, n.id);
+			intros->addItem(it);
+		}
+		l->addWidget(intros, 1);
+		auto *plate = pill(T("Fond de couleur / dégradé"));
+		l->addWidget(plate);
+		l->addWidget(hint(T("Double-clique : posé au curseur (titres sur V3, intros et fonds sur V1). Le texte, les couleurs et le logo se changent à droite.")));
+		connect(titles, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) { addGenerated("titre", it->data(Qt::UserRole).toString()); });
+		connect(intros, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) { addGenerated("intro", it->data(Qt::UserRole).toString()); });
+		connect(plate, &QPushButton::clicked, this, [this] { addGenerated("couleur", "degrade"); });
+		tabs->addTab(w, T("Titres"));
+	}
+	// Effects.
+	{
+		auto *w = new QWidget;
+		auto *l = new QVBoxLayout(w);
+		auto *list = new QListWidget;
+		for (const Named &n : effectIds()) {
+			auto *it = new QListWidgetItem(T(n.name));
+			it->setData(Qt::UserRole, n.id);
+			list->addItem(it);
+		}
+		l->addWidget(list);
+		l->addWidget(hint(T("Double-clique pour ajouter l'effet au clip sélectionné. Son dosage se règle à droite.")));
+		connect(list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) { addEffect(it->data(Qt::UserRole).toString()); });
+		tabs->addTab(w, T("Effets"));
+	}
+	return tabs;
+}
+
+QWidget *StudioMontage::buildInspector()
+{
+	m_inspStack = new QStackedWidget;
+	auto *empty = new QWidget;
+	auto *el = new QVBoxLayout(empty);
+	el->addWidget(section(T("Inspecteur")));
+	el->addWidget(hint(T("Clique un clip sur la timeline pour régler sa position, sa vitesse, ses animations, sa transition et ses effets.")));
+	el->addStretch();
+	m_inspStack->addWidget(empty);
+
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	m_inspTitle = new QLabel;
+	m_inspTitle->setStyleSheet("font-family: 'Sora'; font-size: 15px; font-weight: 600; color: white;");
+	m_inspTitle->setWordWrap(true);
+	l->addWidget(m_inspTitle);
+
+	// Text (titles, intros).
+	auto *textBox = new QWidget;
+	textBox->setObjectName("textBox");
+	auto *tl = new QFormLayout(textBox);
+	tl->setContentsMargins(0, 0, 0, 0);
+	m_text = new QLineEdit;
+	m_subtext = new QLineEdit;
+	m_style = new QComboBox;
+	tl->addRow(T("Texte"), m_text);
+	tl->addRow(T("Sous-texte"), m_subtext);
+	tl->addRow(T("Modèle"), m_style);
+	auto *cols = new QHBoxLayout;
+	const char *colNames[3] = {"Couleur 1", "Couleur 2", "Texte"};
+	for (int i = 0; i < 3; ++i) {
+		m_colBtn[i] = pill(T(colNames[i]));
+		cols->addWidget(m_colBtn[i]);
+		connect(m_colBtn[i], &QPushButton::clicked, this, [this, i] {
+			Clip *c = sel();
+			if (!c)
+				return;
+			QString &target = i == 0 ? c->color : i == 1 ? c->color2 : c->textColor;
+			QColorDialog dlg(QColor(target), this);
+			dlg.setOption(QColorDialog::DontUseNativeDialog);
+			dlg.setStyleSheet("QWidget { background: #0D1846; color: white; } QLineEdit, QSpinBox { background: #070B24; }");
+			if (dlg.exec() != QDialog::Accepted)
+				return;
+			snapshot();
+			c = sel();
+			(i == 0 ? c->color : i == 1 ? c->color2 : c->textColor) = dlg.selectedColor().name();
+			changed(false);
+			refreshInspector();
+		});
+	}
+	tl->addRow(cols);
+	auto *logoBtn = pill(T("Logo de l'intro : choisir une image…"));
+	tl->addRow(logoBtn);
+	connect(logoBtn, &QPushButton::clicked, this, [this] {
+		Clip *c = sel();
+		if (!c || c->kind != "intro")
+			return;
+		const QString f = QFileDialog::getOpenFileName(this, T("Logo"), QString(), T("Images") + " (*.png *.jpg *.jpeg *.svg *.webp)");
+		if (f.isEmpty())
+			return;
+		snapshot();
+		const QString id = m_p.importMedia(f);
+		if (Clip *cc = sel())
+			cc->mediaId = id;
+		changed();
+	});
+	l->addWidget(textBox);
+	auto applyText = [this] {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		c = sel();
+		c->text = m_text->text();
+		c->subtext = m_subtext->text();
+		c->style = m_style->currentData().toString();
+		changed(false);
+	};
+	connect(m_text, &QLineEdit::editingFinished, this, applyText);
+	connect(m_subtext, &QLineEdit::editingFinished, this, applyText);
+	connect(m_style, &QComboBox::currentIndexChanged, this, applyText);
+
+	// Picture.
+	l->addWidget(section(T("Image")));
+	auto *xl = new QFormLayout;
+	const char *xfNames[5] = {"Position X", "Position Y", "Taille", "Rotation", "Opacité"};
+	m_xfSpin[0] = spin(-2, 2, 0.01, 3);
+	m_xfSpin[1] = spin(-2, 2, 0.01, 3);
+	m_xfSpin[2] = spin(1, 800, 5, 0, " %");
+	m_xfSpin[3] = spin(-360, 360, 1, 1, QStringLiteral("°"));
+	m_xfSpin[4] = spin(0, 100, 5, 0, " %");
+	for (int i = 0; i < 5; ++i)
+		xl->addRow(T(xfNames[i]), m_xfSpin[i]);
+	l->addLayout(xl);
+	m_animated = new QCheckBox(T("Animer du début à la fin du clip (Ken Burns)"));
+	l->addWidget(m_animated);
+	auto *setEnd = pill(T("Ces réglages = fin du mouvement"));
+	l->addWidget(setEnd);
+	l->addWidget(hint(T("Coche l'animation : les réglages ci-dessus deviennent le départ. Change-les puis clique « fin du mouvement ».")));
+	auto applyXf = [this](bool asEnd) {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		c = sel();
+		Transform t;
+		t.x = m_xfSpin[0]->value();
+		t.y = m_xfSpin[1]->value();
+		t.scale = m_xfSpin[2]->value() / 100;
+		t.rotation = m_xfSpin[3]->value();
+		t.opacity = m_xfSpin[4]->value() / 100;
+		if (asEnd) {
+			c->xfEnd = t;
+			c->animated = true;
+		} else {
+			c->xf = t;
+			if (!c->animated)
+				c->xfEnd = t;
+		}
+		changed(false);
+	};
+	for (QDoubleSpinBox *s : m_xfSpin)
+		connect(s, &QDoubleSpinBox::valueChanged, this, [applyXf] { applyXf(false); });
+	connect(setEnd, &QPushButton::clicked, this, [applyXf] { applyXf(true); });
+	connect(m_animated, &QCheckBox::toggled, this, [this](bool on) {
+		if (m_syncing)
+			return;
+		if (Clip *c = sel()) {
+			snapshot();
+			c = sel();
+			c->animated = on;
+			if (on && c->xfEnd == c->xf)
+				c->xfEnd.scale = c->xf.scale * 1.12; // a gentle push-in to start with
+			changed(false);
+		}
+	});
+
+	// Speed.
+	l->addWidget(section(T("Vitesse")));
+	auto *sp = new QGridLayout;
+	m_speed = spin(10, 800, 5, 0, " %");
+	sp->addWidget(m_speed, 0, 0);
+	int k = 1;
+	for (int v : {25, 50, 100, 200, 400}) {
+		auto *b = pill(QString("%1 %").arg(v));
+		sp->addWidget(b, k / 3, k % 3);
+		++k;
+		connect(b, &QPushButton::clicked, this, [this, v] { m_speed->setValue(v); });
+	}
+	l->addLayout(sp);
+	m_reverse = new QCheckBox(T("Lecture à l'envers"));
+	m_smooth = new QCheckBox(T("Ralenti fluide (images fondues)"));
+	l->addWidget(m_reverse);
+	l->addWidget(m_smooth);
+	connect(m_speed, &QDoubleSpinBox::valueChanged, this, [this](double v) {
+		if (m_syncing || !sel())
+			return;
+		snapshot();
+		m_p.setSpeed(m_sel, v / 100);
+		changed();
+	});
+	auto applyFlags = [this] {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		c = sel();
+		for (Clip &o : m_p.clips)
+			if (o.id == c->id || (!c->link.isEmpty() && o.link == c->link)) {
+				o.reverse = m_reverse->isChecked();
+				o.smoothSlow = m_smooth->isChecked();
+			}
+		changed(false);
+	};
+	connect(m_reverse, &QCheckBox::toggled, this, applyFlags);
+	connect(m_smooth, &QCheckBox::toggled, this, applyFlags);
+
+	// Animations.
+	l->addWidget(section(T("Animations")));
+	auto *al = new QGridLayout;
+	m_animIn = new QComboBox;
+	m_animOut = new QComboBox;
+	for (QComboBox *cb : {m_animIn, m_animOut}) {
+		cb->addItem(T("Aucune"), QString());
+		for (const Named &n : animationIds())
+			cb->addItem(T(n.name), n.id);
+	}
+	m_animInMs = spin(0.1, 5, 0.1, 1, " s");
+	m_animOutMs = spin(0.1, 5, 0.1, 1, " s");
+	al->addWidget(new QLabel(T("Entrée")), 0, 0);
+	al->addWidget(m_animIn, 0, 1);
+	al->addWidget(m_animInMs, 0, 2);
+	al->addWidget(new QLabel(T("Sortie")), 1, 0);
+	al->addWidget(m_animOut, 1, 1);
+	al->addWidget(m_animOutMs, 1, 2);
+	l->addLayout(al);
+
+	// Transition.
+	l->addWidget(section(T("Transition d'ouverture")));
+	auto *trl = new QHBoxLayout;
+	m_trans = new QComboBox;
+	m_trans->addItem(T("Coupe franche"), QString());
+	for (const Named &n : transitionIds())
+		m_trans->addItem(T(n.name), n.id);
+	m_transMs = spin(0.1, 4, 0.1, 1, " s");
+	trl->addWidget(m_trans, 1);
+	trl->addWidget(m_transMs);
+	l->addLayout(trl);
+	auto applyAnim = [this] {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		c = sel();
+		c->animIn = m_animIn->currentData().toString();
+		c->animOut = m_animOut->currentData().toString();
+		c->animInMs = qint64(m_animInMs->value() * 1000);
+		c->animOutMs = qint64(m_animOutMs->value() * 1000);
+		c->transition = m_trans->currentData().toString();
+		c->transitionMs = c->transition.isEmpty() ? 0 : qint64(m_transMs->value() * 1000);
+		changed(false);
+	};
+	for (QComboBox *cb : {m_animIn, m_animOut, m_trans})
+		connect(cb, &QComboBox::currentIndexChanged, this, applyAnim);
+	for (QDoubleSpinBox *s : {m_animInMs, m_animOutMs, m_transMs})
+		connect(s, &QDoubleSpinBox::valueChanged, this, applyAnim);
+
+	// Effects.
+	l->addWidget(section(T("Effets du clip")));
+	m_fxList = new QListWidget;
+	m_fxList->setMaximumHeight(130);
+	l->addWidget(m_fxList);
+	auto *fxRow = new QHBoxLayout;
+	m_fxAmount = slider(0, 100, 50);
+	auto *fxDel = pill(T("Retirer"));
+	fxRow->addWidget(new QLabel(T("Dosage")));
+	fxRow->addWidget(m_fxAmount, 1);
+	fxRow->addWidget(fxDel);
+	l->addLayout(fxRow);
+	connect(m_fxList, &QListWidget::currentRowChanged, this, [this](int row) {
+		Clip *c = sel();
+		if (!c || row < 0 || row >= c->effects.size())
+			return;
+		m_syncing = true;
+		m_fxAmount->setValue(int(c->effects[row].amount * 100));
+		m_syncing = false;
+	});
+	connect(m_fxAmount, &QSlider::valueChanged, this, [this](int v) {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		const int row = m_fxList->currentRow();
+		if (!c || row < 0 || row >= c->effects.size())
+			return;
+		snapshot();
+		sel()->effects[row].amount = v / 100.0;
+		changed(false);
+	});
+	connect(fxDel, &QPushButton::clicked, this, [this] {
+		Clip *c = sel();
+		const int row = m_fxList->currentRow();
+		if (!c || row < 0 || row >= c->effects.size())
+			return;
+		snapshot();
+		sel()->effects.removeAt(row);
+		changed(false);
+		refreshInspector();
+	});
+	l->addStretch();
+	m_inspStack->addWidget(scrollWrap(w));
+	return m_inspStack;
+}
+
+// --- Couleur page -------------------------------------------------------------------------------
+
+QWidget *StudioMontage::buildColorPanel()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->setContentsMargins(0, 0, 0, 0);
+	l->addWidget(section(T("Looks cinéma")));
+	m_looks = new QListWidget;
+	m_looks->setViewMode(QListView::IconMode);
+	m_looks->setIconSize(QSize(136, 76));
+	m_looks->setGridSize(QSize(146, 104));
+	m_looks->setResizeMode(QListView::Adjust);
+	m_looks->setMovement(QListView::Static);
+	m_looks->setWordWrap(true);
+	l->addWidget(m_looks, 1);
+	l->addWidget(new QLabel(T("Dosage du look")));
+	m_lookAmount = slider(0, 100, 100);
+	l->addWidget(m_lookAmount);
+	connect(m_looks, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		sel()->grade.look = it->data(Qt::UserRole).toString();
+		changed(false);
+		refreshColor();
+	});
+	connect(m_lookAmount, &QSlider::valueChanged, this, [this](int v) {
+		if (m_syncing || !sel())
+			return;
+		snapshot();
+		sel()->grade.lookAmount = v / 100.0;
+		changed(false);
+	});
+	return w;
+}
+
+QWidget *StudioMontage::buildColorNodes()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->setContentsMargins(0, 0, 0, 0);
+	auto *cmp = new QHBoxLayout;
+	cmp->addWidget(new QLabel(T("Voir")));
+	m_compare = new QComboBox;
+	m_compare->addItem(T("Résultat"), 1);
+	m_compare->addItem(T("Avant"), 2);
+	m_compare->addItem(T("Avant | Après"), 4);
+	m_compare->addItem(T("Masque de la fenêtre"), 3);
+	m_compare->addItem(T("Programme complet"), 0);
+	cmp->addWidget(m_compare, 1);
+	l->addLayout(cmp);
+	connect(m_compare, &QComboBox::currentIndexChanged, this, [this] { requestFrame(); });
+
+	// The node chain, as in DaVinci.
+	l->addWidget(section(T("Nœuds")));
+	auto *nodes = new QGridLayout;
+	m_nodeGroup = new QButtonGroup(this);
+	const QStringList names = {T("1 Conversion"), T("2 Primaires"), T("3 Roues"), T("4 Look"), T("5 Fenêtre"), T("6 Finition")};
+	for (int i = 0; i < names.size(); ++i) {
+		auto *b = pill(names[i], "tab");
+		b->setCheckable(true);
+		m_nodeGroup->addButton(b, i);
+		nodes->addWidget(b, i / 3, i % 3);
+	}
+	l->addLayout(nodes);
+	m_nodeStack = new QStackedWidget;
+	l->addWidget(m_nodeStack, 1);
+	connect(m_nodeGroup, &QButtonGroup::idClicked, m_nodeStack, &QStackedWidget::setCurrentIndex);
+	connect(m_nodeGroup, &QButtonGroup::idClicked, this, [this](int id) {
+		m_viewer->setWindowEdit(id == 4 && sel() ? &sel()->window : nullptr);
+	});
+
+	auto pushGrade = [this] {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		c = sel();
+		Grade &g = c->grade;
+		g.exposure = m_prim[0]->value() / 100.0 * 2;
+		g.contrast = m_prim[1]->value() / 100.0;
+		g.saturation = m_prim[2]->value() / 100.0;
+		g.temperature = m_prim[3]->value() / 100.0;
+		g.tint = m_prim[4]->value() / 100.0;
+		m_wheels[0]->rgb(g.lift);
+		m_wheels[1]->rgb(g.gamma);
+		m_wheels[2]->rgb(g.gain);
+		g.finish = m_finish->value() / 100.0;
+		changed(false);
+	};
+
+	// 1 Conversion.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		pl->addWidget(hint(T("Entrée Rec.709 de la caméra → lumière de scène → Log StudioSpace (courbe type LogC). Tout l'étalonnage se fait dans cet espace large, puis une émulation de tirage film ramène en Rec.709 pour la diffusion.")));
+		m_nodeInfo = hint(QString());
+		pl->addWidget(m_nodeInfo);
+		pl->addStretch();
+		m_nodeStack->addWidget(p);
+	}
+	// 2 Primaries.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QFormLayout(p);
+		const char *n[5] = {"Exposition", "Contraste", "Saturation", "Température", "Teinte"};
+		for (int i = 0; i < 5; ++i) {
+			m_prim[i] = slider(-100, 100, 0);
+			pl->addRow(T(n[i]), m_prim[i]);
+			connect(m_prim[i], &QSlider::valueChanged, this, pushGrade);
+		}
+		pl->addRow(hint(T("Double-clique sur une roue pour la remettre à zéro.")));
+		m_nodeStack->addWidget(p);
+	}
+	// 3 Wheels.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QHBoxLayout(p);
+		pl->setContentsMargins(0, 0, 0, 0);
+		const char *n[3] = {"Ombres", "Tons moyens", "Lumières"};
+		for (int i = 0; i < 3; ++i) {
+			m_wheels[i] = new ColorWheel(T(n[i]));
+			pl->addWidget(m_wheels[i]);
+			connect(m_wheels[i], &ColorWheel::changed, this, pushGrade);
+		}
+		m_nodeStack->addWidget(p);
+	}
+	// 4 Look.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		pl->addWidget(hint(T("Choisis un look dans la galerie à gauche et règle son dosage. Les 14 looks aventure : courbes teinte/saturation, protection de la peau, rendu pellicule.")));
+		auto *none = pill(T("Retirer le look"));
+		pl->addWidget(none);
+		pl->addStretch();
+		connect(none, &QPushButton::clicked, this, [this] {
+			if (!sel())
+				return;
+			snapshot();
+			sel()->grade.look.clear();
+			changed(false);
+			refreshColor();
+		});
+		m_nodeStack->addWidget(p);
+	}
+	// 5 Window.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		auto *shapes = new QHBoxLayout;
+		m_shapes = new QButtonGroup(this);
+		const QStringList ids = {"", "ellipse", "rectangle", "degrade"};
+		const QStringList labels = {T("Aucune"), T("Ellipse"), T("Rectangle"), T("Dégradé")};
+		for (int i = 0; i < ids.size(); ++i) {
+			auto *b = pill(labels[i]);
+			b->setCheckable(true);
+			b->setProperty("shape", ids[i]);
+			m_shapes->addButton(b, i);
+			shapes->addWidget(b);
+		}
+		pl->addLayout(shapes);
+		auto *f = new QFormLayout;
+		const char *n[6] = {"Douceur", "Angle", "Exposition", "Saturation", "Chaleur", "Flou"};
+		const int mins[6] = {0, -180, -100, -100, -100, 0}, maxs[6] = {100, 180, 100, 100, 100, 100};
+		for (int i = 0; i < 6; ++i) {
+			m_win[i] = slider(mins[i], maxs[i], 0);
+			f->addRow(T(n[i]), m_win[i]);
+		}
+		pl->addLayout(f);
+		m_winInvert = new QCheckBox(T("Inverser (corriger autour de la forme)"));
+		pl->addWidget(m_winInvert);
+		pl->addWidget(hint(T("Déplace la forme dans l'image, tire le petit carré pour la taille. Exemples : ellipse inversée + exposition basse = vignette sur mesure ; dégradé en haut + exposition basse = ciel plus dense ; ellipse + flou inversé = arrière-plan flou.")));
+		pl->addStretch();
+		auto pushWindow = [this] {
+			if (m_syncing)
+				return;
+			Clip *c = sel();
+			if (!c)
+				return;
+			snapshot();
+			Window &w = sel()->window;
+			w.shape = m_shapes->checkedButton() ? m_shapes->checkedButton()->property("shape").toString() : QString();
+			w.feather = m_win[0]->value() / 100.0;
+			w.angle = m_win[1]->value();
+			w.exposure = m_win[2]->value() / 100.0;
+			w.saturation = m_win[3]->value() / 100.0;
+			w.warmth = m_win[4]->value() / 100.0;
+			w.blur = m_win[5]->value() / 100.0;
+			w.invert = m_winInvert->isChecked();
+			m_viewer->setWindowEdit(&sel()->window);
+			changed(false);
+		};
+		connect(m_shapes, &QButtonGroup::idClicked, this, pushWindow);
+		for (QSlider *s : {m_win[0], m_win[1], m_win[2], m_win[3], m_win[4], m_win[5]})
+			connect(s, &QSlider::valueChanged, this, pushWindow);
+		connect(m_winInvert, &QCheckBox::toggled, this, pushWindow);
+		m_nodeStack->addWidget(p);
+	}
+	// 6 Finish.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		pl->addWidget(hint(T("Finitions du look : ciel dégradé, lumière douce sur le visage, vignette, halo autour des lumières (halation), bloom et grain de film.")));
+		pl->addWidget(new QLabel(T("Force des finitions")));
+		m_finish = slider(0, 150, 100);
+		pl->addWidget(m_finish);
+		pl->addStretch();
+		connect(m_finish, &QSlider::valueChanged, this, pushGrade);
+		m_nodeStack->addWidget(p);
+	}
+	m_nodeGroup->button(3)->setChecked(true);
+	m_nodeStack->setCurrentIndex(3);
+
+	auto *row = new QGridLayout;
+	auto *copy = pill(T("Copier l'étalonnage"));
+	auto *paste = pill(T("Coller"));
+	auto *all = pill(T("Appliquer à tous les clips"));
+	auto *reset = pill(T("Tout remettre à zéro"));
+	row->addWidget(copy, 0, 0);
+	row->addWidget(paste, 0, 1);
+	row->addWidget(all, 1, 0);
+	row->addWidget(reset, 1, 1);
+	l->addLayout(row);
+	connect(copy, &QPushButton::clicked, this, [this] {
+		if (Clip *c = sel()) {
+			m_gradeClipboard = c->grade;
+			m_hasClipboard = true;
+			m_status->setText(T("Étalonnage copié."));
+		}
+	});
+	connect(paste, &QPushButton::clicked, this, [this] {
+		if (!m_hasClipboard || !sel())
+			return;
+		snapshot();
+		sel()->grade = m_gradeClipboard;
+		changed(false);
+		refreshColor();
+	});
+	connect(all, &QPushButton::clicked, this, [this] {
+		Clip *c = sel();
+		if (!c)
+			return;
+		snapshot();
+		const Grade g = sel()->grade;
+		for (Clip &o : m_p.clips)
+			if (o.kind == "media" && isVideoTrack(o.track))
+				o.grade = g;
+		changed(false);
+	});
+	connect(reset, &QPushButton::clicked, this, [this] {
+		if (!sel())
+			return;
+		snapshot();
+		sel()->grade = Grade();
+		sel()->window = Window();
+		changed(false);
+		refreshColor();
+	});
+	return w;
+}
+
+void StudioMontage::refreshLooks()
+{
+	if (!m_looks)
+		return;
+	m_looks->clear();
+	const Clip *c = sel();
+	QImage base;
+	if (c && c->kind == "media" && isVideoTrack(c->track)) {
+		Renderer r;
+		Clip raw = *c;
+		raw.grade = Grade();
+		const qint64 at = std::clamp(m_ms, c->start, c->end() - 1);
+		base = r.clipFrame(m_p, raw, at, 160, 90, true);
+	}
+	auto add = [&](const QString &id, const QString &name) {
+		QImage img = base;
+		if (!img.isNull() && !id.isEmpty()) {
+			Grade g;
+			g.look = id;
+			Renderer::applyGrade(img, g);
+		}
+		if (img.isNull()) {
+			img = QImage(160, 90, QImage::Format_RGB32);
+			img.fill(QColor("#0D1846"));
+		}
+		auto *it = new QListWidgetItem(QIcon(QPixmap::fromImage(img)), name);
+		it->setData(Qt::UserRole, id);
+		it->setToolTip(id.isEmpty() ? QString() : cinelut::nodesOf(id).join("\n"));
+		m_looks->addItem(it);
+		if (c && c->grade.look == id)
+			m_looks->setCurrentItem(it);
+	};
+	add(QString(), T("Aucun"));
+	for (const cinelut::Look &l : cinelut::looks())
+		add(l.id, T(l.name));
+}
+
+// --- Son & Export pages -------------------------------------------------------------------------
+
+QWidget *StudioMontage::buildSoundPanel()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->addWidget(section(T("Pistes son")));
+	for (int t = kVideoTracks; t < kTracks; ++t) {
+		auto *row = new QHBoxLayout;
+		row->addWidget(new QLabel(QString("A%1").arg(t - kVideoTracks + 1)));
+		auto *mute = pill(T("Muet"));
+		auto *louder = pill(QStringLiteral("＋3 dB"));
+		auto *softer = pill(QStringLiteral("－3 dB"));
+		row->addWidget(mute);
+		row->addWidget(softer);
+		row->addWidget(louder);
+		l->addLayout(row);
+		connect(mute, &QPushButton::clicked, this, [this, t] {
+			snapshot();
+			bool anyOn = false;
+			for (const Clip &c : m_p.clips)
+				anyOn |= c.track == t && !c.muted;
+			for (Clip &c : m_p.clips)
+				if (c.track == t)
+					c.muted = anyOn;
+			changed(false);
+		});
+		auto gain = [this, t](double f) {
+			snapshot();
+			for (Clip &c : m_p.clips)
+				if (c.track == t)
+					c.volume = std::clamp(c.volume * f, 0.0, 2.0);
+			changed(false);
+		};
+		connect(louder, &QPushButton::clicked, this, [gain] { gain(1.413); });
+		connect(softer, &QPushButton::clicked, this, [gain] { gain(1 / 1.413); });
+	}
+	l->addWidget(hint(T("A1 reçoit le son des vidéos. Pose une musique sur A2 et des voix ou bruitages sur A3. Les fondus se règlent à droite et se voient en jaune sur la timeline.")));
+	l->addStretch();
+	return w;
+}
+
+QWidget *StudioMontage::buildExportPage()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->addWidget(section(T("Format")));
+	auto *frw = new QGridLayout;
+	m_fmt = new QButtonGroup(this);
+	const QStringList fmts = Project::formats();
+	const QStringList fmtNames = {T("16:9 YouTube"), T("9:16 Reels / TikTok"), T("1:1 carré"), T("4:5 Instagram")};
+	for (int i = 0; i < fmts.size(); ++i) {
+		auto *b = pill(fmtNames[i]);
+		b->setCheckable(true);
+		b->setProperty("fmt", fmts[i]);
+		m_fmt->addButton(b, i);
+		frw->addWidget(b, i / 2, i % 2);
+	}
+	l->addLayout(frw);
+	l->addWidget(section(T("Qualité")));
+	auto *qr = new QGridLayout;
+	m_quality = new QButtonGroup(this);
+	const int sizes[4] = {720, 1080, 1440, 2160};
+	const char *qn[4] = {"720p", "1080p (HD)", "1440p (2K)", "2160p (4K)"};
+	for (int i = 0; i < 4; ++i) {
+		auto *b = pill(QString::fromUtf8(qn[i]));
+		b->setCheckable(true);
+		b->setProperty("size", sizes[i]);
+		m_quality->addButton(b, i);
+		qr->addWidget(b, i / 2, i % 2);
+	}
+	l->addLayout(qr);
+	auto *f = new QFormLayout;
+	m_fps = new QComboBox;
+	for (double v : {24.0, 25.0, 30.0, 50.0, 60.0})
+		m_fps->addItem(QString("%1 i/s").arg(v), v);
+	f->addRow(T("Images par seconde"), m_fps);
+	m_outName = new QLineEdit;
+	f->addRow(T("Nom du fichier"), m_outName);
+	l->addLayout(f);
+	l->addWidget(section(T("Sous-titres")));
+	m_burn = new QCheckBox(T("Incruster les sous-titres dans l'image"));
+	l->addWidget(m_burn);
+	m_subStyle = new QComboBox;
+	m_subStyle->addItem(T("Bandeau sombre"), "bandeau");
+	m_subStyle->addItem(T("Contour (sans fond)"), "contour");
+	l->addWidget(m_subStyle);
+	auto *srt = pill(T("Importer des sous-titres (.srt)…"));
+	l->addWidget(srt);
+	l->addStretch();
+
+	auto applySettings = [this] {
+		if (m_syncing)
+			return;
+		snapshot();
+		const QString fmt = m_fmt->checkedButton() ? m_fmt->checkedButton()->property("fmt").toString() : "16:9";
+		const int size = m_quality->checkedButton() ? m_quality->checkedButton()->property("size").toInt() : 1080;
+		m_p.setFormat(fmt, size);
+		m_p.fps = m_fps->currentData().toDouble();
+		m_p.burnSubtitles = m_burn->isChecked();
+		m_p.subtitleStyle = m_subStyle->currentData().toString();
+		changed(false);
+	};
+	connect(m_fmt, &QButtonGroup::idClicked, this, applySettings);
+	connect(m_quality, &QButtonGroup::idClicked, this, applySettings);
+	connect(m_fps, &QComboBox::currentIndexChanged, this, applySettings);
+	connect(m_burn, &QCheckBox::toggled, this, applySettings);
+	connect(m_subStyle, &QComboBox::currentIndexChanged, this, applySettings);
+	connect(srt, &QPushButton::clicked, this, [this] {
+		const QString file = QFileDialog::getOpenFileName(this, T("Sous-titres"), QString(), "SubRip (*.srt)");
+		if (file.isEmpty())
+			return;
+		snapshot();
+		m_p.subtitles = readSrt(file);
+		m_p.burnSubtitles = true;
+		changed(false);
+	});
+	return w;
+}
+
+// --- Behaviour -----------------------------------------------------------------------------------
+
+void StudioMontage::showPage(int page)
+{
+	m_page = page;
+	m_left->setCurrentIndex(page);
+	m_right->setCurrentIndex(page);
+	m_timelineBox->setVisible(page != 0 && page != 4);
+	if (page == 2) {
+		refreshLooks();
+		refreshColor();
+	} else {
+		m_viewer->setWindowEdit(nullptr);
+	}
+	if (page == 3)
+		refreshSound();
+	if (page == 4) {
+		m_syncing = true;
+		for (QAbstractButton *b : m_fmt->buttons())
+			b->setChecked(b->property("fmt").toString() == m_p.format);
+		const int shortSide = std::min(m_p.width, m_p.height);
+		for (QAbstractButton *b : m_quality->buttons())
+			b->setChecked(b->property("size").toInt() == shortSide);
+		m_fps->setCurrentIndex(std::max(0, m_fps->findData(m_p.fps)));
+		m_burn->setChecked(m_p.burnSubtitles);
+		m_subStyle->setCurrentIndex(std::max(0, m_subStyle->findData(m_p.subtitleStyle)));
+		if (m_outName->text().isEmpty())
+			m_outName->setText(m_p.name.isEmpty() ? T("Mon film") : m_p.name);
+		m_syncing = false;
+		m_exportInfo->setText(T("%1 × %2 · %3 i/s · %4 · %5 sous-titres")
+					      .arg(m_p.width)
+					      .arg(m_p.height)
+					      .arg(m_p.fps)
+					      .arg(tc(m_p.duration(), m_p.fps).mid(3, 5))
+					      .arg(m_p.subtitles.size()));
+	}
+	requestFrame();
+}
+
+Clip *StudioMontage::sel()
+{
+	return m_sel.isEmpty() ? nullptr : m_p.clipById(m_sel);
+}
+
+void StudioMontage::select(const QString &clipId)
+{
+	m_sel = clipId;
+	refreshInspector();
+	if (m_page == 2) {
+		refreshLooks();
+		refreshColor();
+	}
+	if (m_page == 3)
+		refreshSound();
+	m_timeline->update();
+	requestFrame();
+}
+
+void StudioMontage::setPlayhead(qint64 ms)
+{
+	m_ms = std::clamp<qint64>(ms, 0, std::max<qint64>(0, m_p.duration()));
+	m_time->setText(tc(m_ms, m_p.fps));
+	m_timeline->update();
+	if (m_playing)
+		m_timeline->ensureVisible(m_ms);
+	requestFrame();
+}
+
+void StudioMontage::requestFrame()
+{
+	const QSize vs = m_viewer->size();
+	QSize s = QSize(m_p.width, m_p.height).scaled(vs * m_viewer->devicePixelRatioF(), Qt::KeepAspectRatio);
+	// While playing, a lighter picture keeps the motion fluid.
+	if (m_playing)
+		s = s.boundedTo(QSize(1280, 1280));
+	s = s.expandedTo(QSize(64, 36));
+	int mode = 0;
+	if (m_page == 2 && m_compare && sel() && sel()->kind == "media")
+		mode = m_compare->currentData().toInt();
+	m_viewer->setCanvas(QSize(m_p.width, m_p.height));
+	m_worker->request(m_p, m_ms, s, mode, m_sel);
+}
+
+void StudioMontage::tick()
+{
+	if (!m_playing)
+		return;
+	qint64 ms = m_audio && m_audio->ok && m_audio->playing ? m_audio->positionMs() : m_playStartMs + m_clock->elapsed();
+	if (ms >= m_p.duration()) {
+		stopPlay();
+		ms = m_p.duration();
+	}
+	setPlayhead(ms);
+}
+
+void StudioMontage::togglePlay()
+{
+	if (m_playing) {
+		stopPlay();
+		return;
+	}
+	if (m_ms >= m_p.duration() - 50)
+		m_ms = 0;
+	m_playing = true;
+	m_playStartMs = m_ms;
+	m_clock->start();
+	m_audio->start(m_p, m_ms);
+	m_playBtn->setText(QStringLiteral("❚❚"));
+	m_timer->start();
+}
+
+void StudioMontage::stopPlay()
+{
+	m_playing = false;
+	m_timer->stop();
+	m_audio->stop();
+	m_playBtn->setText(QStringLiteral("▶"));
+	requestFrame();
+}
+
+void StudioMontage::snapshot()
+{
+	static QElapsedTimer last;
+	// Several changes in a row (a slider drag) make one undo step.
+	if (last.isValid() && last.elapsed() < 700 && !m_undo.isEmpty()) {
+		last.restart();
+		return;
+	}
+	last.restart();
+	m_undo.push_back(m_p);
+	if (m_undo.size() > 100)
+		m_undo.removeFirst();
+	m_redo.clear();
+}
+
+void StudioMontage::undo()
+{
+	if (m_undo.isEmpty())
+		return;
+	m_redo.push_back(m_p);
+	m_p = m_undo.takeLast();
+	changed();
+}
+
+void StudioMontage::redo()
+{
+	if (m_redo.isEmpty())
+		return;
+	m_undo.push_back(m_p);
+	m_p = m_redo.takeLast();
+	changed();
+}
+
+void StudioMontage::changed(bool structure)
+{
+	m_dirty = true;
+	if (!m_p.clipById(m_sel))
+		m_sel.clear();
+	if (m_playing)
+		m_audio->start(m_p, m_ms); // the sound follows the change
+	m_title->setText((m_p.name.isEmpty() ? T("Sans titre") : m_p.name) +
+			 QString("  ·  %1 × %2 · %3 i/s").arg(m_p.width).arg(m_p.height).arg(m_p.fps));
+	if (structure) {
+		if (m_bin && m_bin->count() != m_p.media.size())
+			refreshBin();
+		refreshInspector();
+	}
+	if (m_page == 2 && !m_syncing)
+		m_viewer->setWindowEdit(m_nodeGroup->checkedId() == 4 && sel() ? &sel()->window : nullptr);
+	int clips = 0;
+	for (const Clip &c : m_p.clips)
+		clips += isVideoTrack(c.track);
+	m_status->setText(T("%1 clips · durée %2").arg(clips).arg(tc(m_p.duration(), m_p.fps).mid(3, 5)));
+	m_time->setText(tc(m_ms, m_p.fps));
+	m_timeline->update();
+	requestFrame();
+}
+
+void StudioMontage::refreshInspector()
+{
+	Clip *c = sel();
+	if (!m_inspStack)
+		return;
+	m_inspStack->setCurrentIndex(c ? 1 : 0);
+	if (!c)
+		return;
+	m_syncing = true;
+	QString title;
+	if (c->kind == "media") {
+		const Media *m = m_p.mediaById(c->mediaId);
+		title = m ? m->name() : QString();
+	} else {
+		title = c->kind == "intro" ? T("Intro") : c->kind == "titre" ? T("Titre") : T("Fond de couleur");
+	}
+	m_inspTitle->setText(QString("%1  ·  %2 → %3")
+				     .arg(title, tc(c->start, m_p.fps).mid(3), tc(c->end(), m_p.fps).mid(3)));
+	auto *textBox = m_inspStack->findChild<QWidget *>("textBox");
+	const bool gen = c->kind != "media";
+	if (textBox)
+		textBox->setVisible(gen);
+	if (gen) {
+		m_text->setText(c->text);
+		m_subtext->setText(c->subtext);
+		m_style->clear();
+		const QVector<Named> styles = c->kind == "intro" ? introTemplates() : c->kind == "titre" ? titleStyles()
+								: QVector<Named>{{"uni", "Uni"}, {"degrade", "Dégradé"}};
+		for (const Named &n : styles)
+			m_style->addItem(T(n.name), n.id);
+		m_style->setCurrentIndex(std::max(0, m_style->findData(c->style)));
+		const QString cols[3] = {c->color, c->color2, c->textColor};
+		for (int i = 0; i < 3; ++i)
+			m_colBtn[i]->setStyleSheet(QString("QPushButton { border: 2px solid %1; }").arg(cols[i]));
+	}
+	m_xfSpin[0]->setValue(c->xf.x);
+	m_xfSpin[1]->setValue(c->xf.y);
+	m_xfSpin[2]->setValue(c->xf.scale * 100);
+	m_xfSpin[3]->setValue(c->xf.rotation);
+	m_xfSpin[4]->setValue(c->xf.opacity * 100);
+	m_animated->setChecked(c->animated);
+	m_speed->setValue(c->speed * 100);
+	m_reverse->setChecked(c->reverse);
+	m_smooth->setChecked(c->smoothSlow);
+	m_animIn->setCurrentIndex(std::max(0, m_animIn->findData(c->animIn)));
+	m_animOut->setCurrentIndex(std::max(0, m_animOut->findData(c->animOut)));
+	m_animInMs->setValue(c->animInMs / 1000.0);
+	m_animOutMs->setValue(c->animOutMs / 1000.0);
+	m_trans->setCurrentIndex(std::max(0, m_trans->findData(c->transition)));
+	m_transMs->setValue(c->transitionMs > 0 ? c->transitionMs / 1000.0 : 0.8);
+	const int row = m_fxList->currentRow();
+	m_fxList->clear();
+	for (const Effect &e : c->effects)
+		m_fxList->addItem(T(nameIn(effectIds(), e.id)));
+	if (row >= 0 && row < m_fxList->count())
+		m_fxList->setCurrentRow(row);
+	m_syncing = false;
+}
+
+void StudioMontage::refreshColor()
+{
+	Clip *c = sel();
+	if (!m_prim[0])
+		return;
+	m_syncing = true;
+	const Grade g = c ? c->grade : Grade();
+	m_prim[0]->setValue(int(std::lround(g.exposure / 2 * 100)));
+	m_prim[1]->setValue(int(std::lround(g.contrast * 100)));
+	m_prim[2]->setValue(int(std::lround(g.saturation * 100)));
+	m_prim[3]->setValue(int(std::lround(g.temperature * 100)));
+	m_prim[4]->setValue(int(std::lround(g.tint * 100)));
+	m_wheels[0]->setRgb(g.lift);
+	m_wheels[1]->setRgb(g.gamma);
+	m_wheels[2]->setRgb(g.gain);
+	m_lookAmount->setValue(int(std::lround(g.lookAmount * 100)));
+	m_finish->setValue(int(std::lround(g.finish * 100)));
+	const Window w = c ? c->window : Window();
+	const QStringList ids = {"", "ellipse", "rectangle", "degrade"};
+	if (auto *b = m_shapes->button(std::max(0, int(ids.indexOf(w.shape)))))
+		b->setChecked(true);
+	m_win[0]->setValue(int(w.feather * 100));
+	m_win[1]->setValue(int(w.angle));
+	m_win[2]->setValue(int(w.exposure * 100));
+	m_win[3]->setValue(int(w.saturation * 100));
+	m_win[4]->setValue(int(w.warmth * 100));
+	m_win[5]->setValue(int(w.blur * 100));
+	m_winInvert->setChecked(w.invert);
+	m_nodeInfo->setText(g.look.isEmpty() ? T("Aucun look sur ce clip.")
+					     : QString("<b>%1</b><br>%2").arg(T(cinelut::nameOf(g.look)), cinelut::nodesOf(g.look).join("<br>")));
+	if (!c || c->kind != "media")
+		m_nodeInfo->setText(T("Sélectionne un clip vidéo ou photo sur la timeline pour l'étalonner."));
+	m_syncing = false;
+}
+
+void StudioMontage::refreshSound()
+{
+	Clip *c = sel();
+	const Clip *a = nullptr;
+	if (c) {
+		if (isAudioTrack(c->track))
+			a = c;
+		else
+			for (const Clip &o : m_p.clips)
+				if (!c->link.isEmpty() && o.link == c->link && isAudioTrack(o.track))
+					a = &o;
+	}
+	m_syncing = true;
+	m_volume->setEnabled(a);
+	m_fadeIn->setEnabled(a);
+	m_fadeOut->setEnabled(a);
+	m_mute->setEnabled(a);
+	if (a) {
+		m_volume->setValue(int(a->volume * 100));
+		m_fadeIn->setValue(a->fadeIn / 1000.0);
+		m_fadeOut->setValue(a->fadeOut / 1000.0);
+		m_mute->setChecked(a->muted);
+		const Media *m = m_p.mediaById(a->mediaId);
+		m_soundInfo->setText(m ? m->name() : QString());
+	} else {
+		m_soundInfo->setText(T("Sélectionne un clip son (A1 à A3) ou une vidéo."));
+	}
+	m_syncing = false;
+}
+
+void StudioMontage::bladeAtPlayhead()
+{
+	snapshot();
+	bool any = false;
+	// The selected clip, or every clip under the playhead when none is selected.
+	QStringList ids;
+	if (Clip *c = sel())
+		ids << c->id;
+	else
+		for (const Clip &c : m_p.clips)
+			if (m_ms > c.start && m_ms < c.end() && c.link.isEmpty())
+				ids << c.id;
+	for (const Clip &c : m_p.clips)
+		if (sel() == nullptr && m_ms > c.start && m_ms < c.end() && !c.link.isEmpty() && c.link == c.id)
+			ids << c.id;
+	for (const QString &id : ids)
+		any |= m_p.split(id, m_ms);
+	if (any)
+		changed();
+}
+
+void StudioMontage::deleteSelected(bool ripple)
+{
+	if (!sel())
+		return;
+	snapshot();
+	m_p.remove(m_sel, ripple);
+	m_sel.clear();
+	changed();
+}
+
+void StudioMontage::addGenerated(const QString &kind, const QString &style)
+{
+	snapshot();
+	Clip c;
+	c.id = m_p.newId("c");
+	c.kind = kind;
+	c.style = style;
+	c.track = kind == "titre" ? 2 : 0;
+	c.start = m_ms;
+	c.in = 0;
+	c.out = kind == "intro" ? 5000 : 4000;
+	if (kind == "titre") {
+		c.text = T("Votre titre");
+		c.subtext = T("Sous-titre");
+		c.animOut = "fondu";
+	} else if (kind == "intro") {
+		c.text = T("StudioSpace présente");
+		c.subtext = T("Le titre de votre film");
+	}
+	// An intro or a plate on V1 pushes what follows (ripple insert).
+	if (c.track == 0)
+		for (Clip &o : m_p.clips)
+			if (o.start >= m_ms)
+				o.start += c.out;
+	m_p.clips.push_back(c);
+	select(c.id);
+	changed();
+}
+
+void StudioMontage::applyTransition(const QString &id)
+{
+	Clip *c = sel();
+	if (!c) {
+		m_status->setText(T("Sélectionne d'abord le clip qui suit la coupe."));
+		return;
+	}
+	snapshot();
+	c = sel();
+	c->transition = id;
+	if (c->transitionMs <= 0)
+		c->transitionMs = 800;
+	changed();
+}
+
+void StudioMontage::addEffect(const QString &id)
+{
+	Clip *c = sel();
+	if (!c) {
+		m_status->setText(T("Sélectionne d'abord un clip."));
+		return;
+	}
+	snapshot();
+	sel()->effects.push_back({id, 0.5});
+	changed();
+	m_fxList->setCurrentRow(m_fxList->count() - 1);
+}
+
+void StudioMontage::newProject()
+{
+	m_p = Project();
+	m_p.name = T("Nouveau montage");
+	// Follow the live settings: programme size and frame rate.
+	obs_video_info ovi;
+	if (obs_get_video_info(&ovi) && ovi.base_width > 0) {
+		m_p.width = int(ovi.base_width);
+		m_p.height = int(ovi.base_height);
+		m_p.fps = ovi.fps_den ? double(ovi.fps_num) / ovi.fps_den : 30;
+		m_p.format = m_p.width >= m_p.height ? "16:9" : "9:16";
+		m_p.setFormat(m_p.format, std::min(m_p.width, m_p.height));
+	}
+	m_file.clear();
+	m_sel.clear();
+	m_undo.clear();
+	m_redo.clear();
+	m_thumbs.clear();
+	m_ms = 0;
+	refreshBin();
+}
+
+void StudioMontage::openProject()
+{
+	const QString f = QFileDialog::getOpenFileName(this, T("Ouvrir un montage"), projectsFolder(), T("Montage StudioSpace") + " (*.studiomontage)");
+	if (f.isEmpty())
+		return;
+	bool ok = false;
+	Project p = Project::load(f, &ok);
+	if (!ok) {
+		QMessageBox::warning(this, T("Studio de montage"), T("Ce fichier n'est pas un montage StudioSpace."));
+		return;
+	}
+	saveProject();
+	m_p = p;
+	m_file = f;
+	m_sel.clear();
+	m_undo.clear();
+	m_redo.clear();
+	m_thumbs.clear();
+	appsettings::set("montage/dernier", f);
+	refreshBin();
+	changed();
+}
+
+bool StudioMontage::saveProject(bool ask)
+{
+	if (m_file.isEmpty() || ask) {
+		const QString name = (m_p.name.isEmpty() ? T("Montage") : m_p.name) + ".studiomontage";
+		const QString f = QFileDialog::getSaveFileName(this, T("Enregistrer le montage"), projectsFolder() + "/" + name,
+							       T("Montage StudioSpace") + " (*.studiomontage)");
+		if (f.isEmpty())
+			return false;
+		m_file = f.endsWith(".studiomontage") ? f : f + ".studiomontage";
+		m_p.name = QFileInfo(m_file).completeBaseName();
+	}
+	const bool ok = m_p.save(m_file);
+	if (ok) {
+		appsettings::set("montage/dernier", m_file);
+		m_dirty = false;
+		m_status->setText(T("Montage enregistré."));
+	}
+	changed(false);
+	m_dirty = false;
+	return ok;
+}
+
+void StudioMontage::autoSave()
+{
+	if (!m_dirty || m_p.clips.isEmpty())
+		return;
+	if (m_file.isEmpty()) {
+		m_file = projectsFolder() + "/" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm") + ".studiomontage";
+		m_p.name = QFileInfo(m_file).completeBaseName();
+	}
+	if (m_p.save(m_file)) {
+		appsettings::set("montage/dernier", m_file);
+		m_dirty = false;
+	}
+}
+
+void StudioMontage::startExport()
+{
+	if (m_exporting || m_p.clips.isEmpty())
+		return;
+	stopPlay();
+	const QString dir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/StudioSpace";
+	QDir().mkpath(dir);
+	QString name = m_outName->text().trimmed();
+	if (name.isEmpty())
+		name = T("Mon film");
+	name.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
+	const QString path = QString("%1/%2_%3_%4p.mp4").arg(dir, name, QString(m_p.format).replace(':', 'x')).arg(std::min(m_p.width, m_p.height));
+	m_exporting = true;
+	m_cancel = false;
+	m_exportBtn->setEnabled(false);
+	m_cancelBtn->setEnabled(true);
+	m_progress->setValue(0);
+	m_exportInfo->setText(T("Export en cours…"));
+	const Project snapshotP = m_p;
+	auto *timer = new QElapsedTimer;
+	timer->start();
+	std::thread([this, snapshotP, path, timer] {
+		ExportSettings s;
+		s.path = path;
+		const ExportResult r = exportProject(snapshotP, s, [this, timer, &snapshotP](double f) {
+			QMetaObject::invokeMethod(this, [this, f, timer, d = snapshotP.duration()] {
+				m_progress->setValue(int(f * 1000));
+				const double el = timer->elapsed() / 1000.0;
+				const double speed = el > 0 ? f * d / 1000.0 / el : 0;
+				const double left = f > 0.01 ? el * (1 - f) / f : 0;
+				m_exportInfo->setText(T("Export : %1 % · %2× le temps réel · encore %3 s")
+							      .arg(int(f * 100))
+							      .arg(speed, 0, 'f', 1)
+							      .arg(int(left)));
+			});
+			return !m_cancel.load();
+		});
+		QMetaObject::invokeMethod(this, [this, r, path, timer] {
+			delete timer;
+			m_exporting = false;
+			m_exportBtn->setEnabled(true);
+			m_cancelBtn->setEnabled(false);
+			if (r.ok) {
+				m_progress->setValue(1000);
+				m_exportInfo->setText(T("Terminé en %1 s (%2× le temps réel, encodeur %3).<br>%4")
+							      .arg(r.seconds, 0, 'f', 0)
+							      .arg(r.realtime, 0, 'f', 1)
+							      .arg(r.encoder, path.toHtmlEscaped()));
+			} else {
+				m_progress->setValue(0);
+				m_exportInfo->setText(r.error == "cancelled" ? T("Export annulé.") : T("L'export a échoué : %1").arg(r.error));
+			}
+		});
+	}).detach();
+}
+
+void StudioMontage::keyPressEvent(QKeyEvent *e)
+{
+	const bool ctrl = e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier);
+	const bool shift = e->modifiers() & Qt::ShiftModifier;
+	if (qobject_cast<QLineEdit *>(focusWidget()) || qobject_cast<QDoubleSpinBox *>(focusWidget())) {
+		QDialog::keyPressEvent(e);
+		return;
+	}
+	const qint64 frame = qint64(std::lround(1000 / m_p.fps));
+	switch (e->key()) {
+	case Qt::Key_Space:
+		togglePlay();
+		return;
+	case Qt::Key_K:
+		stopPlay();
+		return;
+	case Qt::Key_L:
+		if (!m_playing)
+			togglePlay();
+		return;
+	case Qt::Key_J:
+		stopPlay();
+		setPlayhead(m_ms - 1000);
+		return;
+	case Qt::Key_Left:
+		setPlayhead(m_ms - (shift ? 1000 : frame));
+		return;
+	case Qt::Key_Right:
+		setPlayhead(m_ms + (shift ? 1000 : frame));
+		return;
+	case Qt::Key_Home:
+		setPlayhead(0);
+		return;
+	case Qt::Key_End:
+		setPlayhead(m_p.duration());
+		return;
+	case Qt::Key_B:
+		if (ctrl)
+			bladeAtPlayhead();
+		else {
+			m_bladeBtn->setChecked(true);
+			m_timeline->setBlade(true);
+		}
+		return;
+	case Qt::Key_A:
+		m_timeline->setBlade(false);
+		if (auto *b = qobject_cast<QPushButton *>(m_bladeBtn->group() ? m_bladeBtn->group()->buttons().first() : nullptr))
+			b->setChecked(true);
+		return;
+	case Qt::Key_Delete:
+	case Qt::Key_Backspace:
+		deleteSelected(shift);
+		return;
+	case Qt::Key_Z:
+		if (ctrl) {
+			shift ? redo() : undo();
+			return;
+		}
+		break;
+	case Qt::Key_S:
+		if (ctrl) {
+			saveProject();
+			return;
+		}
+		break;
+	case Qt::Key_Plus:
+	case Qt::Key_Equal:
+		m_timeline->zoomBy(1.4);
+		return;
+	case Qt::Key_Minus:
+		m_timeline->zoomBy(1 / 1.4);
+		return;
+	case Qt::Key_Escape:
+		if (m_playing) {
+			stopPlay();
+			return;
+		}
+		break;
+	default:
+		break;
+	}
+	QDialog::keyPressEvent(e);
+}
+
+void StudioMontage::closeEvent(QCloseEvent *e)
+{
+	if (m_exporting) {
+		if (QMessageBox::question(this, T("Studio de montage"), T("Un export est en cours. L'annuler et fermer ?")) != QMessageBox::Yes) {
+			e->ignore();
+			return;
+		}
+		m_cancel = true;
+	}
+	stopPlay();
+	autoSave();
+	if (!m_file.isEmpty())
+		m_p.save(m_file);
+	QDialog::closeEvent(e);
+}
+
+int StudioMontage::captureTour(const QString &dir)
+{
+	QDir().mkpath(dir);
+	show();
+	auto wait = [](int ms) {
+		QEventLoop loop;
+		QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+		loop.exec();
+	};
+	auto firstOn = [this](int track, const QString &kind) -> QString {
+		for (const Clip &c : m_p.clips)
+			if (c.track == track && (kind.isEmpty() || c.kind == kind))
+				return c.id;
+		return QString();
+	};
+	wait(800);
+	struct Step {
+		int page;
+		QString clip;
+		qint64 ms;
+		const char *name;
+	};
+	QString v1 = firstOn(0, "media");
+	qint64 v1mid = 0;
+	for (const Clip &c : m_p.clips)
+		if (c.id == v1)
+			v1mid = c.start + c.length() / 2;
+	const QString title = firstOn(2, QString());
+	qint64 titleMs = 0;
+	for (const Clip &c : m_p.clips)
+		if (c.id == title)
+			titleMs = c.start + c.length() / 2;
+	const QList<Step> steps = {
+		{0, QString(), v1mid, "1_medias"},
+		{1, title, titleMs, "2_montage"},
+		{2, v1, v1mid, "3_couleur"},
+		{3, v1, v1mid, "4_son"},
+		{4, QString(), v1mid, "5_export"},
+	};
+	for (const Step &s : steps) {
+		m_pages->button(s.page)->setChecked(true);
+		showPage(s.page);
+		select(s.clip);
+		setPlayhead(s.ms);
+		wait(2500);
+		grab().save(QString("%1/%2.png").arg(dir, s.name));
+	}
+	// Montage page: the transitions and titles tabs.
+	m_pages->button(1)->setChecked(true);
+	showPage(1);
+	select(v1);
+	auto *tabs = qobject_cast<QTabWidget *>(m_left->widget(1));
+	if (!tabs)
+		tabs = m_left->widget(1)->findChild<QTabWidget *>();
+	if (tabs) {
+		tabs->setCurrentIndex(1);
+		wait(1200);
+		grab().save(dir + "/2b_transitions.png");
+		tabs->setCurrentIndex(2);
+		wait(1200);
+		grab().save(dir + "/2c_titres.png");
+		tabs->setCurrentIndex(3);
+		wait(1200);
+		grab().save(dir + "/2d_effets.png");
+	}
+	// Colour page: before/after, wheels, then the window with its mask.
+	m_pages->button(2)->setChecked(true);
+	showPage(2);
+	select(v1);
+	m_compare->setCurrentIndex(m_compare->findData(4));
+	wait(2500);
+	grab().save(dir + "/3b_avant_apres.png");
+	m_compare->setCurrentIndex(m_compare->findData(1));
+	m_nodeGroup->button(2)->click();
+	wait(2000);
+	grab().save(dir + "/3c_roues.png");
+	QString win;
+	for (const Clip &c : m_p.clips)
+		if (c.window.active()) {
+			win = c.id;
+			setPlayhead(c.start + c.length() / 2);
+		}
+	if (!win.isEmpty()) {
+		select(win);
+		m_nodeGroup->button(4)->click();
+		wait(2500);
+		grab().save(dir + "/3d_fenetre.png");
+		m_compare->setCurrentIndex(m_compare->findData(3));
+		wait(2500);
+		grab().save(dir + "/3e_masque.png");
+	}
+	return 0;
+}
