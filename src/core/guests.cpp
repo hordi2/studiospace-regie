@@ -229,7 +229,7 @@ GuestHub *GuestHub::instance()
 
 QString GuestHub::defaultRelay()
 {
-	return "https://br-spring-leaf-b56qqvmo-api.compute.c-7.us-east-2.aws.neon.tech";
+	return "https://br-spring-leaf-b56qqvmo-rtc.compute.c-7.us-east-2.aws.neon.tech";
 }
 
 QString GuestHub::defaultPage()

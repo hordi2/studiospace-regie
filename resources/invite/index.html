@@ -78,7 +78,7 @@
 </div>
 <script>
 (() => {
-  const API = 'https://br-spring-leaf-b56qqvmo-api.compute.c-7.us-east-2.aws.neon.tech';
+  const API = 'https://br-spring-leaf-b56qqvmo-rtc.compute.c-7.us-east-2.aws.neon.tech';
   const params = new URLSearchParams(location.search);
   const room = location.hash.slice(1);
   const base = params.get('relais') || (location.hostname.endsWith('studiospace.me') ? API : location.origin);
@@ -104,6 +104,7 @@
     $('intro').textContent = en ? 'Put the phone on a stand, choose the quality, then connect it to the control room. Keep the screen on and the phone plugged in.'
       : "Posez le téléphone sur un pied, choisissez la qualité, puis connectez-le à la régie. Gardez l'écran allumé et le téléphone branché.";
     $('join').textContent = en ? 'Connect the camera' : 'Connecter la caméra';
+    $('stateText').textContent = en ? 'Camera' : 'Caméra';
     $('flip').textContent = en ? 'Switch lens' : "Changer d'objectif";
     document.querySelector('#qualityBox label').textContent = en ? 'Picture quality' : "Qualité de l'image";
     for (const b of document.querySelectorAll('.seg button')) b.onclick = async () => {
@@ -231,7 +232,7 @@
     joined = false; clearInterval(helloTimer); clearTimeout(pollTimer);
     if (pc) { pc.close(); pc = null; }
     $('joinCard').classList.remove('hidden'); $('liveCard').classList.add('hidden');
-    setState(tr('Invité', 'Guest')); status(text || '');
+    setState(camera ? tr('Caméra', 'Camera') : tr('Invité', 'Guest')); status(text || '');
   }
 
   $('join').onclick = async () => {
