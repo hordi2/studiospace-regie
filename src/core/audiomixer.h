@@ -51,6 +51,19 @@ public:
 	static bool hasEffect(obs_source_t *s, Effect e);
 	static void setEffect(obs_source_t *s, Effect e, bool on);
 	static QString effectLabel(Effect e);
+	// More effects, in the strip's « Plus » menu.
+	struct ExtraEffect {
+		const char *id, *name;
+		QString label;
+	};
+	static QVector<ExtraEffect> extraEffects();
+	static bool hasExtra(obs_source_t *s, const ExtraEffect &e);
+	static void setExtra(obs_source_t *s, const ExtraEffect &e, bool on);
+	// VST 2 plugins installed on this computer (name, path), and the ones on a source.
+	static QVector<QPair<QString, QString>> vstPlugins();
+	static QVector<obs_source_t *> vstFilters(obs_source_t *s); // not referenced
+	static bool addVst(obs_source_t *s, const QString &name, const QString &path);
+	static void openVst(obs_source_t *filter); // the plugin's own window
 
 	// Separate tracks in the recording: track 1 is always the full mix;
 	// a strip can also go alone on track 2 to 5, for editing. Track 6 is the

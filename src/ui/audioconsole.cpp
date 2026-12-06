@@ -258,6 +258,50 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 			[src, e](bool on) { AudioMixer::setEffect(src, AudioMixer::Effect(e), on); });
 		v->addWidget(fx);
 	}
+	auto *more = new QPushButton(T("Plus d'effets…"));
+	more->setObjectName("fx");
+	more->setCursor(Qt::PointingHandCursor);
+	connect(more, &QPushButton::clicked, this, [this, src, more] {
+		QMenu menu(this);
+		for (const auto &e : AudioMixer::extraEffects()) {
+			QAction *a = menu.addAction(e.label);
+			a->setCheckable(true);
+			a->setChecked(AudioMixer::hasExtra(src, e));
+			connect(a, &QAction::toggled, this, [src, e](bool on) { AudioMixer::setExtra(src, e, on); });
+		}
+		menu.addSeparator();
+		const auto mine = AudioMixer::vstFilters(src);
+		for (obs_source_t *f : mine) {
+			QMenu *sub = menu.addMenu(QString::fromUtf8(obs_source_get_name(f)));
+			obs_weak_source_t *weak = obs_source_get_weak_source(f);
+			sub->addAction(T("Ouvrir la fenêtre du plugin"), this, [weak] {
+				if (obs_source_t *x = obs_weak_source_get_source(weak)) {
+					AudioMixer::openVst(x);
+					obs_source_release(x);
+				}
+			});
+			sub->addAction(T("Retirer ce plugin"), this, [src, weak] {
+				if (obs_source_t *x = obs_weak_source_get_source(weak)) {
+					obs_source_filter_remove(src, x);
+					obs_source_release(x);
+				}
+			});
+			connect(&menu, &QObject::destroyed, [weak] { obs_weak_source_release(weak); });
+		}
+		QMenu *vst = menu.addMenu(T("Ajouter un plugin VST"));
+		const auto plugins = AudioMixer::vstPlugins();
+		for (const auto &p : plugins)
+			vst->addAction(p.first, this, [this, src, p] {
+				if (!AudioMixer::addVst(src, p.first, p.second))
+					QMessageBox::information(this, T("Plugin VST"), T("Ce plugin n'a pas pu être chargé."));
+			});
+		if (plugins.isEmpty()) {
+			QAction *none = vst->addAction(T("Aucun plugin VST 2 trouvé sur cet ordinateur"));
+			none->setEnabled(false);
+		}
+		menu.exec(more->mapToGlobal(QPoint(0, more->height())));
+	});
+	v->addWidget(more);
 
 	if (micIndex >= 0) {
 		auto *rm = new QPushButton(T("Retirer le micro"));

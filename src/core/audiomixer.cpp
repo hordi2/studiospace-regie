@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 // Channel 0 is the program; microphones use 1..kMaxMics.
 static constexpr int kFirstMicChannel = 1;
@@ -273,6 +274,100 @@ void AudioMixer::setEffect(obs_source_t *s, Effect e, bool on)
 	if (f)
 		obs_source_set_enabled(f, on);
 	obs_source_release(f);
+}
+
+QVector<AudioMixer::ExtraEffect> AudioMixer::extraEffects()
+{
+	return {{"basic_eq_filter", "StudioSpace · Clarté", T("Clarté de la voix (égaliseur)")},
+		{"limiter_filter", "StudioSpace · Limiteur", T("Limiteur (jamais de saturation)")},
+		{"expander_filter", "StudioSpace · Expandeur", T("Expandeur (réduit le bruit de fond)")},
+		{"gain_filter", "StudioSpace · Gain", T("Gain +6 dB (micro trop faible)")}};
+}
+
+bool AudioMixer::hasExtra(obs_source_t *s, const ExtraEffect &e)
+{
+	obs_source_t *f = obs_source_get_filter_by_name(s, e.name);
+	const bool on = f && obs_source_enabled(f);
+	obs_source_release(f);
+	return on;
+}
+
+void AudioMixer::setExtra(obs_source_t *s, const ExtraEffect &e, bool on)
+{
+	obs_source_t *f = obs_source_get_filter_by_name(s, e.name);
+	if (!f && on) {
+		obs_data_t *d = obs_data_create();
+		if (strcmp(e.id, "basic_eq_filter") == 0) {
+			obs_data_set_double(d, "low", -3.0); // less rumble
+			obs_data_set_double(d, "mid", 1.0);
+			obs_data_set_double(d, "high", 3.0); // more presence
+		} else if (strcmp(e.id, "limiter_filter") == 0) {
+			obs_data_set_double(d, "threshold", -3.0);
+		} else if (strcmp(e.id, "gain_filter") == 0) {
+			obs_data_set_double(d, "db", 6.0);
+		}
+		f = obs_source_create_private(e.id, e.name, d);
+		obs_data_release(d);
+		if (!f)
+			return;
+		obs_source_filter_add(s, f);
+	}
+	if (f)
+		obs_source_set_enabled(f, on);
+	obs_source_release(f);
+}
+
+QVector<QPair<QString, QString>> AudioMixer::vstPlugins()
+{
+	QVector<QPair<QString, QString>> out;
+	obs_properties_t *props = obs_get_source_properties("vst_filter");
+	if (!props)
+		return out;
+	if (obs_property_t *p = obs_properties_get(props, "plugin_path"))
+		for (size_t i = 0; i < obs_property_list_item_count(p); ++i) {
+			const char *path = obs_property_list_item_string(p, i);
+			if (path && *path)
+				out.append({QString::fromUtf8(obs_property_list_item_name(p, i)), QString::fromUtf8(path)});
+		}
+	obs_properties_destroy(props);
+	return out;
+}
+
+QVector<obs_source_t *> AudioMixer::vstFilters(obs_source_t *s)
+{
+	QVector<obs_source_t *> out;
+	obs_source_enum_filters(
+		s,
+		[](obs_source_t *, obs_source_t *f, void *p) {
+			if (strcmp(obs_source_get_id(f), "vst_filter") == 0)
+				static_cast<QVector<obs_source_t *> *>(p)->append(f);
+		},
+		&out);
+	return out;
+}
+
+bool AudioMixer::addVst(obs_source_t *s, const QString &name, const QString &path)
+{
+	obs_data_t *d = obs_data_create();
+	obs_data_set_string(d, "plugin_path", path.toUtf8().constData());
+	obs_source_t *f = obs_source_create_private("vst_filter", ("VST · " + name).toUtf8().constData(), d);
+	obs_data_release(d);
+	if (!f)
+		return false;
+	obs_source_filter_add(s, f);
+	openVst(f);
+	obs_source_release(f);
+	return true;
+}
+
+void AudioMixer::openVst(obs_source_t *filter)
+{
+	obs_properties_t *props = obs_source_properties(filter);
+	if (!props)
+		return;
+	if (obs_property_t *p = obs_properties_get(props, "open_vst_settings"))
+		obs_property_button_clicked(p, filter);
+	obs_properties_destroy(props);
 }
 
 QString AudioMixer::effectLabel(Effect e)
