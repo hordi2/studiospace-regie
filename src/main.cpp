@@ -57,8 +57,10 @@ int main(int argc, char **argv)
 	QCommandLineOption sttModel("modele", "Fichier du modèle de reconnaissance (tests).", "fichier");
 	QCommandLineOption montageOpt("montage", "Ouvre le studio de montage sur le dossier de ce fichier.", "fichier");
 	QCommandLineOption inviteTest("invite-test", "Ajoute l'invité « essai » sur le relais intégré (tests navigateur).");
+	QCommandLineOption liveTest("direct-test", "Direct de n secondes vers les serveurs donnés par --serveurs, rapport sur la sortie, puis quitte (tests).", "n");
+	QCommandLineOption liveDest("serveurs", "Liste rtmp://hôte/app/clé=hauteurmax séparée par des virgules (tests).", "liste");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -104,7 +106,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -162,7 +164,7 @@ int main(int argc, char **argv)
 	if (cli.isSet(vertOn))
 		vertical->setEnabled(true);
 	broadcaster->setVertical(vertical);
-	if (cli.isSet(deskTest) || cli.isSet(recTest) || cli.isSet(dirTest)) {
+	if (cli.isSet(deskTest) || cli.isSet(recTest) || cli.isSet(dirTest) || cli.isSet(liveTest)) {
 		// Inputs 1 and 2 of the test desk also go alone on tracks 2 and 3.
 		const int first = int(mixer->mics().size());
 		if (mixer->addDeskInputs(desk::testDeviceName(), {0, 1, 2, 3}, false) == 4) {
@@ -255,6 +257,63 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(liveTest)) {
+		// A whole live to local servers, without a window: every destination at
+		// once, then the numbers that matter on air (lost or late pictures).
+		for (const QString &e : cli.value(liveDest).split(',', Qt::SkipEmptyParts)) {
+			const QString url = e.section('=', 0, 0), h = e.section('=', 1, 1);
+			broadcaster->addDestination("custom");
+			Destination &d = broadcaster->destinations().last();
+			d.server = url.section('/', 0, -2);
+			d.key = url.section('/', -1);
+			d.name = QString("essai %1").arg(broadcaster->destinations().size());
+			d.maxHeight = h.toInt();
+		}
+		const int secs = cli.value(liveTest).toInt();
+		broadcaster->setVideoKbps(s.height > 1080 ? 25000 : 6000);
+		QString err;
+		const uint32_t lag0 = obs_get_lagged_frames(), tot0 = obs_get_total_frames();
+		video_t *vo = obs_get_video();
+		const uint32_t skip0 = video_output_get_skipped_frames(vo), vtot0 = video_output_get_total_frames(vo);
+		if (!broadcaster->startStreaming(&err)) {
+			fprintf(stderr, "direct impossible : %s\n", qPrintable(err));
+			code = 1;
+		} else {
+			QElapsedTimer t;
+			t.start();
+			QVector<double> sum(broadcaster->destinations().size());
+			int n = 0;
+			while (t.elapsed() < secs * 1000) {
+				QCoreApplication::processEvents();
+				static qint64 last = 0;
+				if (t.elapsed() - last >= 1000 && t.elapsed() > 3000) {
+					last = t.elapsed();
+					++n;
+					for (int i = 0; i < sum.size(); ++i)
+						sum[i] += broadcaster->destinations()[i].kbps;
+				}
+			}
+			printf("{\"secondes\": %d, \"programme\": \"%dx%d\", \"images_rendu\": %u, \"images_rendu_en_retard\": %u, "
+			       "\"images_sortie\": %u, \"images_sautees_encodage\": %u, \"destinations\": [",
+			       secs, s.width, s.height, obs_get_total_frames() - tot0, obs_get_lagged_frames() - lag0,
+			       video_output_get_total_frames(vo) - vtot0, video_output_get_skipped_frames(vo) - skip0);
+			for (int i = 0; i < sum.size(); ++i) {
+				const Destination &d = broadcaster->destinations()[i];
+				obs_encoder_t *ve = d.output ? obs_output_get_video_encoder(d.output) : nullptr;
+				printf("%s{\"nom\": \"%s\", \"etat\": \"%s\", \"image\": \"%ux%u\", \"debit_moyen_kbps\": %.0f, "
+				       "\"images_envoyees\": %d, \"images_perdues\": %d}",
+				       i ? ", " : "", qPrintable(d.name), qPrintable(d.status), ve ? obs_encoder_get_width(ve) : 0,
+				       ve ? obs_encoder_get_height(ve) : 0, n ? sum[i] / n : 0.0,
+				       d.output ? obs_output_get_total_frames(d.output) : 0,
+				       d.output ? obs_output_get_frames_dropped(d.output) : 0);
+			}
+			printf("]}\n");
+			fflush(stdout);
+			broadcaster->stopStreaming();
+			t.restart();
+			while (t.elapsed() < 2000)
+				QCoreApplication::processEvents();
+		}
 	} else if (cli.isSet(recTest)) {
 		// Checks the whole recording chain, both pictures, without a window.
 		broadcaster->setRecordFolder(cli.value(report));

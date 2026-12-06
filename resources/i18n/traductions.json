@@ -2490,5 +2490,29 @@
  "L'export s'est arrêté.": {
   "en": "The export stopped.",
   "es": "La exportación se detuvo."
+ },
+ "4K · 25 Mb/s": {
+  "en": "4K · 25 Mb/s",
+  "es": "4K · 25 Mb/s"
+ },
+ "4K · 35 Mb/s (fibre)": {
+  "en": "4K · 35 Mb/s (fiber)",
+  "es": "4K · 35 Mb/s (fibra)"
+ },
+ "Qualité du programme": {
+  "en": "Programme quality",
+  "es": "Calidad del programa"
+ },
+ "Full HD 1080p max": {
+  "en": "Full HD 1080p max",
+  "es": "Full HD 1080p máx."
+ },
+ "HD 720p max": {
+  "en": "HD 720p max",
+  "es": "HD 720p máx."
+ },
+ "Facebook, Instagram et TikTok s'arrêtent au 1080p : un direct 4K leur est envoyé en Full HD.": {
+  "en": "Facebook, Instagram and TikTok stop at 1080p: a 4K live is sent to them in Full HD.",
+  "es": "Facebook, Instagram y TikTok llegan hasta 1080p: un directo 4K se les envía en Full HD."
  }
 }

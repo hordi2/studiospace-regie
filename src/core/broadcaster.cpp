@@ -52,6 +52,8 @@ Broadcaster::~Broadcaster()
 	for (Destination &d : m_dest)
 		releaseOutput(d);
 	obs_encoder_release(m_venc);
+	for (obs_encoder_t *e : m_scaled)
+		obs_encoder_release(e);
 	obs_encoder_release(m_aenc);
 	obs_encoder_release(m_recVenc);
 	obs_encoder_release(m_recAenc);
@@ -116,6 +118,7 @@ void Broadcaster::addDestination(const QString &platform)
 			d.name = p.label;
 			d.server = p.server;
 			d.vertical = p.id == "tiktok"; // TikTok lives are vertical
+			d.maxHeight = defaultMaxHeight(p.id);
 			d.status = "Prêt";
 			m_dest.push_back(d);
 			emit stateChanged();
@@ -148,6 +151,46 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 	return s;
 }
 
+int Broadcaster::defaultMaxHeight(const QString &platform)
+{
+	// YouTube and private servers take 4K; the social networks stop at 1080p.
+	return platform == "youtube" || platform == "custom" ? 0 : 1080;
+}
+
+// Bitrate for a picture scaled down to `height`, never above the live setting.
+static int scaledKbps(int height, int liveKbps)
+{
+	return qMin(liveKbps, height >= 1080 ? 6000 : 4000);
+}
+
+obs_encoder_t *Broadcaster::encoderFor(const Destination &d)
+{
+	if (d.vertical)
+		return m_vvenc;
+	obs_video_info ovi = {};
+	if (d.maxHeight <= 0 || !obs_get_video_info(&ovi) || int(ovi.output_height) <= d.maxHeight)
+		return m_venc;
+	obs_encoder_t *&e = m_scaled[d.maxHeight];
+	const uint32_t w = (uint32_t(ovi.output_width) * uint32_t(d.maxHeight) / ovi.output_height + 1) & ~1u;
+	if (e && (obs_encoder_get_width(e) != w || obs_encoder_get_height(e) != uint32_t(d.maxHeight))) {
+		if (obs_encoder_active(e))
+			return e;
+		obs_encoder_release(e);
+		e = nullptr;
+	}
+	if (!e) {
+		obs_data_t *s = videoSettings(m_videoEncoderId, scaledKbps(d.maxHeight, m_videoKbps), false);
+		const QString name = QString("StudioSpace vidéo direct %1p").arg(d.maxHeight);
+		e = obs_video_encoder_create(m_videoEncoderId.toUtf8().constData(), name.toUtf8().constData(), s, nullptr);
+		obs_data_release(s);
+		if (!e)
+			return m_venc;
+		obs_encoder_set_scaled_size(e, w, uint32_t(d.maxHeight));
+		obs_encoder_set_video(e, obs_get_video());
+	}
+	return e;
+}
+
 void Broadcaster::ensureStreamEncoders()
 {
 	if (!m_venc) {
@@ -173,6 +216,12 @@ void Broadcaster::setVideoKbps(int kbps)
 		if (e) {
 			obs_data_t *s = videoSettings(m_videoEncoderId, kbps, false);
 			obs_encoder_update(e, s);
+			obs_data_release(s);
+		}
+	for (auto it = m_scaled.begin(); it != m_scaled.end(); ++it)
+		if (it.value()) {
+			obs_data_t *s = videoSettings(m_videoEncoderId, scaledKbps(it.key(), kbps), false);
+			obs_encoder_update(it.value(), s);
 			obs_data_release(s);
 		}
 }
@@ -248,7 +297,7 @@ bool Broadcaster::startStreaming(QString *error)
 			d.status = "Erreur : format vertical indisponible";
 			continue;
 		}
-		obs_output_set_video_encoder(d.output, d.vertical ? m_vvenc : m_venc);
+		obs_output_set_video_encoder(d.output, encoderFor(d));
 		obs_output_set_audio_encoder(d.output, m_aenc, 0);
 		signal_handler_t *sh = obs_output_get_signal_handler(d.output);
 		for (const char *sig : {"start", "stop", "reconnect", "reconnect_success"})
@@ -449,6 +498,7 @@ bool Broadcaster::save(const QString &path) const
 		obs_data_set_string(o, "key", d.key.toUtf8().constData());
 		obs_data_set_bool(o, "enabled", d.enabled);
 		obs_data_set_bool(o, "vertical", d.vertical);
+		obs_data_set_int(o, "max_height", d.maxHeight);
 		obs_data_array_push_back(arr, o);
 		obs_data_release(o);
 	}
@@ -479,6 +529,8 @@ bool Broadcaster::load(const QString &path)
 		d.key = QString::fromUtf8(obs_data_get_string(o, "key"));
 		d.enabled = obs_data_get_bool(o, "enabled");
 		d.vertical = obs_data_get_bool(o, "vertical");
+		d.maxHeight = obs_data_has_user_value(o, "max_height") ? int(obs_data_get_int(o, "max_height"))
+										: defaultMaxHeight(d.platform);
 		d.status = d.enabled ? "Prêt" : "Désactivée";
 		m_dest.push_back(d);
 		obs_data_release(o);

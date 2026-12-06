@@ -1,6 +1,7 @@
 #pragma once
 #include <obs.h>
 #include <QElapsedTimer>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QVector>
@@ -15,6 +16,10 @@ struct Destination {
 	QString key;      // stream key (kept on this computer only)
 	bool enabled = true;
 	bool vertical = false; // sends the vertical 9:16 picture (TikTok, Reels, Shorts)
+	// Highest picture this platform takes: 0 = the programme as it is (4K goes
+	// out in 4K), 1080 or 720 = scaled down. Facebook, Instagram and TikTok stop
+	// at 1080p, so a 4K live sends 4K to YouTube and 1080p to them at once.
+	int maxHeight = 0;
 
 	// Live state (not saved).
 	obs_output_t *output = nullptr;
@@ -91,6 +96,8 @@ signals:
 
 private:
 	void ensureStreamEncoders();
+	obs_encoder_t *encoderFor(const Destination &d);
+	static int defaultMaxHeight(const QString &platform);
 	bool ensureVertical(QString *error);
 	void releaseVerticalEncoders();
 	void releaseOutput(Destination &d);
@@ -104,6 +111,7 @@ private:
 
 	QVector<Destination> m_dest;
 	obs_encoder_t *m_venc = nullptr, *m_aenc = nullptr;
+	QMap<int, obs_encoder_t *> m_scaled; // programme scaled to 1080p / 720p, by height
 	obs_encoder_t *m_recVenc = nullptr, *m_recAenc = nullptr;
 	obs_output_t *m_recOutput = nullptr;
 	Vertical *m_vertical = nullptr;

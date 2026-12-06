@@ -121,7 +121,9 @@ QLabel#error { color: #FF3D57; }
 	const QVector<QPair<QString, int>> q = {{T("Économe · 3 Mb/s (4G)"), 3000},
 						 {T("Standard · 6 Mb/s"), 6000},
 						 {T("Haute · 9 Mb/s (fibre)"), 9000},
-						 {T("Très haute · 15 Mb/s"), 15000}};
+						 {T("Très haute · 15 Mb/s"), 15000},
+						 {T("4K · 25 Mb/s"), 25000},
+						 {T("4K · 35 Mb/s (fibre)"), 35000}};
 	for (const auto &e : q)
 		quality->addItem(e.first, e.second);
 	for (int i = 0; i < q.size(); ++i)
@@ -276,6 +278,16 @@ QWidget *DiffusionDialog::makeRow(int i)
 	connect(format, &QComboBox::currentIndexChanged, this,
 		[this, i, format](int) { m_b->destinations()[i].vertical = format->currentData().toBool(); });
 	fields->addWidget(format, 1);
+	auto *size = new QComboBox;
+	size->addItem(T("Qualité du programme"), 0);
+	size->addItem(T("Full HD 1080p max"), 1080);
+	size->addItem(T("HD 720p max"), 720);
+	size->setCurrentIndex(qMax(0, size->findData(d.maxHeight)));
+	size->setToolTip(T("Facebook, Instagram et TikTok s'arrêtent au 1080p : un direct 4K leur est envoyé en Full HD."));
+	size->setEnabled(!m_b->streaming());
+	connect(size, &QComboBox::currentIndexChanged, this,
+		[this, i, size](int) { m_b->destinations()[i].maxHeight = size->currentData().toInt(); });
+	fields->addWidget(size, 1);
 	v->addLayout(fields);
 	for (const PlatformPreset &p : Broadcaster::presets())
 		if (p.id == d.platform) {
