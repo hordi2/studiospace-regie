@@ -71,7 +71,10 @@ float animDuration(const Graphic &g)
 	QString id = g.onAir ? g.animIn : g.animOut;
 	if (id.isEmpty() && g.kind == GraphicKind::Verse)
 		id = hstyle::composedAnim(g.style, g.onAir);
-	return float(hstyle::animMs(id, kAnimMs));
+	const int ms = hstyle::animMs(id, kAnimMs);
+	// Room for the parts to arrive one after the other (and leave in turn).
+	const bool staged = g.kind == GraphicKind::Verse && hstyle::isComposed(g.style);
+	return float(std::max(ms, g.onAir ? (staged ? 1500 : 1000) : (staged ? 1000 : 700)));
 }
 
 } // namespace
@@ -575,7 +578,14 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		if (animId.isEmpty() && verse) // the design's own entrance and exit
 			animId = hstyle::composedAnim(g.style, g.onAir || anim01 >= 1);
 		p.setOpacity(1);
-		const hstyle::AnimState st = hstyle::applyAnim(p, animId, anim01, box, QSizeF(W, H), s);
+		hstyle::AnimState st = hstyle::applyAnim(p, animId, anim01, box, QSizeF(W, H), s);
+		hdraw::setPhase(anim01);
+		// The text arrives word by word after its card (and leaves first),
+		// unless the animation already writes it.
+		if (!(verse && hstyle::isComposed(g.style)) && anim01 < 1 && st.reveal.chars >= 1 && !st.reveal.words) {
+			st.reveal.words = true;
+			st.reveal.chars = ease(std::clamp((float(anim01) - 0.4f) / 0.6f, 0.f, 1.f));
+		}
 		if (st.ghost > 0) { // a light trail behind a fast move
 			for (int k = 2; k >= 1; --k) {
 				p.save();
@@ -589,6 +599,7 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		draw(&p, st.reveal);
 		p.setOpacity(1);
 		hstyle::drawAnimOverlay(p, st, box, s);
+		hdraw::setPhase(1);
 		break;
 	}
 	case GraphicKind::Subtitle: {

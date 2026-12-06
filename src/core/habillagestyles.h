@@ -34,6 +34,10 @@ void sticker(QPainter &p, const QPointF &center, const QString &text, const QCol
 // Time in seconds for decorations that keep moving while a graphic is shown.
 void setClock(double seconds);
 double clock();
+// Progress of the entrance (0 → 1) or the exit (1 → 0) of the graphic being
+// drawn, so each of its parts can arrive and leave in turn. 1 = fully shown.
+void setPhase(double a);
+double phase();
 
 // The team's own settings of the graphic being drawn (nullptr = none). The
 // looks ask for their colours and surfaces through pick() and fillShape().

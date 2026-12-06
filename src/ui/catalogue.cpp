@@ -232,8 +232,10 @@ int writeDesigns(Habillage *h, const QString &dir, const QImage &backdrop)
 		Graphic g = v;
 		g.style = designs[i].id;
 		const QString in = hstyle::composedAnim(g.style, true), out = hstyle::composedAnim(g.style, false);
-		const int msIn = std::min(1500, hstyle::animMs(in, 600)), msOut = std::min(900, hstyle::animMs(out, 600));
-		const int hold = 1400, gap = 200, total = msIn + hold + msOut + gap;
+		// Same durations as on air: room for the parts to come one after the other.
+		const int msIn = std::clamp(hstyle::animMs(in, 600), 1500, 2000);
+		const int msOut = std::clamp(hstyle::animMs(out, 600), 1000, 1200);
+		const int hold = 1300, gap = 200, total = msIn + hold + msOut + gap;
 		for (int t = 0; t < total; t += 40) {
 			h->setFixedClock(t / 1000.0);
 			QImage f = canvasWith(size, backdrop);

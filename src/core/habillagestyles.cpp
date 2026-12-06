@@ -19,6 +19,7 @@ namespace hdraw {
 
 namespace {
 double g_clock = 0;
+double g_phase = 1;
 const Perso *g_perso = nullptr;
 } // namespace
 
@@ -164,6 +165,8 @@ QImage persoImage(const QString &file)
 
 void setClock(double seconds) { g_clock = seconds; }
 double clock() { return g_clock; }
+void setPhase(double a) { g_phase = std::clamp(a, 0.0, 1.0); }
+double phase() { return g_phase; }
 void setPerso(const Perso *p) { g_perso = p; }
 const Perso *perso() { return g_perso; }
 PersoScope::PersoScope(const Perso *p) : prev(g_perso) { g_perso = (p && !p->isEmpty()) ? p : nullptr; }

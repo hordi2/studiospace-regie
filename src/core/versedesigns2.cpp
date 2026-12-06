@@ -426,8 +426,19 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 	p.save();
 	const QPainterPath shape = shapePath(sp.shape, box, sp.radius, s, t);
 	const QRectF content(inner0 + padX + leftReserve, box.top() + padY + topReserve, tw, bh);
+	// Each part has its own entrance and exit, one after the other: the
+	// shapes behind, the card, the reference, the verse, then the decorations
+	// and the sticker. On the way out the order is reversed.
+	const double ph = phase();
+	auto part = [&](double k0, double k1) { return ease(float(std::clamp((ph - k0) / (k1 - k0), 0.0, 1.0))); };
+	const double base = p.opacity();
+	const double eBack = part(0.0, 0.42), eCard = part(0.08, 0.5), eRef = part(0.32, 0.66), eText = part(0.45, 1.0),
+		     eDeco = part(0.55, 0.92), eTag = part(0.7, 1.0);
 
 	// Behind the card.
+	p.save();
+	p.setOpacity(base * eBack);
+	p.translate(-(1 - eBack) * 70 * s, 0);
 	if (sp.deco == Deco::Orbs) {
 		for (int i = 0; i < 3; ++i) {
 			const double ph = t * (0.5 + 0.17 * i) + i * 2.1;
@@ -525,6 +536,14 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 		p.drawPath(shapePath(sp.shape == Shape::Bubble ? Shape::Card : sp.shape, bk, sp.radius, s, t));
 		p.restore();
 	}
+	p.restore();
+	// The card opens like a curtain from its left edge.
+	p.save();
+	p.setOpacity(base * std::min(1.0, eCard * 1.6));
+	if (eCard < 1)
+		p.setClipRect(QRectF(full.left() - 300 * s, full.top() - 400 * s, (full.width() + 600 * s) * eCard,
+				     full.height() + 800 * s),
+			      Qt::IntersectClip);
 	if (sp.surf != Surf::Glass && sp.shape != Shape::Band)
 		softShadow(p, shape, s);
 	// The surface.
@@ -570,6 +589,7 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 
 	// Decorations on the card, clipped to it.
 	p.save();
+	p.setOpacity(base * eDeco);
 	p.setClipPath(shape, Qt::IntersectClip);
 	switch (sp.deco) {
 	case Deco::Shine: {
@@ -647,8 +667,11 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 		break;
 	}
 	p.restore();
+	p.restore(); // end of the card
 
 	// Decorations that may leave the card.
+	p.save();
+	p.setOpacity(base * eDeco);
 	switch (sp.deco) {
 	case Deco::Sparkles:
 		for (int i = 0; i < 4; ++i) {
@@ -699,7 +722,12 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 		break;
 	}
 
+	p.restore();
+
 	// The reference.
+	p.save();
+	p.setOpacity(base * eRef);
+	p.translate(0, (1 - eRef) * 26 * s);
 	p.setFont(refF);
 	switch (sp.head) {
 	case Head::Chip: {
@@ -865,15 +893,32 @@ QRectF paintComposed(QPainter *pp, const QString &id, const Graphic &g, double W
 	}
 	}
 
-	// The verse itself.
+	p.restore();
+
+	// The verse itself, word by word.
+	Reveal tr = rv;
+	tr.words = true;
+	tr.chars = std::min(rv.words ? rv.chars : 1.0, eText);
+	if (!rv.words && rv.chars < 1)
+		tr = rv; // the chosen animation writes letter by letter
+	tr.opacity = rv.opacity * std::min(1.0, eText * 3);
 	p.setPen(textCol);
-	drawWrapped(p, g.text, bodyF, content, centred, rv);
+	drawWrapped(p, g.text, bodyF, content, centred, tr);
 
 	// The tag (« Verset du jour ») as a tilted sticker, top right.
 	if (!g.tag.isEmpty() && sp.head != Head::Flag) {
 		const QColor tb = lightSurf ? P.a2 : Qt::white;
 		const QColor tf = readable(tb, lightSurf ? QColor(Qt::white) : P.f1);
-		sticker(p, QPointF(box.right() - 130 * s, box.top() - 4 * s), g.tag, tb, tf, s, -4);
+		const QPointF c(box.right() - 130 * s, box.top() - 4 * s);
+		p.save();
+		p.setOpacity(base * std::min(1.0, eTag * 2));
+		const double k = 0.3 + 0.7 * eTag + 0.12 * std::sin(eTag * kPi);
+		p.translate(c);
+		p.scale(k, k);
+		p.rotate((1 - eTag) * 25);
+		p.translate(-c);
+		sticker(p, c, g.tag, tb, tf, s, -4);
+		p.restore();
 	}
 	p.restore();
 	return full;
