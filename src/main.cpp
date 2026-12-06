@@ -7,6 +7,8 @@
 #include "core/camfinder.h"
 #include "core/habillage.h"
 #include "ui/catalogue.h"
+#include "core/cinelut.h"
+#include <QDir>
 #include "core/sdiout.h"
 #include "core/remote.h"
 #include "core/undo.h"
@@ -90,7 +92,8 @@ int main(int argc, char **argv)
 	QCommandLineOption catBack("fond", "Avec --catalogue : photo mise derrière les graphiques.", "fichier");
 	QCommandLineOption camSearch("recherche-cameras", "Cherche les caméras PTZ (VISCA) et IP (ONVIF) du réseau, affiche la liste et quitte (tests).");
 	QCommandLineOption catDesigns("designs", "Avec --catalogue : seulement les designs de verset et leur clip.");
-	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns});
+	QCommandLineOption lutOpt("luts", "Écrit les LUT cinéma (.cube) et, avec --fond (photos séparées par des virgules), un aperçu de chaque look, puis quitte (tests).", "dossier");
+	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
 	cli.addOption(modeOpt);
@@ -116,6 +119,24 @@ int main(int argc, char **argv)
 	if (!cli.isSet(fps))
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
+
+	if (cli.isSet(lutOpt)) {
+		// Colour only: no video engine needed.
+		const QString dir = cli.value(lutOpt);
+		QDir().mkpath(dir + "/cube");
+		const QStringList photos = cli.value(catBack).split(',', Qt::SkipEmptyParts);
+		for (const cinelut::Look &l : cinelut::looks()) {
+			cinelut::writeCube(l.id, QString("%1/cube/StudioSpace_%2.cube").arg(dir, l.id));
+			for (int i = 0; i < photos.size(); ++i) {
+				QImage src(photos[i]);
+				if (src.isNull())
+					continue;
+				cinelut::apply(src, l.id).save(QString("%1/%2_%3.jpg").arg(dir).arg(i).arg(l.id), "JPG", 92);
+			}
+			printf("%s\t%s\n", qPrintable(l.id), qPrintable(l.name));
+		}
+		return 0;
+	}
 
 	if (cli.isSet(sttTest)) {
 		// Speech engine only: no video engine needed.

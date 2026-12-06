@@ -1,4 +1,5 @@
 #include "montage.h"
+#include "cinelut.h"
 #include "appsettings.h"
 #include "ui/i18n.h"
 #include <QDir>
@@ -467,60 +468,18 @@ void Montage::writeMask()
 
 QStringList Montage::builtInLooks()
 {
-	return {T("Chaud"), T("Froid"), T("Noir et blanc"), T("Ciné"), T("Doux")};
+	QStringList out;
+	for (const cinelut::Look &l : cinelut::looks())
+		out << l.name;
+	return out;
 }
 
 QString Montage::lookFile(const QString &name)
 {
-	const QStringList names = builtInLooks();
-	const int k = int(names.indexOf(name));
-	if (k < 0)
-		return {};
-	const QString path = QString("%1/look_%2.cube").arg(folder()).arg(k);
-	if (QFileInfo::exists(path))
-		return path;
-	QFile f(path);
-	if (!f.open(QIODevice::WriteOnly | QIODevice::Text))
-		return {};
-	QTextStream out(&f);
-	const int N = 17;
-	out << "TITLE \"StudioSpace " << name << "\"\nLUT_3D_SIZE " << N << "\n";
-	auto clamp = [](double v) { return std::clamp(v, 0.0, 1.0); };
-	auto scurve = [](double v) { return v + 0.12 * (v - 0.5) * (1 - std::fabs(2 * v - 1)) * 2; };
-	for (int bi = 0; bi < N; ++bi)
-		for (int gi = 0; gi < N; ++gi)
-			for (int ri = 0; ri < N; ++ri) {
-				double r = ri / double(N - 1), g = gi / double(N - 1), b = bi / double(N - 1);
-				const double l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-				switch (k) {
-				case 0: // warm
-					r = r * 1.06 + 0.02;
-					b = b * 0.88;
-					break;
-				case 1: // cold
-					r = r * 0.9;
-					b = b * 1.08 + 0.03;
-					break;
-				case 2: // black and white, a little contrast
-					r = g = b = scurve(l);
-					break;
-				case 3: { // cinema: teal shadows, warm highlights, S curve
-					const double sh = 1 - l, hi = l;
-					r = scurve(r) - 0.05 * sh + 0.06 * hi;
-					g = scurve(g) + 0.02 * sh + 0.02 * hi;
-					b = scurve(b) + 0.07 * sh - 0.06 * hi;
-					break;
-				}
-				case 4: // soft: lifted blacks, less saturation
-					r = 0.06 + 0.9 * (l + (r - l) * 0.8);
-					g = 0.06 + 0.9 * (l + (g - l) * 0.8);
-					b = 0.07 + 0.9 * (l + (b - l) * 0.8);
-					break;
-				}
-				out << QString::number(clamp(r), 'f', 5) << ' ' << QString::number(clamp(g), 'f', 5) << ' '
-				    << QString::number(clamp(b), 'f', 5) << '\n';
-			}
-	return path;
+	for (const cinelut::Look &l : cinelut::looks())
+		if (l.name == name)
+			return cinelut::cubeFile(l.id);
+	return {};
 }
 
 // --- Export: fast copy -------------------------------------------------------------

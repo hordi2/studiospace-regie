@@ -29,7 +29,7 @@ set(SOURCES
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
-  src/core/montage.cpp src/core/montage.h
+  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/cinelut.h
   src/ui/montagedialog.cpp src/ui/montagedialog.h
   src/core/appsettings.h
   src/core/platform.h
