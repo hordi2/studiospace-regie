@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0E28">
+<title>StudioSpace · Télécommande</title>
+<style>
+  :root { --night:#0A0E28; --blue:#1B5BFF; --red:#FF3B4E; --green:#18C37E; --muted:#8A95C9; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html { background:var(--night); }
+  body { margin:0; min-height:100vh; color:#fff; font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+         background:radial-gradient(140% 900px at 10% 0%, #1A2E7A 0%, var(--night) 70%) no-repeat var(--night); padding:16px 14px 40px; }
+  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
+  h1 { font-family:"Sora",system-ui,sans-serif; font-weight:300; font-size:20px; margin:0; }
+  .pill { border-radius:999px; padding:4px 12px; font-size:11px; font-weight:700; letter-spacing:1.5px; background:rgba(255,255,255,.08); color:var(--muted); }
+  .pill.live { background:var(--red); color:#fff; }
+  h2 { font-size:11px; letter-spacing:2px; color:#7EA6FF; font-weight:700; margin:22px 2px 10px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
+  button { font:inherit; color:#fff; border:0; border-radius:16px; padding:14px 10px; background:rgba(255,255,255,.07);
+           border:1px solid rgba(126,166,255,.18); cursor:pointer; text-align:left; transition:transform .08s; }
+  button:active { transform:scale(.97); }
+  .shot b { display:block; font-family:"Sora",sans-serif; font-weight:600; font-size:14px; }
+  .shot span { font-size:11px; color:var(--muted); }
+  .shot.pvw { border-color:var(--green); box-shadow:inset 0 0 0 2px var(--green); }
+  .shot.pgm { background:linear-gradient(135deg,#D9283A,var(--red)); border-color:transparent; }
+  .shot.pgm span { color:#FFD6DA; }
+  .big { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
+  .big button { text-align:center; font-family:"Sora",sans-serif; font-weight:700; font-size:18px; padding:20px; letter-spacing:2px; }
+  .cut { background:linear-gradient(135deg,#D9283A,var(--red)); border:0; }
+  .auto { background:linear-gradient(135deg,#1240C8,var(--blue)); border:0; }
+  .gfx { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; margin-bottom:8px; }
+  .gfx small { display:block; color:var(--muted); font-size:10px; letter-spacing:1.5px; text-transform:uppercase; }
+  .gfx em { font-style:normal; font-size:11px; font-weight:700; border-radius:999px; padding:4px 10px; border:1px solid rgba(126,166,255,.45); white-space:nowrap; }
+  .gfx.on { background:linear-gradient(135deg,#132A78,#1B4BD8); }
+  .gfx.on em { background:#fff; color:var(--night); border-color:#fff; }
+  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
+  .row button { text-align:center; font-size:13px; }
+  .rec.on { background:var(--red); border-color:transparent; }
+  #pin { display:none; text-align:center; margin-top:30vh; }
+  #pin input { font-size:28px; width:160px; text-align:center; border-radius:14px; border:1px solid rgba(126,166,255,.4);
+               background:rgba(255,255,255,.06); color:#fff; padding:10px; letter-spacing:8px; }
+  #err { color:#FFB3BB; font-size:13px; min-height:18px; margin-top:10px; }
+</style>
+</head>
+<body>
+<div id="pin">
+  <h1>Code de la télécommande</h1>
+  <p style="color:var(--muted)">Il est affiché dans la régie, avec le QR code.</p>
+  <input id="code" inputmode="numeric" maxlength="4" autocomplete="off">
+  <div id="err"></div>
+</div>
+<main id="app" style="display:none">
+  <header><h1>Télécommande</h1><span id="state" class="pill">PRÊT</span></header>
+  <h2>PLANS · TOUCHER = APERÇU</h2>
+  <div class="grid" id="shots"></div>
+  <div class="big"><button class="cut" onclick="act('cut')">CUT</button><button class="auto" onclick="act('auto')">AUTO</button></div>
+  <h2>HABILLAGE</h2>
+  <div id="gfx"></div>
+  <div class="row" style="margin-top:4px">
+    <button onclick="act('verset/precedent')">‹ Verset</button>
+    <button onclick="act('verset/suivant')">Verset ›</button>
+    <button onclick="act('marqueur')">★ Moment</button>
+  </div>
+  <h2>ENREGISTREMENT</h2>
+  <button class="rec" id="rec" style="width:100%;text-align:center" onclick="act('enregistrer')">● Enregistrer</button>
+</main>
+<script>
+let pin = new URLSearchParams(location.search).get('pin') || localStorage.getItem('ss-pin') || '';
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function call(path) {
+  const r = await fetch('/api/' + path + '?pin=' + encodeURIComponent(pin), { method: path === 'etat' ? 'GET' : 'POST' });
+  if (r.status === 403) { askPin('Code incorrect.'); throw 0; }
+  return r.json();
+}
+function askPin(msg) { $('app').style.display = 'none'; $('pin').style.display = 'block'; $('err').textContent = msg || ''; $('code').focus(); }
+$('code').addEventListener('input', e => { if (e.target.value.length === 4) { pin = e.target.value; e.target.value = ''; localStorage.setItem('ss-pin', pin); refresh(); } });
+function render(s) {
+  $('pin').style.display = 'none'; $('app').style.display = 'block';
+  $('shots').innerHTML = s.plans.map((p, i) =>
+    `<button class="shot ${i === s.programme ? 'pgm' : ''} ${i === s.apercu ? 'pvw' : ''}" onclick="act('apercu/${i + 1}')"><b>${esc(p.nom)}</b><span>${i + 1} · ${esc(p.sous || '')}</span></button>`).join('');
+  $('gfx').innerHTML = s.graphiques.map((g, i) =>
+    `<button class="gfx ${g.antenne ? 'on' : ''}" onclick="act('graphique/${i + 1}')"><span><small>${esc(g.type)}</small>${esc(g.nom)}</span><em>${g.antenne ? "À L'ANTENNE" : 'AFFICHER'}</em></button>`).join('');
+  const st = $('state');
+  st.textContent = s.direct ? 'EN DIRECT' : s.enregistrement ? 'ENREGISTRE' : 'PRÊT';
+  st.className = 'pill' + (s.direct || s.enregistrement ? ' live' : '');
+  $('rec').className = 'rec' + (s.enregistrement ? ' on' : '');
+  $('rec').textContent = s.enregistrement ? "■ Arrêter l'enregistrement" : '● Enregistrer';
+}
+async function act(a) { try { render(await call(a)); if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
+async function refresh() { try { render(await call('etat')); } catch (e) {} }
+if (!pin) askPin(); else refresh();
+setInterval(() => { if ($('app').style.display !== 'none') refresh(); }, 1000);
+</script>
+</body>
+</html>

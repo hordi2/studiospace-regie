@@ -5,6 +5,8 @@
 #include "core/broadcaster.h"
 #include "core/habillage.h"
 #include "core/sdiout.h"
+#include "core/remote.h"
+#include "core/appsettings.h"
 #include "core/virtualcam.h"
 #include "core/modes.h"
 #include "core/vertical.h"
@@ -69,8 +71,9 @@ int main(int argc, char **argv)
 	QCommandLineOption srcTest("source-test", "Crée une source « catégorie=valeur » (ex. link=https://…/a.mp4), attend, enregistre son image dans --report puis quitte (tests).", "cat=valeur");
 	QCommandLineOption keyTest("fond-vert", "Avec --source-test : retire le fond vert de la source.");
 	QCommandLineOption gradeTest("etalonnage", "Avec --source-test : look (chaud, cinema, nb…) et masque ellipse, image du programme.", "look");
+	QCommandLineOption remoteTest("telecommande-test", "Ouvre la télécommande (port 8788, code 0000) pendant n secondes puis quitte (tests).", "n");
 	QCommandLineOption langOpt("langue", "Langue de l'interface : fr, en ou es.", "code");
-	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest});
+	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest});
 	cli.process(app);
 	i18n::setLanguage(cli.isSet(langOpt) ? cli.value(langOpt) : appsettings::get("langue", "fr").toString());
 
@@ -116,7 +119,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -262,6 +265,22 @@ int main(int argc, char **argv)
 				QCoreApplication::processEvents();
 		}
 		code = cam ? 0 : 1;
+	} else if (cli.isSet(remoteTest)) {
+		appsettings::set("telecommande/code", "0000"); // the test needs a known code
+		Remote remote(studio, habillage, broadcaster);
+		QString why;
+		if (!remote.setEnabled(true, &why)) {
+			fprintf(stderr, "télécommande : %s\n", qPrintable(why));
+			code = 1;
+		} else {
+			printf("télécommande : %s\n", qPrintable(remote.url()));
+			fflush(stdout);
+			QElapsedTimer t;
+			t.start();
+			while (t.elapsed() < cli.value(remoteTest).toInt() * 1000)
+				QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+			remote.setEnabled(false);
+		}
 	} else if (cli.isSet(snap)) {
 		QElapsedTimer t;
 		t.start();

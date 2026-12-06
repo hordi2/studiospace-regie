@@ -12,5 +12,6 @@
     <file>images/icone_principale_ruban.png</file>
     <file>i18n/traductions.json</file>
     <file>invite/index.html</file>
+    <file>remote/index.html</file>
   </qresource>
 </RCC>

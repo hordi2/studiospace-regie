@@ -54,6 +54,8 @@ private:
 	void openMoments();
 	void openPtz();
 	void openGuests();
+	void openRemote();
+	class Remote *m_remote = nullptr;
 	void writeMarkers();
 	QString m_recFile;
 	qint64 m_recStartMs = 0;

@@ -31,6 +31,12 @@
 #include <QFileDialog>
 #include "core/virtualcam.h"
 #include "core/sdiout.h"
+#include "core/remote.h"
+#include "ui/qr.h"
+#include <QCheckBox>
+#include <QDialog>
+#include <QGuiApplication>
+#include <QClipboard>
 #include <QScreen>
 #include "core/habillage.h"
 #include "core/broadcaster.h"
@@ -350,6 +356,13 @@ QWidget *RegieWindow::buildTopBar()
 		sdi->setText(T("Sortie SDI · ") + name);
 	});
 	h->addWidget(sdi);
+	m_remote = new Remote(m_studio, m_habillage, m_broadcaster, this);
+	auto *remote = new QPushButton(T("Télécommande"));
+	remote->setObjectName("topChip");
+	remote->setCursor(Qt::PointingHandCursor);
+	remote->setToolTip(T("Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T)."));
+	connect(remote, &QPushButton::clicked, this, &RegieWindow::openRemote);
+	h->addWidget(remote);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;
@@ -935,6 +948,100 @@ void RegieWindow::openGuests()
 	dlg.exec();
 }
 
+void RegieWindow::openRemote()
+{
+	QDialog dlg(this);
+	dlg.setWindowTitle(T("Télécommande"));
+	dlg.setStyleSheet(theme::styleSheet() + R"(
+QDialog { background: #070B24; }
+QLabel#h1 { font-family: "Sora"; font-size: 22px; font-weight: 300; }
+QLabel#pin { font-family: "Sora"; font-size: 34px; font-weight: 600; letter-spacing: 8px; }
+QLabel#muted { color: #8A95C9; font-size: 12px; }
+QLabel#link { color: #7EA6FF; font-size: 13px; }
+)");
+	auto *v = new QVBoxLayout(&dlg);
+	v->setContentsMargins(28, 24, 28, 24);
+	v->setSpacing(12);
+	auto label = [](const QString &t, const char *name) {
+		auto *l = new QLabel(t);
+		l->setObjectName(name);
+		l->setWordWrap(true);
+		return l;
+	};
+	v->addWidget(label(T("Télécommande"), "h1"));
+	v->addWidget(label(T("Scannez le QR code avec un téléphone ou une tablette branchés sur le même Wi-Fi que la "
+			     "régie : plans, CUT, AUTO, habillage et enregistrement au bout des doigts."),
+			   "muted"));
+	auto *on = new QCheckBox(T("Activer la télécommande sur le réseau local"));
+	on->setChecked(m_remote->enabled());
+	v->addWidget(on);
+	auto *body = new QWidget;
+	auto *hb = new QHBoxLayout(body);
+	hb->setContentsMargins(0, 8, 0, 0);
+	hb->setSpacing(22);
+	auto *qr = new QLabel;
+	hb->addWidget(qr, 0, Qt::AlignTop);
+	auto *right = new QVBoxLayout;
+	right->addWidget(label(T("CODE"), "muted"));
+	auto *pin = label(QString(), "pin");
+	right->addWidget(pin);
+	auto *link = label(QString(), "link");
+	link->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	right->addWidget(link);
+	auto *buttons = new QHBoxLayout;
+	auto *copy = new QPushButton(T("Copier le lien"));
+	copy->setObjectName("pill");
+	auto *renew = new QPushButton(T("Nouveau code"));
+	renew->setObjectName("pill");
+	buttons->addWidget(copy);
+	buttons->addWidget(renew);
+	buttons->addStretch();
+	right->addLayout(buttons);
+	right->addSpacing(8);
+	right->addWidget(label(T("Stream Deck, Companion ou tout boîtier : faites-lui appeler ces adresses (action « requête "
+				 "web » ou « HTTP GET ») :"),
+			       "muted"));
+	auto *api = label(QString(), "muted");
+	api->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	right->addWidget(api);
+	right->addStretch();
+	hb->addLayout(right, 1);
+	v->addWidget(body);
+	auto refresh = [this, qr, pin, link, api, body] {
+		body->setVisible(m_remote->enabled());
+		const QString url = m_remote->url();
+		qr->setPixmap(QPixmap::fromImage(qrImage(url, 200)));
+		pin->setText(m_remote->pin());
+		link->setText(url);
+		const QString base = url.section('/', 0, 2) + "/api/";
+		const QString k = "?pin=" + m_remote->pin();
+		api->setText(base + "cut" + k + "\n" + base + "auto" + k + "\n" + base + "plan/1" + k + T("   (plan 1 à l'antenne)") +
+			     "\n" + base + "apercu/2" + k + "\n" + base + "graphique/1" + k + T("   (afficher / retirer)") + "\n" +
+			     base + "enregistrer" + k + "\n" + base + "marqueur" + k);
+	};
+	refresh();
+	connect(on, &QCheckBox::toggled, &dlg, [this, on, refresh, &dlg](bool c) {
+		QString why;
+		if (!m_remote->setEnabled(c, &why)) {
+			on->setChecked(false);
+			QMessageBox::information(&dlg, T("Télécommande"),
+						 T("Le port 8788 est déjà pris sur cet ordinateur : ") + why);
+		}
+		refresh();
+		dlg.adjustSize();
+	});
+	connect(copy, &QPushButton::clicked, &dlg, [this] { QGuiApplication::clipboard()->setText(m_remote->url()); });
+	connect(renew, &QPushButton::clicked, &dlg, [this, refresh] {
+		m_remote->newPin();
+		refresh();
+	});
+	auto *close = new QPushButton(T("Fermer"));
+	close->setObjectName("pill");
+	connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
+	v->addWidget(close, 0, Qt::AlignRight);
+	dlg.exec();
+}
+
 void RegieWindow::openMontage()
 {
 	MontageDialog dlg(m_broadcaster, this);
@@ -994,6 +1101,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openPtz();
 	} else if (k == Qt::Key_I) {
 		openGuests();
+	} else if (k == Qt::Key_T) {
+		openRemote();
 	} else if (k == Qt::Key_F) {
 		openMontage();
 	} else if (k == Qt::Key_S) {
