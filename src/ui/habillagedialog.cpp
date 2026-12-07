@@ -357,9 +357,29 @@ QLabel#formLabel { color: #8A95C9; font-size: 12px; }
 			menu.addAction(Habillage::kindLabel(GraphicKind(k)), this, [this, k] { addGraphic(k); });
 		menu.addSeparator();
 		menu.addAction(T("Bibliothèque : 50 graphiques prêts…"), this, &HabillageDialog::openLibrary);
-		menu.addAction(T("Importer vos images PNG…"), this, [this] {
-			importImages(QFileDialog::getOpenFileNames(this, T("Importer vos images PNG"), QString(),
-								   T("Images (*.png *.jpg *.jpeg *.webp *.svg)")));
+		QMenu *mine = menu.addMenu(T("Mes modèles"));
+		const auto templates = Habillage::myTemplates();
+		if (templates.isEmpty())
+			mine->addAction(T("Aucun pour l'instant : « Enregistrer comme modèle » sous un graphique"))->setEnabled(false);
+		for (const auto &t : templates) {
+			const Graphic g = t.second;
+			mine->addAction(t.first + "  ·  " + Habillage::kindLabel(g.kind), this, [this, g] {
+				const int i = m_h->add(g);
+				rebuildRows();
+				select(i);
+			});
+		}
+		if (!templates.isEmpty()) {
+			QMenu *del = mine->addMenu(T("Supprimer un modèle"));
+			for (const auto &t : templates) {
+				const QString name = t.first;
+				del->addAction(name, this, [name] { Habillage::removeTemplate(name); });
+			}
+		}
+		menu.addAction(T("Importer vos bannières (images ou vidéos)…"), this, [this] {
+			importImages(QFileDialog::getOpenFileNames(
+				this, T("Importer vos bannières"), QString(),
+				T("Images et vidéos (*.png *.jpg *.jpeg *.webp *.svg *.mp4 *.mov *.m4v *.webm)")));
 		});
 		menu.addAction(T("Plusieurs versets d'un coup…"), this, &HabillageDialog::pasteVerses);
 		menu.exec(add->mapToGlobal(QPoint(0, add->height())));
@@ -724,8 +744,8 @@ void HabillageDialog::buildEditor()
 		auto *pick = new QPushButton(T("Changer l'image…"));
 		pick->setObjectName("pill");
 		connect(pick, &QPushButton::clicked, this, [this, apply, name] {
-			const QString f = QFileDialog::getOpenFileName(this, T("Image"), QString(),
-								       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
+			const QString f = QFileDialog::getOpenFileName(
+				this, T("Image"), QString(), T("Images et vidéos (*.png *.jpg *.jpeg *.webp *.svg *.mp4 *.mov *.m4v *.webm)"));
 			if (f.isEmpty())
 				return;
 			const QString copy = Habillage::importImage(f);
@@ -938,25 +958,33 @@ void HabillageDialog::buildEditor()
 		form->addRow(QString(), resetPos);
 	}
 
-	// Colours, background, font and durations of the verse designs.
-	if (g.kind == GraphicKind::Verse) {
+	// Colours, background, font and durations: verse designs, name bars, tickers.
+	if (g.kind == GraphicKind::Verse || g.kind == GraphicKind::NameBar || g.kind == GraphicKind::Ticker) {
 		auto *mode = new QComboBox;
 		mode->addItem(T("Celui du modèle (avec vos couleurs)"), QString());
 		mode->addItem(T("Couleur unie"), QString("couleur"));
 		mode->addItem(T("Dégradé (fond 1 → fond 2)"), QString("degrade"));
 		mode->addItem(T("Image"), QString("image"));
+		mode->addItem(T("Vidéo en boucle"), QString("video"));
 		mode->addItem(T("Transparent"), QString("transparent"));
 		mode->setCurrentIndex(std::max(0, mode->findData(g.perso.fond)));
-		form->addRow(lbl(T("Fond de la carte"), "formLabel"), mode);
+		// Name bars draw their own surfaces: colours only.
+		if (g.kind != GraphicKind::NameBar)
+			form->addRow(lbl(g.kind == GraphicKind::Ticker ? T("Fond du bandeau") : T("Fond de la carte"), "formLabel"), mode);
+		else
+			mode->hide();
 		connect(mode, &QComboBox::currentIndexChanged, this, [this, apply, mode](int) {
 			const QString v = mode->currentData().toString();
-			if (v == "image" && m_h->graphics()[m_selected].perso.image.isEmpty()) {
-				const QString f = QFileDialog::getOpenFileName(this, T("Image du fond"), QString(),
-									       T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
-				if (!f.isEmpty()) {
-					const QString copy = Habillage::importImage(f);
-					apply([&](Graphic &c) { c.perso.image = copy; });
-				}
+			const QString cur = m_h->graphics()[m_selected].perso.image;
+			const bool video = v == "video";
+			if ((v == "image" || video) && (cur.isEmpty() || hdraw::isVideoFile(cur) != video)) {
+				const QString f = QFileDialog::getOpenFileName(
+					this, video ? T("Vidéo du fond") : T("Image du fond"), QString(),
+					video ? T("Vidéos (*.mp4 *.mov *.m4v *.webm)") : T("Images (*.png *.jpg *.jpeg *.webp *.svg)"));
+				if (f.isEmpty())
+					return;
+				const QString copy = Habillage::importImage(f);
+				apply([&](Graphic &c) { c.perso.image = copy; });
 			}
 			apply([&](Graphic &c) { c.perso.fond = v; });
 		});
@@ -977,8 +1005,11 @@ void HabillageDialog::buildEditor()
 		auto *grid = new QGridLayout;
 		grid->setHorizontalSpacing(8);
 		grid->setVerticalSpacing(6);
+		int cell = 0;
 		for (int i = 0; i < fields.size(); ++i) {
 			const ColorField fdef = fields[i];
+			if (g.kind != GraphicKind::Verse && fdef.field == &Perso::ref)
+				continue; // only verses have a reference
 			const QColor cur = g.perso.*(fdef.field);
 			auto *b = new QPushButton(T(fdef.label));
 			b->setObjectName("pill");
@@ -1025,7 +1056,8 @@ void HabillageDialog::buildEditor()
 				paint(QColor());
 				apply([&](Graphic &g2) { g2.perso.*(fdef.field) = QColor(); });
 			});
-			grid->addWidget(b, i / 2, i % 2);
+			grid->addWidget(b, cell / 2, cell % 2);
+			++cell;
 		}
 		form->addRow(lbl(T("Couleurs"), "formLabel"), grid);
 		auto *readNote = lbl(T("Le texte reste lisible : si une couleur se lit mal sur le fond, il passe en "
@@ -1079,6 +1111,24 @@ void HabillageDialog::buildEditor()
 		form->addRow(QString(), resetAll);
 	}
 
+	// Keep this customised graphic as a template, for every project.
+	{
+		auto *saveTpl = new QPushButton(T("Enregistrer comme modèle…"));
+		saveTpl->setObjectName("pill");
+		saveTpl->setToolTip(T("Le graphique avec vos couleurs, fond, police, place et animations, réutilisable "
+				      "dans « + Ajouter › Mes modèles »."));
+		connect(saveTpl, &QPushButton::clicked, this, [this, idx] {
+			const Graphic cur = m_h->graphics().value(idx);
+			bool ok = false;
+			const QString name = QInputDialog::getText(this, T("Enregistrer comme modèle"), T("Nom du modèle :"),
+								   QLineEdit::Normal,
+								   cur.title.isEmpty() ? Habillage::kindLabel(cur.kind) : cur.title, &ok);
+			if (ok && !name.trimmed().isEmpty())
+				Habillage::saveTemplate(name.trimmed(), cur);
+		});
+		form->addRow(QString(), saveTpl);
+	}
+
 	auto *actions = new QHBoxLayout;
 	actions->addStretch();
 	auto *remove = new QPushButton(T("Supprimer ce graphique"));
@@ -1119,14 +1169,17 @@ void HabillageDialog::importImages(const QStringList &files)
 {
 	int last = -1;
 	for (const QString &f : files) {
-		if (QImage(f).isNull())
+		const bool video = hdraw::isVideoFile(f);
+		if (!video && QImage(f).isNull())
 			continue;
 		Graphic g = Habillage::example(GraphicKind::Image);
 		g.title = QFileInfo(f).completeBaseName();
 		g.tag = Habillage::importImage(f);
 		// A picture the size of the program is a full-screen habillage; a
-		// smaller one starts in the top-left corner.
-		const QImage img(g.tag);
+		// smaller one starts in the top-left corner. A video banner: its first frame.
+		const QImage img = video ? hdraw::videoFrame(g.tag, 4096, 4096) : QImage(g.tag);
+		if (img.isNull())
+			continue;
 		const QSize canvas = m_h->canvasSize();
 		if (img.width() < canvas.width() * 0.6) {
 			g.place = "hg";

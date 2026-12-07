@@ -6,6 +6,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
+#include <QPaintEngine>
+#include <QTransform>
 #include <algorithm>
 #include <cmath>
 
@@ -187,6 +189,122 @@ const QVector<Design> &designs()
 	return list;
 }
 
+// A paint device that sends every drawing of a design to the real painter,
+// part by part, each with its own entrance: part k of n fades in and rises
+// between 0.7·k/n and 0.7·k/n + 0.3 of the graphic's progress.
+class StagedEngine : public QPaintEngine {
+public:
+	StagedEngine(QPainter *dst, int parts, double phase, double s)
+		: QPaintEngine(QPaintEngine::AllFeatures), m_dst(dst), m_parts(parts), m_phase(phase), m_s(s)
+	{
+	}
+	bool begin(QPaintDevice *) override { return true; }
+	bool end() override { return true; }
+	void updateState(const QPaintEngineState &) override {}
+	Type type() const override { return QPaintEngine::User; }
+	int count() const { return m_k; }
+
+	void drawPath(const QPainterPath &path) override
+	{
+		if (prepare()) {
+			m_dst->drawPath(path);
+			m_dst->restore();
+		}
+	}
+	void drawPolygon(const QPointF *points, int n, PolygonDrawMode mode) override
+	{
+		if (!prepare())
+			return;
+		if (mode == PolylineMode)
+			m_dst->drawPolyline(points, n);
+		else
+			m_dst->drawPolygon(points, n, mode == WindingMode ? Qt::WindingFill : Qt::OddEvenFill);
+		m_dst->restore();
+	}
+	void drawPixmap(const QRectF &r, const QPixmap &pm, const QRectF &sr) override
+	{
+		if (prepare()) {
+			m_dst->drawPixmap(r, pm, sr);
+			m_dst->restore();
+		}
+	}
+	void drawImage(const QRectF &r, const QImage &img, const QRectF &sr, Qt::ImageConversionFlags) override
+	{
+		if (prepare()) {
+			m_dst->drawImage(r, img, sr);
+			m_dst->restore();
+		}
+	}
+	void drawTextItem(const QPointF &p, const QTextItem &ti) override
+	{
+		if (prepare()) {
+			m_dst->drawTextItem(p, ti);
+			m_dst->restore();
+		}
+	}
+
+private:
+	// Copies the design painter's state onto the real one, with this part's entrance.
+	bool prepare()
+	{
+		const int k = m_k++;
+		if (m_parts < 0)
+			return false; // counting pass
+		const double start = 0.7 * k / std::max(1, m_parts);
+		const double e = ease(float(std::clamp((m_phase - start) / 0.3, 0.0, 1.0)));
+		if (e <= 0.001)
+			return false;
+		QPainter *src = painter();
+		m_dst->save();
+		m_dst->setTransform(src->transform() * QTransform::fromTranslate(0, (1 - e) * 26 * m_s), true);
+		m_dst->setOpacity(m_dst->opacity() * src->opacity() * e);
+		m_dst->setPen(src->pen());
+		m_dst->setBrush(src->brush());
+		m_dst->setFont(src->font());
+		m_dst->setRenderHints(src->renderHints());
+		m_dst->setCompositionMode(src->compositionMode());
+		m_dst->setBrushOrigin(src->brushOrigin());
+		if (src->hasClipping())
+			m_dst->setClipPath(src->clipPath(), Qt::IntersectClip);
+		return true;
+	}
+	QPainter *m_dst;
+	int m_parts;
+	double m_phase, m_s;
+	int m_k = 0;
+};
+
+class StagedDevice : public QPaintDevice {
+public:
+	StagedDevice(QPainter *dst, int parts, double phase, double s) : m_dev(dst->device()), m_engine(dst, parts, phase, s) {}
+	QPaintEngine *paintEngine() const override { return const_cast<StagedEngine *>(&m_engine); }
+	int parts() const { return m_engine.count(); }
+
+protected:
+	int metric(PaintDeviceMetric m) const override
+	{
+		switch (m) {
+		case PdmWidth: return m_dev->width();
+		case PdmHeight: return m_dev->height();
+		case PdmWidthMM: return m_dev->widthMM();
+		case PdmHeightMM: return m_dev->heightMM();
+		case PdmNumColors: return m_dev->colorCount();
+		case PdmDepth: return m_dev->depth();
+		case PdmDpiX: return m_dev->logicalDpiX();
+		case PdmDpiY: return m_dev->logicalDpiY();
+		case PdmPhysicalDpiX: return m_dev->physicalDpiX();
+		case PdmPhysicalDpiY: return m_dev->physicalDpiY();
+		case PdmDevicePixelRatio: return int(m_dev->devicePixelRatio());
+		case PdmDevicePixelRatioScaled: return int(m_dev->devicePixelRatioF() * devicePixelRatioFScale());
+		default: return 0;
+		}
+	}
+
+private:
+	QPaintDevice *m_dev;
+	StagedEngine m_engine;
+};
+
 } // namespace
 
 namespace hstyle {
@@ -218,11 +336,37 @@ bool verseDesignMoves(const QString &id)
 	return false;
 }
 
+static QRectF paintDesignDirect(QPainter *pp, const QString &id, const Graphic &g, double W, double bottom, double s,
+				const Reveal &rv);
+
 QRectF paintVerseDesign(QPainter *pp, const QString &id, const Graphic &g, double W, double bottom, double s,
 			const Reveal &rv)
 {
 	if (isComposed(id))
 		return paintComposed(pp, id, g, W, bottom, s, rv);
+	const double ph = hdraw::phase();
+	if (!pp || ph >= 0.999 || ph <= 0.0 || !pp->device())
+		return paintDesignDirect(pp, id, g, W, bottom, s, rv);
+	// Each shape and each text of the design comes in on its own, in the
+	// order it is drawn (shapes behind, card, reference, verse, stickers), and
+	// leaves in the reverse order. A first pass counts the parts.
+	StagedDevice counter(pp, -1, 0, s);
+	{
+		QPainter cp(&counter);
+		paintDesignDirect(&cp, id, g, W, bottom, s, rv);
+	}
+	StagedDevice staged(pp, counter.parts(), ph, s);
+	QRectF box;
+	{
+		QPainter sp(&staged);
+		box = paintDesignDirect(&sp, id, g, W, bottom, s, rv);
+	}
+	return box;
+}
+
+static QRectF paintDesignDirect(QPainter *pp, const QString &id, const Graphic &g, double W, double bottom, double s,
+				const Reveal &rv)
+{
 	const double t = hdraw::clock();
 	const double cw = std::min(1480 * s, W - 220 * s);
 	const double x0 = (W - cw) / 2;
