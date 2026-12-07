@@ -1,6 +1,8 @@
 // Checks of the editing operations, without files or window:
 // studiospace --montage-unitaire
 #include <cmath>
+#include <QSet>
+#include <QJsonArray>
 #include "editproject.h"
 #include <cstdio>
 
@@ -49,7 +51,7 @@ int runEditTests()
 		const QString b = on(p, 0, 5000)->id;
 		check(p.roll(b, 3000), "roll : la coupe recule");
 		check(on(p, 0, 2999)->end() == 3000 && on(p, 0, 3000)->in == 1000, "roll : 1er clip finit à 3 s, 2e commence 1 s plus tôt dans son média");
-		check(on(p, 3, 3000)->in == 1000, "roll : le son suit");
+		check(on(p, kA1, 3000)->in == 1000, "roll : le son suit");
 		check(p.duration() == 8000, "roll : durée inchangée");
 	}
 	{
@@ -83,7 +85,7 @@ int runEditTests()
 		Project p = twoClips();
 		p.placeEdit("m0", 0, 2000, 0, 2000, true);
 		check(p.duration() == 10000 && on(p, 0, 2500)->mediaId == "m0" && on(p, 0, 2500)->in == 0, "insérer : la suite avance de 2 s");
-		check(on(p, 3, 2500) && on(p, 3, 2500)->mediaId == "m0", "insérer : avec son son");
+		check(on(p, kA1, 2500) && on(p, kA1, 2500)->mediaId == "m0", "insérer : avec son son");
 		Project q = twoClips();
 		q.placeEdit("m1", 0, 2000, 0, 3000, false);
 		check(q.duration() == 8000 && on(q, 0, 3500)->mediaId == "m1" && on(q, 0, 5500)->start == 5000, "écraser : remplace 3-5 s");
@@ -121,7 +123,7 @@ int runEditTests()
 		Keyframe v2;
 		v2.t = 3000;
 		v2.volume = 0.2;
-		Clip *s = const_cast<Clip *>(on(p, 3, 1000));
+		Clip *s = const_cast<Clip *>(on(p, kA1, 1000));
 		s->setKey(v1);
 		s->setKey(v2);
 		check(std::abs(s->volumeAt(2000) - 0.6) < 1e-6 && std::abs(s->volumeAt(0) - 1.0) < 1e-6, "clés de volume");
@@ -134,6 +136,64 @@ int runEditTests()
 		      "coupe : chaque côté garde ses clés");
 		Project q = Project::fromJson(p.toJson());
 		check(q.clipById(id) && q.clipById(id)->keys.size() == 2 && q.clipById(id)->keys[0].ease == "lineaire", "clés : enregistrées dans le projet");
+	}
+	{
+		// Tracks: old projects (A1 = 3) are read right; as many tracks as needed.
+		Project p = twoClips();
+		QJsonObject o = p.toJson();
+		o.remove("pistes");
+		QJsonArray cs = o["clips"].toArray();
+		for (int i = 0; i < cs.size(); ++i) {
+			QJsonObject c = cs[i].toObject();
+			if (c["piste"].toInt() == kA1)
+				c["piste"] = 3;
+			cs[i] = c;
+		}
+		o["clips"] = cs;
+		const Project old = Project::fromJson(o);
+		check(on(old, kA1, 1000) && !on(old, 3, 1000), "pistes : ancien projet, le son reste sur A1");
+		check(p.addTrack(false) && p.videoTracks == 4 && p.addTrack(true) && p.audioTracks == 4, "pistes : ajout V4 et A4");
+		p.placeEdit("m0", 0, 1000, 5, 0, false);
+		p.fitTracks();
+		check(p.videoTracks == 6 && on(p, 5, 500) && on(p, kA1 + 5, 500), "pistes : un clip sur V6 et son son sur A6");
+		check(!p.removeLastTrack(false), "pistes : on ne retire pas une piste pleine");
+	}
+	{
+		// Several timelines, nesting.
+		Project p = twoClips();
+		const QString main = p.timelineId;
+		const QString copy = p.addTimeline("Version 9:16", true);
+		check(p.timelineList().size() == 2 && p.timelineDuration(copy) == 8000, "timelines : copie");
+		QSet<QString> ids;
+		for (const Clip &c : p.clips)
+			ids << c.id;
+		bool unique = true;
+		for (const Clip &c : p.timelines[0].clips)
+			unique &= !ids.contains(c.id);
+		check(unique, "timelines : identifiants de clips uniques");
+		p.openTimeline(copy);
+		p.remove(on(p, 0, 1000)->id, true);
+		check(p.duration() == 4000 && p.timelineDuration(main) == 8000, "timelines : chacune garde son montage");
+		p.openTimeline(main);
+		check(p.timelineId == main && p.duration() == 8000, "timelines : retour à la principale");
+
+		const QString nested = p.nest(1000, 5000, "Passage");
+		check(!nested.isEmpty() && p.duration() == 8000, "imbriquer : durée inchangée");
+		const Clip *n = on(p, 0, 2000);
+		check(n && n->kind == "sequence" && n->start == 1000 && n->length() == 4000 && on(p, kA1, 2000)
+			      && on(p, kA1, 2000)->kind == "sequence",
+		      "imbriquer : un clip ⧉ sur V1 et son son sur A1");
+		check(on(p, 0, 500) && on(p, 0, 500)->kind == "media" && on(p, 0, 6000)->kind == "media", "imbriquer : le reste ne bouge pas");
+		const Project inner = p.withTimeline(nested);
+		const Clip *i0 = on(inner, 0, 1500);
+		check(inner.duration() == 4000 && i0 && i0->mediaId == "m0" && i0->in == 2000, "imbriquer : le passage est dans la timeline imbriquée");
+		p.openTimeline(nested);
+		check(p.wouldLoop(main) && p.addSequence(main, 1, 0).isEmpty(), "imbriquer : pas de boucle");
+		p.openTimeline(main);
+		check(!p.removeTimeline(nested), "imbriquer : on ne supprime pas une timeline utilisée");
+		const Project q = Project::fromJson(p.toJson());
+		check(q.timelineList().size() == 3 && q.timelineDuration(nested) == 4000 && on(q, 0, 2000)->sequence == nested,
+		      "timelines : enregistrées dans le projet");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;

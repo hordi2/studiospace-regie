@@ -221,28 +221,51 @@ StudioTimeline::StudioTimeline(StudioMontage *owner, QWidget *parent) : QWidget(
 	setFocusPolicy(Qt::ClickFocus);
 }
 
+QVector<int> StudioTimeline::trackOrder() const
+{
+	// V3, V2, V1 from the top, then A1, A2, A3 (as many as the project has).
+	const Project &pr = m_o->project();
+	QVector<int> order;
+	for (int t = pr.videoTracks - 1; t >= 0; --t)
+		order << t;
+	for (int t = 0; t < pr.audioTracks; ++t)
+		order << kA1 + t;
+	return order;
+}
+
 double StudioTimeline::trackHeight(int track) const
 {
+	const Project &pr = m_o->project();
 	const double avail = std::max(180.0, height() - kRuler - 8);
-	return isVideoTrack(track) ? avail * 0.6 / double(kVideoTracks) : avail * 0.4 / double(kAudioTracks);
+	// Room shared like before (60 % pictures, 40 % sound), never thinner than 24 px.
+	return isVideoTrack(track) ? std::max(24.0, avail * 0.6 / std::max(3, pr.videoTracks))
+				   : std::max(22.0, avail * 0.4 / std::max(3, pr.audioTracks));
+}
+
+double StudioTimeline::contentHeight() const
+{
+	double h = 8;
+	for (int t : trackOrder())
+		h += trackHeight(t);
+	return h;
 }
 
 double StudioTimeline::yOfTrack(int track) const
 {
-	// V3, V2, V1 from the top, then A1, A2, A3.
-	double y = kRuler + 2;
-	const int order[kTracks] = {2, 1, 0, 3, 4, 5};
-	for (int i = 0; i < kTracks; ++i) {
-		if (order[i] == track)
-			return y + (i >= kVideoTracks ? 6 : 0);
-		y += trackHeight(order[i]);
+	double y = kRuler + 2 - m_vscroll;
+	for (int t : trackOrder()) {
+		if (t == track)
+			return y + (isAudioTrack(t) ? 6 : 0);
+		y += trackHeight(t);
 	}
 	return y;
 }
 
 int StudioTimeline::trackAtY(double y) const
 {
-	for (int t = 0; t < kTracks; ++t)
+	if (y < kRuler)
+		return -1;
+	for (int t : trackOrder())
 		if (y >= yOfTrack(t) && y < yOfTrack(t) + trackHeight(t))
 			return t;
 	return -1;
@@ -390,15 +413,18 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			}
 		}
 	}
-	// Tracks.
-	for (int t = 0; t < kTracks; ++t) {
+	// Tracks (they scroll under the ruler when there are many).
+	m_vscroll = std::clamp(m_vscroll, 0.0, std::max(0.0, contentHeight() - (height() - kRuler)));
+	p.save();
+	p.setClipRect(QRectF(0, kRuler, width(), height() - kRuler));
+	for (int t : trackOrder()) {
 		const double y = yOfTrack(t), h = trackHeight(t);
 		p.fillRect(QRectF(kHead, y, width() - kHead, h - 2), t % 2 ? QColor("#0a1030") : QColor("#0c1338"));
 		p.fillRect(QRectF(0, y, kHead - 2, h - 2), QColor("#111a45"));
 		p.setPen(isVideoTrack(t) ? QColor("#7EA6FF") : QColor("#22C55E"));
 		p.setFont(QFont("Sora", 10, QFont::DemiBold));
 		p.drawText(QRectF(0, y, kHead - 2, h - 2), Qt::AlignCenter,
-			   isVideoTrack(t) ? QString("V%1").arg(t + 1) : QString("A%1").arg(t - kVideoTracks + 1));
+			   trackName(t));
 	}
 	// Clips.
 	p.setFont(QFont("DM Sans", 8, QFont::DemiBold));
@@ -418,6 +444,8 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			a = QColor("#7a4b00"), b = QColor("#d48a00");
 		else if (c.kind == "couleur")
 			a = QColor("#334155"), b = QColor("#64748b");
+		else if (c.kind == "sequence")
+			a = QColor("#0b5c63"), b = QColor("#14a3a8");
 		else
 			a = QColor("#0f2f8a"), b = QColor("#1A5BFF");
 		QLinearGradient g(r.topLeft(), r.bottomLeft());
@@ -454,7 +482,9 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		}
 		// Label.
 		QString label;
-		if (c.kind == "media" && c.multicam) {
+		if (c.kind == "sequence") {
+			label = QStringLiteral("⧉ ") + pr.timelineNameOf(c.sequence);
+		} else if (c.kind == "media" && c.multicam) {
 			label = QStringLiteral("▣ ") + (c.mediaId == pr.programMedia ? T("Programme") : pr.angleName(c.mediaId));
 		} else if (c.kind == "media") {
 			const Media *m = pr.mediaById(c.mediaId);
@@ -525,6 +555,7 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 5, 5);
 		}
 	}
+	p.restore();
 	// Drop indicator.
 	if (m_dropTrack >= 0 && m_dropMs >= 0) {
 		const double x = xAt(m_dropMs);
@@ -711,6 +742,10 @@ void StudioTimeline::mouseReleaseEvent(QMouseEvent *)
 void StudioTimeline::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	const int i = clipAt(e->position());
+	if (i >= 0 && m_o->project().clips[i].kind == "sequence") {
+		m_o->openTimeline(m_o->project().clips[i].sequence); // inside the nested timeline
+		return;
+	}
 	if (i >= 0)
 		m_o->setPlayhead(m_o->project().clips[i].start);
 }
@@ -720,6 +755,12 @@ void StudioTimeline::wheelEvent(QWheelEvent *e)
 	const int d = e->angleDelta().y() != 0 ? e->angleDelta().y() : e->angleDelta().x();
 	if (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) {
 		zoomBy(d > 0 ? 1.25 : 0.8);
+		return;
+	}
+	// Over the track names, or with Shift: up and down through the tracks.
+	if ((e->position().x() < kHead || (e->modifiers() & Qt::ShiftModifier)) && contentHeight() > height() - kRuler) {
+		m_vscroll = std::clamp(m_vscroll - d * 0.5, 0.0, contentHeight() - (height() - kRuler));
+		update();
 		return;
 	}
 	m_scroll = std::max<qint64>(0, m_scroll - qint64(d / m_pxPerMs * 0.6));

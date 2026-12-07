@@ -220,9 +220,19 @@ int Project::nextOnTrack(int index) const
 
 QString Project::newId(const QString &prefix) const
 {
+	auto elsewhere = [this](const QString &id) {
+		for (const Timeline &t : timelines) {
+			if (t.id == id)
+				return true;
+			for (const Clip &c : t.clips)
+				if (c.id == id)
+					return true;
+		}
+		return id == timelineId;
+	};
 	for (int n = clips.size() + media.size() + 1;; ++n) {
 		const QString id = prefix + QString::number(n);
-		if (!mediaById(id) && !clipById(id))
+		if (!mediaById(id) && !clipById(id) && !elsewhere(id))
 			return id;
 	}
 }
@@ -319,7 +329,7 @@ QString Project::addToTimeline(const QString &mediaId, int track, qint64 start)
 	if (!m)
 		return {};
 	if (m->kind == Media::Audio && !isAudioTrack(track))
-		track = kVideoTracks;
+		track = kA1;
 	if (m->kind != Media::Audio && !isVideoTrack(track))
 		track = 0;
 	if (start < 0) {
@@ -339,7 +349,7 @@ QString Project::addToTimeline(const QString &mediaId, int track, qint64 start)
 	if (m->kind == Media::Video && m->hasAudio) {
 		Clip a = c;
 		a.id = newId("c");
-		a.track = kVideoTracks + std::min(track, kAudioTracks - 1);
+		a.track = kA1 + std::min(track, kMaxTracks - 1);
 		a.link = c.id;
 		clips.back().link = c.id;
 		clips.push_back(a);
@@ -362,6 +372,8 @@ static QVector<int> withLinked(const Project &p, const QString &clipId)
 
 static qint64 mediaLen(const Project &p, const Clip &c)
 {
+	if (c.kind == "sequence")
+		return std::max<qint64>(1, p.timelineDuration(c.sequence));
 	const Media *m = p.mediaById(c.mediaId);
 	return c.kind == "media" && m && m->kind != Media::Image ? m->durationMs : (1LL << 40);
 }
@@ -462,7 +474,7 @@ bool Project::slip(const QString &clipId, qint64 sourceDelta)
 	bool moved = false;
 	for (int i : withLinked(*this, clipId)) {
 		Clip &o = clips[i];
-		if (o.kind != "media")
+		if (o.kind != "media" && o.kind != "sequence")
 			continue;
 		const qint64 d = std::clamp(sourceDelta, -o.in, mediaLen(*this, o) - o.out);
 		o.in += d;
@@ -507,7 +519,7 @@ QString Project::placeEdit(const QString &mediaId, qint64 in, qint64 out, int tr
 		return {};
 	const qint64 len = out - in;
 	const bool withSound = m->kind == Media::Video && m->hasAudio && isVideoTrack(track);
-	const int soundTrack = kVideoTracks + std::min(track, kAudioTracks - 1);
+	const int soundTrack = kA1 + std::min(track, kMaxTracks - 1);
 	// Cuts whatever crosses `t` (and its linked sound with it).
 	auto cutAt = [&](qint64 t, int track) {
 		for (int k = 0; k < clips.size(); ++k)
@@ -534,7 +546,7 @@ QString Project::placeEdit(const QString &mediaId, qint64 in, qint64 out, int tr
 	Clip c;
 	c.id = newId("c");
 	c.mediaId = mediaId;
-	c.track = m->kind == Media::Audio && !isAudioTrack(track) ? int(kVideoTracks) : track;
+	c.track = m->kind == Media::Audio && !isAudioTrack(track) ? int(kA1) : track;
 	c.start = at;
 	c.in = in;
 	c.out = out;
@@ -821,6 +833,108 @@ Transform xfFrom(const QJsonObject &o)
 }
 } // namespace
 
+static QJsonObject clipJson(const Clip &c)
+{
+	QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
+		      {"in", c.in}, {"out", c.out}, {"vitesse", c.speed}, {"inverse", c.reverse},
+		      {"ralentiFluide", c.smoothSlow}, {"lien", c.link}, {"multicam", c.multicam}, {"sequence", c.sequence}, {"transform", xfJson(c.xf)},
+		      {"transformFin", xfJson(c.xfEnd)}, {"anime", c.animated}, {"cles", keysJson(c.keys)}, {"transition", c.transition},
+		      {"transitionMs", c.transitionMs}, {"entree", c.animIn}, {"sortie", c.animOut},
+		      {"entreeMs", c.animInMs}, {"sortieMs", c.animOutMs}, {"volume", c.volume},
+		      {"fonduEntree", c.fadeIn}, {"fonduSortie", c.fadeOut}, {"muet", c.muted}, {"texte", c.text},
+		      {"sousTexte", c.subtext}, {"style", c.style}, {"couleur", c.color}, {"couleur2", c.color2},
+		      {"couleurTexte", c.textColor}};
+	const Grade &g = c.grade;
+	j["etalonnage"] = QJsonObject{{"look", g.look}, {"dosage", g.lookAmount}, {"exposition", g.exposure},
+				      {"contraste", g.contrast}, {"saturation", g.saturation},
+				      {"temperature", g.temperature}, {"teinte", g.tint}, {"lift", arr3(g.lift)},
+				      {"gamma", arr3(g.gamma)}, {"gain", arr3(g.gain)}, {"finition", g.finish}};
+	const Window &w = c.window;
+	j["fenetre"] = QJsonObject{{"forme", w.shape}, {"cx", w.cx}, {"cy", w.cy}, {"l", w.w}, {"h", w.h},
+				   {"angle", w.angle}, {"douceur", w.feather}, {"inverse", w.invert},
+				   {"exposition", w.exposure}, {"saturation", w.saturation}, {"chaleur", w.warmth},
+				   {"flou", w.blur}};
+	QJsonArray fx;
+	for (const Effect &e : c.effects)
+		fx.append(QJsonObject{{"id", e.id}, {"dosage", e.amount}});
+	j["effets"] = fx;
+	return j;
+}
+
+static Clip clipFrom(const QJsonObject &j)
+{
+	Clip c;
+	c.id = j["id"].toString();
+	c.kind = j["genre"].toString("media");
+	c.mediaId = j["media"].toString();
+	c.track = j["piste"].toInt();
+	c.start = j["debut"].toInteger();
+	c.in = j["in"].toInteger();
+	c.out = j["out"].toInteger();
+	c.speed = j["vitesse"].toDouble(1);
+	c.reverse = j["inverse"].toBool();
+	c.multicam = j["multicam"].toBool();
+	c.sequence = j["sequence"].toString();
+	c.smoothSlow = j["ralentiFluide"].toBool(true);
+	c.link = j["lien"].toString();
+	c.xf = xfFrom(j["transform"].toObject());
+	c.xfEnd = xfFrom(j["transformFin"].toObject());
+	for (const QJsonValue &kv : j["cles"].toArray()) {
+		const QJsonObject ko = kv.toObject();
+		Keyframe k;
+		k.t = ko["t"].toInteger();
+		k.xf = xfFrom(ko["transform"].toObject());
+		k.volume = ko["volume"].toDouble(-1);
+		k.ease = ko["courbe"].toString("doux");
+		c.keys.push_back(k);
+	}
+	c.animated = j["anime"].toBool();
+	c.transition = j["transition"].toString();
+	c.transitionMs = j["transitionMs"].toInteger();
+	c.animIn = j["entree"].toString();
+	c.animOut = j["sortie"].toString();
+	c.animInMs = j["entreeMs"].toInteger(600);
+	c.animOutMs = j["sortieMs"].toInteger(500);
+	c.volume = j["volume"].toDouble(1);
+	c.fadeIn = j["fonduEntree"].toInteger();
+	c.fadeOut = j["fonduSortie"].toInteger();
+	c.muted = j["muet"].toBool();
+	c.text = j["texte"].toString();
+	c.subtext = j["sousTexte"].toString();
+	c.style = j["style"].toString();
+	c.color = j["couleur"].toString("#0d1b4c");
+	c.color2 = j["couleur2"].toString("#2a5bd7");
+	c.textColor = j["couleurTexte"].toString("#ffffff");
+	const QJsonObject g = j["etalonnage"].toObject();
+	c.grade.look = g["look"].toString();
+	c.grade.lookAmount = g["dosage"].toDouble(1);
+	c.grade.exposure = g["exposition"].toDouble();
+	c.grade.contrast = g["contraste"].toDouble();
+	c.grade.saturation = g["saturation"].toDouble();
+	c.grade.temperature = g["temperature"].toDouble();
+	c.grade.tint = g["teinte"].toDouble();
+	read3(g["lift"], c.grade.lift);
+	read3(g["gamma"], c.grade.gamma);
+	read3(g["gain"], c.grade.gain);
+	c.grade.finish = g["finition"].toDouble(1);
+	const QJsonObject w = j["fenetre"].toObject();
+	c.window.shape = w["forme"].toString();
+	c.window.cx = w["cx"].toDouble(0.5);
+	c.window.cy = w["cy"].toDouble(0.5);
+	c.window.w = w["l"].toDouble(0.5);
+	c.window.h = w["h"].toDouble(0.6);
+	c.window.angle = w["angle"].toDouble();
+	c.window.feather = w["douceur"].toDouble(0.35);
+	c.window.invert = w["inverse"].toBool();
+	c.window.exposure = w["exposition"].toDouble();
+	c.window.saturation = w["saturation"].toDouble();
+	c.window.warmth = w["chaleur"].toDouble();
+	c.window.blur = w["flou"].toDouble();
+	for (const QJsonValue &e : j["effets"].toArray())
+		c.effects.push_back({e.toObject()["id"].toString(), e.toObject()["dosage"].toDouble(0.5)});
+	return c;
+}
+
 QJsonObject Project::toJson() const
 {
 	QJsonObject o;
@@ -844,32 +958,8 @@ QJsonObject Project::toJson() const
 		o["angles"] = QJsonArray::fromStringList(angles);
 	}
 	QJsonArray cs;
-	for (const Clip &c : clips) {
-		QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
-			      {"in", c.in}, {"out", c.out}, {"vitesse", c.speed}, {"inverse", c.reverse},
-			      {"ralentiFluide", c.smoothSlow}, {"lien", c.link}, {"multicam", c.multicam}, {"transform", xfJson(c.xf)},
-			      {"transformFin", xfJson(c.xfEnd)}, {"anime", c.animated}, {"cles", keysJson(c.keys)}, {"transition", c.transition},
-			      {"transitionMs", c.transitionMs}, {"entree", c.animIn}, {"sortie", c.animOut},
-			      {"entreeMs", c.animInMs}, {"sortieMs", c.animOutMs}, {"volume", c.volume},
-			      {"fonduEntree", c.fadeIn}, {"fonduSortie", c.fadeOut}, {"muet", c.muted}, {"texte", c.text},
-			      {"sousTexte", c.subtext}, {"style", c.style}, {"couleur", c.color}, {"couleur2", c.color2},
-			      {"couleurTexte", c.textColor}};
-		const Grade &g = c.grade;
-		j["etalonnage"] = QJsonObject{{"look", g.look}, {"dosage", g.lookAmount}, {"exposition", g.exposure},
-					      {"contraste", g.contrast}, {"saturation", g.saturation},
-					      {"temperature", g.temperature}, {"teinte", g.tint}, {"lift", arr3(g.lift)},
-					      {"gamma", arr3(g.gamma)}, {"gain", arr3(g.gain)}, {"finition", g.finish}};
-		const Window &w = c.window;
-		j["fenetre"] = QJsonObject{{"forme", w.shape}, {"cx", w.cx}, {"cy", w.cy}, {"l", w.w}, {"h", w.h},
-					   {"angle", w.angle}, {"douceur", w.feather}, {"inverse", w.invert},
-					   {"exposition", w.exposure}, {"saturation", w.saturation}, {"chaleur", w.warmth},
-					   {"flou", w.blur}};
-		QJsonArray fx;
-		for (const Effect &e : c.effects)
-			fx.append(QJsonObject{{"id", e.id}, {"dosage", e.amount}});
-		j["effets"] = fx;
-		cs.append(j);
-	}
+	for (const Clip &c : clips)
+		cs.append(clipJson(c));
 	o["clips"] = cs;
 	QJsonArray ss;
 	for (const SubLine &s : subtitles)
@@ -879,6 +969,22 @@ QJsonObject Project::toJson() const
 	for (const Repere &r : reperes)
 		rs.append(QJsonObject{{"ms", r.ms}, {"genre", r.kind}, {"titre", r.title}});
 	o["reperes"] = rs;
+	o["pistes"] = QJsonObject{{"video", videoTracks}, {"son", audioTracks}};
+	o["timeline"] = QJsonObject{{"id", timelineId}, {"nom", timelineName}};
+	QJsonArray tls;
+	for (const Timeline &t : timelines) {
+		QJsonArray tc, ts, tr;
+		for (const Clip &c : t.clips)
+			tc.append(clipJson(c));
+		for (const SubLine &x : t.subtitles)
+			ts.append(QJsonObject{{"a", x.a}, {"b", x.b}, {"texte", x.text}});
+		for (const Repere &r : t.reperes)
+			tr.append(QJsonObject{{"ms", r.ms}, {"genre", r.kind}, {"titre", r.title}});
+		tls.append(QJsonObject{{"id", t.id}, {"nom", t.name}, {"clips", tc}, {"sousTitres", ts}, {"reperes", tr},
+				       {"pistes", QJsonObject{{"video", t.videoTracks}, {"son", t.audioTracks}}}});
+	}
+	if (!tls.isEmpty())
+		o["timelines"] = tls;
 	return o;
 }
 
@@ -910,78 +1016,8 @@ Project Project::fromJson(const QJsonObject &o)
 	p.recording = o["enregistrement"].toString();
 	for (const QJsonValue &v : o["angles"].toArray())
 		p.angles.push_back(v.toString());
-	for (const QJsonValue &v : o["clips"].toArray()) {
-		const QJsonObject j = v.toObject();
-		Clip c;
-		c.id = j["id"].toString();
-		c.kind = j["genre"].toString("media");
-		c.mediaId = j["media"].toString();
-		c.track = j["piste"].toInt();
-		c.start = j["debut"].toInteger();
-		c.in = j["in"].toInteger();
-		c.out = j["out"].toInteger();
-		c.speed = j["vitesse"].toDouble(1);
-		c.reverse = j["inverse"].toBool();
-		c.multicam = j["multicam"].toBool();
-		c.smoothSlow = j["ralentiFluide"].toBool(true);
-		c.link = j["lien"].toString();
-		c.xf = xfFrom(j["transform"].toObject());
-		c.xfEnd = xfFrom(j["transformFin"].toObject());
-		for (const QJsonValue &kv : j["cles"].toArray()) {
-			const QJsonObject ko = kv.toObject();
-			Keyframe k;
-			k.t = ko["t"].toInteger();
-			k.xf = xfFrom(ko["transform"].toObject());
-			k.volume = ko["volume"].toDouble(-1);
-			k.ease = ko["courbe"].toString("doux");
-			c.keys.push_back(k);
-		}
-		c.animated = j["anime"].toBool();
-		c.transition = j["transition"].toString();
-		c.transitionMs = j["transitionMs"].toInteger();
-		c.animIn = j["entree"].toString();
-		c.animOut = j["sortie"].toString();
-		c.animInMs = j["entreeMs"].toInteger(600);
-		c.animOutMs = j["sortieMs"].toInteger(500);
-		c.volume = j["volume"].toDouble(1);
-		c.fadeIn = j["fonduEntree"].toInteger();
-		c.fadeOut = j["fonduSortie"].toInteger();
-		c.muted = j["muet"].toBool();
-		c.text = j["texte"].toString();
-		c.subtext = j["sousTexte"].toString();
-		c.style = j["style"].toString();
-		c.color = j["couleur"].toString("#0d1b4c");
-		c.color2 = j["couleur2"].toString("#2a5bd7");
-		c.textColor = j["couleurTexte"].toString("#ffffff");
-		const QJsonObject g = j["etalonnage"].toObject();
-		c.grade.look = g["look"].toString();
-		c.grade.lookAmount = g["dosage"].toDouble(1);
-		c.grade.exposure = g["exposition"].toDouble();
-		c.grade.contrast = g["contraste"].toDouble();
-		c.grade.saturation = g["saturation"].toDouble();
-		c.grade.temperature = g["temperature"].toDouble();
-		c.grade.tint = g["teinte"].toDouble();
-		read3(g["lift"], c.grade.lift);
-		read3(g["gamma"], c.grade.gamma);
-		read3(g["gain"], c.grade.gain);
-		c.grade.finish = g["finition"].toDouble(1);
-		const QJsonObject w = j["fenetre"].toObject();
-		c.window.shape = w["forme"].toString();
-		c.window.cx = w["cx"].toDouble(0.5);
-		c.window.cy = w["cy"].toDouble(0.5);
-		c.window.w = w["l"].toDouble(0.5);
-		c.window.h = w["h"].toDouble(0.6);
-		c.window.angle = w["angle"].toDouble();
-		c.window.feather = w["douceur"].toDouble(0.35);
-		c.window.invert = w["inverse"].toBool();
-		c.window.exposure = w["exposition"].toDouble();
-		c.window.saturation = w["saturation"].toDouble();
-		c.window.warmth = w["chaleur"].toDouble();
-		c.window.blur = w["flou"].toDouble();
-		for (const QJsonValue &e : j["effets"].toArray())
-			c.effects.push_back({e.toObject()["id"].toString(), e.toObject()["dosage"].toDouble(0.5)});
-		p.clips.push_back(c);
-	}
+	for (const QJsonValue &v : o["clips"].toArray())
+		p.clips.push_back(clipFrom(v.toObject()));
 	for (const QJsonValue &v : o["sousTitres"].toArray()) {
 		const QJsonObject j = v.toObject();
 		p.subtitles.push_back({j["a"].toInteger(), j["b"].toInteger(), j["texte"].toString()});
@@ -990,7 +1026,314 @@ Project Project::fromJson(const QJsonObject &o)
 		const QJsonObject j = v.toObject();
 		p.reperes.push_back({j["ms"].toInteger(), j["genre"].toString(), j["titre"].toString()});
 	}
+	// Projects from before unlimited tracks kept A1-A3 as tracks 3-5.
+	const bool oldTracks = !o.contains("pistes");
+	auto migrate = [oldTracks](QVector<Clip> &cs) {
+		if (oldTracks)
+			for (Clip &c : cs)
+				if (c.track >= 3 && c.track < 6)
+					c.track = kA1 + c.track - 3;
+	};
+	migrate(p.clips);
+	const QJsonObject pt = o["pistes"].toObject();
+	p.videoTracks = std::clamp(pt["video"].toInt(kDefaultTracks), 1, int(kMaxTracks));
+	p.audioTracks = std::clamp(pt["son"].toInt(kDefaultTracks), 1, int(kMaxTracks));
+	const QJsonObject tl = o["timeline"].toObject();
+	p.timelineId = tl["id"].toString("t1");
+	p.timelineName = tl["nom"].toString(QStringLiteral("Montage principal"));
+	for (const QJsonValue &v : o["timelines"].toArray()) {
+		const QJsonObject j = v.toObject();
+		Timeline t;
+		t.id = j["id"].toString();
+		t.name = j["nom"].toString();
+		for (const QJsonValue &c : j["clips"].toArray())
+			t.clips.push_back(clipFrom(c.toObject()));
+		for (const QJsonValue &x : j["sousTitres"].toArray())
+			t.subtitles.push_back({x["a"].toInteger(), x["b"].toInteger(), x["texte"].toString()});
+		for (const QJsonValue &r : j["reperes"].toArray())
+			t.reperes.push_back({r["ms"].toInteger(), r["genre"].toString(), r["titre"].toString()});
+		const QJsonObject tp = j["pistes"].toObject();
+		t.videoTracks = std::clamp(tp["video"].toInt(kDefaultTracks), 1, int(kMaxTracks));
+		t.audioTracks = std::clamp(tp["son"].toInt(kDefaultTracks), 1, int(kMaxTracks));
+		if (!t.id.isEmpty())
+			p.timelines.push_back(t);
+	}
+	p.fitTracks();
 	return p;
+}
+
+// --- Tracks and timelines -------------------------------------------------------------------
+
+void Project::fitTracks()
+{
+	for (const Clip &c : clips) {
+		if (isVideoTrack(c.track))
+			videoTracks = std::max(videoTracks, c.track + 1);
+		else if (isAudioTrack(c.track))
+			audioTracks = std::max(audioTracks, c.track - kA1 + 1);
+	}
+}
+
+bool Project::addTrack(bool audio)
+{
+	int &n = audio ? audioTracks : videoTracks;
+	if (n >= kMaxTracks)
+		return false;
+	++n;
+	return true;
+}
+
+bool Project::removeLastTrack(bool audio)
+{
+	int &n = audio ? audioTracks : videoTracks;
+	if (n <= 1)
+		return false;
+	const int t = audio ? kA1 + n - 1 : n - 1;
+	for (const Clip &c : clips)
+		if (c.track == t)
+			return false;
+	--n;
+	return true;
+}
+
+QVector<Named> Project::timelineList() const
+{
+	QVector<Named> out{{timelineId, timelineName}};
+	for (const Timeline &t : timelines)
+		out.push_back({t.id, t.name});
+	std::sort(out.begin(), out.end(), [](const Named &a, const Named &b) {
+		const int na = a.id.mid(1).toInt(), nb = b.id.mid(1).toInt();
+		return na != nb ? na < nb : a.id < b.id;
+	});
+	return out;
+}
+
+QString Project::timelineNameOf(const QString &id) const
+{
+	if (id == timelineId)
+		return timelineName;
+	for (const Timeline &t : timelines)
+		if (t.id == id)
+			return t.name;
+	return {};
+}
+
+QString Project::addTimeline(const QString &name, bool copyOpen)
+{
+	Timeline t;
+	t.id = newId("t");
+	t.name = name;
+	if (copyOpen) {
+		t.clips = clips;
+		t.subtitles = subtitles;
+		t.reperes = reperes;
+		t.videoTracks = videoTracks;
+		t.audioTracks = audioTracks;
+		// Clip ids stay unique across the project.
+		QHash<QString, QString> ids;
+		for (Clip &c : t.clips) {
+			const QString fresh = c.id + "_" + t.id;
+			ids[c.id] = fresh;
+			c.id = fresh;
+		}
+		for (Clip &c : t.clips)
+			if (!c.link.isEmpty())
+				c.link = ids.value(c.link, c.link);
+	}
+	timelines.push_back(t);
+	return t.id;
+}
+
+bool Project::openTimeline(const QString &id)
+{
+	if (id == timelineId)
+		return true;
+	for (int i = 0; i < timelines.size(); ++i) {
+		if (timelines[i].id != id)
+			continue;
+		Timeline cur;
+		cur.id = timelineId;
+		cur.name = timelineName;
+		cur.clips = clips;
+		cur.subtitles = subtitles;
+		cur.reperes = reperes;
+		cur.videoTracks = videoTracks;
+		cur.audioTracks = audioTracks;
+		const Timeline next = timelines[i];
+		timelines[i] = cur;
+		timelineId = next.id;
+		timelineName = next.name;
+		clips = next.clips;
+		subtitles = next.subtitles;
+		reperes = next.reperes;
+		videoTracks = next.videoTracks;
+		audioTracks = next.audioTracks;
+		fitTracks();
+		return true;
+	}
+	return false;
+}
+
+bool Project::renameTimeline(const QString &id, const QString &name)
+{
+	if (name.trimmed().isEmpty())
+		return false;
+	if (id == timelineId) {
+		timelineName = name.trimmed();
+		return true;
+	}
+	for (Timeline &t : timelines)
+		if (t.id == id) {
+			t.name = name.trimmed();
+			return true;
+		}
+	return false;
+}
+
+bool Project::removeTimeline(const QString &id)
+{
+	if (id == timelineId)
+		return false;
+	auto uses = [&id](const QVector<Clip> &cs) {
+		for (const Clip &c : cs)
+			if (c.kind == "sequence" && c.sequence == id)
+				return true;
+		return false;
+	};
+	if (uses(clips))
+		return false;
+	for (const Timeline &t : timelines)
+		if (uses(t.clips))
+			return false;
+	for (int i = 0; i < timelines.size(); ++i)
+		if (timelines[i].id == id) {
+			timelines.remove(i);
+			return true;
+		}
+	return false;
+}
+
+Project Project::withTimeline(const QString &id) const
+{
+	Project p = *this; // implicitly shared, so cheap
+	p.openTimeline(id);
+	return p;
+}
+
+qint64 Project::timelineDuration(const QString &id) const
+{
+	if (id == timelineId)
+		return duration();
+	for (const Timeline &t : timelines)
+		if (t.id == id) {
+			qint64 d = 0;
+			for (const Clip &c : t.clips)
+				d = std::max(d, c.end());
+			return d;
+		}
+	return 0;
+}
+
+bool Project::wouldLoop(const QString &id) const
+{
+	// Does `id` contain the open timeline, directly or deeper?
+	QStringList todo{id}, seen;
+	while (!todo.isEmpty()) {
+		const QString cur = todo.takeFirst();
+		if (cur == timelineId)
+			return true;
+		if (seen.contains(cur))
+			continue;
+		seen << cur;
+		for (const Timeline &t : timelines)
+			if (t.id == cur)
+				for (const Clip &c : t.clips)
+					if (c.kind == "sequence")
+						todo << c.sequence;
+	}
+	return false;
+}
+
+QString Project::addSequence(const QString &id, int track, qint64 start)
+{
+	if (id == timelineId || wouldLoop(id) || timelineNameOf(id).isEmpty())
+		return {};
+	const qint64 len = timelineDuration(id);
+	if (len <= 0)
+		return {};
+	if (!isVideoTrack(track))
+		track = 0;
+	if (start < 0) {
+		start = 0;
+		for (const Clip &c : clips)
+			if (c.track == track)
+				start = std::max(start, c.end());
+	}
+	Clip c;
+	c.id = newId("c");
+	c.kind = "sequence";
+	c.sequence = id;
+	c.track = track;
+	c.start = start;
+	c.in = 0;
+	c.out = len;
+	clips.push_back(c);
+	bool sound = false;
+	const Project inner = withTimeline(id);
+	for (const Clip &o : inner.clips)
+		sound |= isAudioTrack(o.track) && (o.kind == "sequence" || o.kind == "media");
+	if (sound) {
+		Clip a = c;
+		a.id = newId("c");
+		a.track = kA1;
+		a.link = c.id;
+		clips.back().link = c.id;
+		clips.push_back(a);
+	}
+	fitTracks();
+	return c.id;
+}
+
+QString Project::nest(qint64 a, qint64 b, const QString &name)
+{
+	if (b - a < 40)
+		return {};
+	for (int k = 0; k < clips.size(); ++k) {
+		if (clips[k].start < a && clips[k].end() > a)
+			split(clips[k].id, a);
+	}
+	for (int k = 0; k < clips.size(); ++k) {
+		if (clips[k].start < b && clips[k].end() > b)
+			split(clips[k].id, b);
+	}
+	Timeline t;
+	t.id = newId("t");
+	t.name = name;
+	t.videoTracks = videoTracks;
+	t.audioTracks = audioTracks;
+	int lowest = kMaxTracks;
+	for (int k = int(clips.size()) - 1; k >= 0; --k) {
+		const Clip &c = clips[k];
+		if (c.start >= a && c.end() <= b) {
+			Clip moved = c;
+			moved.start -= a;
+			t.clips.prepend(moved);
+			if (isVideoTrack(c.track))
+				lowest = std::min(lowest, c.track);
+			clips.remove(k);
+		}
+	}
+	if (t.clips.isEmpty())
+		return {};
+	for (const Repere &r : reperes)
+		if (r.ms >= a && r.ms < b)
+			t.reperes.push_back({r.ms - a, r.kind, r.title});
+	timelines.push_back(t);
+	const QString id = addSequence(t.id, lowest == kMaxTracks ? 0 : lowest, a);
+	for (Clip &c : clips) // the nested clip keeps the whole range, gaps included
+		if (c.kind == "sequence" && c.sequence == t.id && (c.id == id || c.link == id))
+			c.out = b - a;
+	return t.id;
 }
 
 bool Project::save(const QString &path) const

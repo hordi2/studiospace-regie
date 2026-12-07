@@ -827,8 +827,36 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 	return img;
 }
 
+QImage Renderer::nestedPicture(const Project &p, const Clip &c, double ms, int w, int h)
+{
+	if (m_depth > 6) // a loop that slipped through
+		return {};
+	const Project inner = p.withTimeline(c.sequence);
+	if (inner.timelineId != c.sequence)
+		return {};
+	++m_depth;
+	const double src = std::clamp(c.sourceAt(ms), 0.0, double(std::max<qint64>(0, inner.duration() - 1)));
+	QImage img = render(inner, qint64(src), w, h);
+	--m_depth;
+	// The nested clip is graded like any other (a grade on the whole sequence).
+	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
+	applyGrade(img, c.grade);
+	applyWindow(img, c.window);
+	applyEffects(img, c.effects, qint64(ms));
+	return img;
+}
+
 QImage Renderer::clipFrame(const Project &p, const Clip &c, qint64 ms, int w, int h, bool graded)
 {
+	if (c.kind == "sequence") {
+		if (graded)
+			return nestedPicture(p, c, ms, w, h);
+		Clip raw = c;
+		raw.grade = Grade();
+		raw.window = Window();
+		raw.effects.clear();
+		return nestedPicture(p, raw, ms, w, h);
+	}
 	if (c.kind != "media")
 		return generated(p, c, ms, w, h);
 	if (graded)
@@ -888,6 +916,10 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 				crop = vis;
 		}
 		pic = sourcePicture(p, c, ms, ipw, iph, crop);
+	} else if (c.kind == "sequence") {
+		pw = w * scale;
+		ph = h * scale;
+		pic = nestedPicture(p, c, ms, std::max(2, int(std::lround(pw))), std::max(2, int(std::lround(ph))));
 	} else {
 		pic = generated(p, c, ms, w, h);
 		pw = w * scale;
@@ -959,7 +991,11 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 	QImage canvas(w, h, QImage::Format_RGB32);
 	canvas.fill(Qt::black);
 	bool first = true;
-	for (int t = 0; t < kVideoTracks; ++t) {
+	int tracks = p.videoTracks;
+	for (const Clip &c : p.clips)
+		if (isVideoTrack(c.track))
+			tracks = std::max(tracks, c.track + 1);
+	for (int t = 0; t < tracks; ++t) {
 		Layer l = trackLayer(p, t, double(ms), w, h);
 		if (l.img.isNull())
 			continue;
@@ -973,8 +1009,8 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 		}
 		first = false;
 	}
-	// Burned subtitles.
-	if (p.burnSubtitles) {
+	// Burned subtitles (once, on the outer timeline).
+	if (p.burnSubtitles && m_depth == 0) {
 		for (const SubLine &s : p.subtitles) {
 			if (ms < s.a || ms >= s.b || s.text.trimmed().isEmpty())
 				continue;
@@ -1515,12 +1551,6 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 	for (const Clip &c : p.clips) {
 		if (!isAudioTrack(c.track) || c.muted || (c.volume <= 0 && c.keys.isEmpty()) || c.end() <= startMs || c.start >= endMs)
 			continue;
-		const Media *m = p.mediaById(c.mediaId);
-		if (!m || m->kind == Media::Image)
-			continue;
-		AudioReader *r = reader(c.id, m->path);
-		if (!r)
-			continue;
 		// Part of this block the clip covers.
 		const int f0 = std::max(0, int(std::ceil((c.start - startMs) / frameMs)));
 		const int f1 = std::min(frames, int(std::floor((c.end() - startMs) / frameMs)));
@@ -1528,7 +1558,27 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 			continue;
 		const double t0 = startMs + f0 * frameMs;
 		const double src = c.sourceAt(t0);
-		r->read(src, f1 - f0, c.speed, c.reverse, tmp.data());
+		if (c.kind == "sequence") {
+			// A nested timeline: its own mix, at its own time.
+			if (m_depth > 6)
+				continue;
+			const Project inner = p.withTimeline(c.sequence);
+			if (inner.timelineId != c.sequence)
+				continue;
+			auto &mx = m_nested[c.id];
+			if (!mx)
+				mx = std::make_unique<AudioMix>();
+			mx->m_depth = m_depth + 1;
+			mx->mix(inner, qint64(std::llround(src)), f1 - f0, tmp.data());
+		} else {
+			const Media *m = p.mediaById(c.mediaId);
+			if (!m || m->kind == Media::Image)
+				continue;
+			AudioReader *r = reader(c.id, m->path);
+			if (!r)
+				continue;
+			r->read(src, f1 - f0, c.speed, c.reverse, tmp.data());
+		}
 		const double len = c.length();
 		for (int i = 0; i < f1 - f0; ++i) {
 			const double local = t0 + i * frameMs - c.start;

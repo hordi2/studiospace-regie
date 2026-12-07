@@ -19,9 +19,12 @@
 // (a solid colour or gradient plate).
 namespace edit {
 
-enum { kVideoTracks = 3, kAudioTracks = 3, kTracks = kVideoTracks + kAudioTracks };
-inline bool isVideoTrack(int t) { return t >= 0 && t < kVideoTracks; }
-inline bool isAudioTrack(int t) { return t >= kVideoTracks && t < kTracks; }
+// Tracks: V1, V2, ... are 0, 1, ...; A1, A2, ... are kA1, kA1 + 1, ...
+// As many as needed (up to kMaxTracks of each), like DaVinci.
+enum { kA1 = 100, kMaxTracks = 99, kDefaultTracks = 3 };
+inline bool isVideoTrack(int t) { return t >= 0 && t < kMaxTracks; }
+inline bool isAudioTrack(int t) { return t >= kA1 && t < kA1 + kMaxTracks; }
+inline QString trackName(int t) { return isAudioTrack(t) ? QString("A%1").arg(t - kA1 + 1) : QString("V%1").arg(t + 1); }
 
 struct Media {
 	enum Kind { Video, Audio, Image };
@@ -108,6 +111,7 @@ struct Clip {
 	Transform xf;             // at the start of the clip
 	Transform xfEnd;          // at the end, when animated (Ken Burns, moves)
 	bool animated = false;
+	QString sequence;         // kind "sequence": the timeline shown (nesting)
 	QVector<Keyframe> keys;   // key frames (sorted by t); when there are, they drive the picture
 	Grade grade;
 	Window window;
@@ -154,6 +158,21 @@ struct Repere {
 	QString title;
 };
 
+struct Named {
+	QString id;
+	QString name;
+};
+
+// A timeline of the project that is not the one open (DaVinci keeps
+// several in one project: the long cut, the 9:16 cut, a teaser...).
+struct Timeline {
+	QString id, name;
+	QVector<Clip> clips;
+	QVector<SubLine> subtitles;
+	QVector<Repere> reperes;
+	int videoTracks = kDefaultTracks, audioTracks = kDefaultTracks;
+};
+
 struct Project {
 	QString name;
 	int width = 1920, height = 1080; // canvas = export picture
@@ -165,6 +184,33 @@ struct Project {
 	QVector<Repere> reperes;
 	bool burnSubtitles = false;
 	QString subtitleStyle = "bandeau";
+	// Tracks shown (at least the ones used).
+	int videoTracks = kDefaultTracks, audioTracks = kDefaultTracks;
+	void fitTracks();                  // grows the counts to the tracks used
+	bool addTrack(bool audio);
+	bool removeLastTrack(bool audio);  // only when it is empty and not the first
+
+	// Timelines: the open one is clips/subtitles/reperes above; the others
+	// wait in `timelines`. Media are shared.
+	QString timelineId = "t1", timelineName = "Montage principal";
+	QVector<Timeline> timelines;
+	QVector<Named> timelineList() const;          // all, the open one included
+	QString addTimeline(const QString &name, bool copyOpen); // returns its id (not opened)
+	bool openTimeline(const QString &id);
+	bool renameTimeline(const QString &id, const QString &name);
+	bool removeTimeline(const QString &id);       // not the open one, nor one nested somewhere
+	QString timelineNameOf(const QString &id) const;
+	// The project as it would be with that timeline open (cheap: data is shared).
+	Project withTimeline(const QString &id) const;
+	qint64 timelineDuration(const QString &id) const;
+	// True when putting timeline `id` inside the open one would loop.
+	bool wouldLoop(const QString &id) const;
+	// Nesting (compound clip): a timeline as one clip on `track` (V), with
+	// its sound linked on A1 when it has some. Returns the picture clip.
+	QString addSequence(const QString &timelineId, int track, qint64 start = -1);
+	// Everything between a and b (all tracks) goes into a new timeline,
+	// replaced here by one nested clip. Returns the new timeline's id.
+	QString nest(qint64 a, qint64 b, const QString &name);
 	// Pro trims (DaVinci's trim mode). They act on a clip and its linked
 	// sound, stop at the ends of the media, and return false when nothing moved.
 	// Roll: the cut between the clip and the one before it moves to `cutAt`.
@@ -234,10 +280,6 @@ struct Project {
 };
 
 // Catalogues, French names shown in the app (translated with T()).
-struct Named {
-	QString id;
-	QString name;
-};
 QVector<Named> transitionIds();
 QVector<Named> effectIds();
 QVector<Named> animationIds();

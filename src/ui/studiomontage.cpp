@@ -2,7 +2,9 @@
 #include "core/edit/editbridge.h"
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QInputDialog>
 #include <QMenu>
+#include <QTabBar>
 #include "colorwheel.h"
 #include "i18n.h"
 #include "theme.h"
@@ -296,6 +298,33 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	auto *tl = new QVBoxLayout(m_timelineBox);
 	tl->setContentsMargins(0, 0, 0, 0);
 	tl->setSpacing(4);
+	// Timelines of the project (tabs, as in DaVinci) and tracks.
+	auto *tlRow = new QHBoxLayout;
+	tlRow->setSpacing(6);
+	m_tlTabs = new QTabBar;
+	m_tlTabs->setDrawBase(false);
+	m_tlTabs->setExpanding(false);
+	m_tlTabs->setStyleSheet("QTabBar::tab { background: #0D1846; color: #B9C3EE; padding: 4px 14px; border-radius: 10px; margin-right: 4px; }"
+				"QTabBar::tab:selected { background: #1A5BFF; color: white; }");
+	auto *tlBtn = pill(T("Timelines ▾"));
+	auto *trBtn = pill(T("Pistes ▾"));
+	tlBtn->setToolTip(T("Plusieurs timelines dans le projet (version longue, version 9:16, teaser…) et imbrication : un passage devient un seul clip."));
+	trBtn->setToolTip(T("Autant de pistes vidéo et son que tu veux."));
+	auto *tlLabel = new QLabel(T("Timeline"));
+	tlLabel->setStyleSheet("color: #8A95C9;");
+	tlRow->addWidget(tlLabel);
+	tlRow->addWidget(m_tlTabs);
+	tlRow->addStretch();
+	tlRow->addWidget(tlBtn);
+	tlRow->addWidget(trBtn);
+	tl->addLayout(tlRow);
+	connect(m_tlTabs, &QTabBar::tabBarClicked, this, [this](int i) {
+		if (i >= 0)
+			openTimeline(m_tlTabs->tabData(i).toString());
+	});
+	connect(tlBtn, &QPushButton::clicked, this, [this, tlBtn] { timelineMenu(tlBtn); });
+	connect(trBtn, &QPushButton::clicked, this, [this, trBtn] { tracksMenu(trBtn); });
+
 	auto *tools = new QHBoxLayout;
 	auto *selectBtn = pill(T("Sélection (A)"));
 	m_bladeBtn = pill(T("Lame (B)"));
@@ -409,7 +438,7 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 		l->addWidget(section(T("Média sélectionné")));
 		m_mediaInfo = hint(T("Clique un média pour le voir."));
 		l->addWidget(m_mediaInfo);
-		for (int t = 0; t < kVideoTracks; ++t) {
+		for (int t = 0; t < kDefaultTracks; ++t) {
 			auto *b = pill(T("Ajouter sur V%1").arg(t + 1));
 			connect(b, &QPushButton::clicked, this, [this, t] {
 				if (!m_bin->currentItem())
@@ -417,7 +446,7 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 				snapshot();
 				const QString id = m_bin->currentItem()->data(Qt::UserRole).toString();
 				const Media *m = m_p.mediaById(id);
-				const int track = m && m->kind == Media::Audio ? kVideoTracks + t : t;
+				const int track = m && m->kind == Media::Audio ? kA1 + t : t;
 				select(m_p.addToTimeline(id, track, -1));
 				changed();
 			});
@@ -1489,7 +1518,7 @@ void StudioMontage::refreshLooks()
 	m_looks->clear();
 	const Clip *c = sel();
 	QImage base;
-	if (c && c->kind == "media" && isVideoTrack(c->track)) {
+	if (c && (c->kind == "media" || c->kind == "sequence") && isVideoTrack(c->track)) {
 		Renderer r;
 		Clip raw = *c;
 		raw.grade = Grade();
@@ -1526,9 +1555,9 @@ QWidget *StudioMontage::buildSoundPanel()
 	auto *w = new QWidget;
 	auto *l = new QVBoxLayout(w);
 	l->addWidget(section(T("Pistes son")));
-	for (int t = kVideoTracks; t < kTracks; ++t) {
+	for (int t = kA1; t < kA1 + kDefaultTracks; ++t) {
 		auto *row = new QHBoxLayout;
-		row->addWidget(new QLabel(QString("A%1").arg(t - kVideoTracks + 1)));
+		row->addWidget(new QLabel(trackName(t)));
 		auto *mute = pill(T("Muet"));
 		auto *louder = pill(QStringLiteral("＋3 dB"));
 		auto *softer = pill(QStringLiteral("－3 dB"));
@@ -1724,7 +1753,7 @@ void StudioMontage::requestFrame()
 		s = s.boundedTo(QSize(1280, 1280));
 	s = s.expandedTo(QSize(64, 36));
 	int mode = 0;
-	if (m_page == 2 && m_compare && sel() && sel()->kind == "media")
+	if (m_page == 2 && m_compare && sel() && (sel()->kind == "media" || sel()->kind == "sequence"))
 		mode = m_compare->currentData().toInt();
 	m_viewer->setCanvas(QSize(m_p.width, m_p.height));
 	m_worker->request(m_p, m_ms, s, mode, m_sel);
@@ -1822,10 +1851,184 @@ void StudioMontage::changed(bool structure)
 	m_status->setText(T("%1 clips · durée %2").arg(clips).arg(tc(m_p.duration(), m_p.fps).mid(3, 5)));
 	if (m_refreshBtn)
 		m_refreshBtn->setVisible(!m_p.recording.isEmpty());
+	m_p.fitTracks();
+	refreshTimelineTabs();
 	refreshMoments();
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
 	requestFrame();
+}
+
+void StudioMontage::refreshTimelineTabs()
+{
+	if (!m_tlTabs)
+		return;
+	const QVector<Named> list = m_p.timelineList();
+	bool same = m_tlTabs->count() == list.size();
+	for (int i = 0; same && i < list.size(); ++i)
+		same = m_tlTabs->tabData(i).toString() == list[i].id && m_tlTabs->tabText(i) == list[i].name;
+	if (!same) {
+		const QSignalBlocker b(m_tlTabs);
+		while (m_tlTabs->count())
+			m_tlTabs->removeTab(0);
+		for (const Named &n : list) {
+			const int i = m_tlTabs->addTab(n.name);
+			m_tlTabs->setTabData(i, n.id);
+		}
+	}
+	for (int i = 0; i < m_tlTabs->count(); ++i)
+		if (m_tlTabs->tabData(i).toString() == m_p.timelineId) {
+			const QSignalBlocker b(m_tlTabs);
+			m_tlTabs->setCurrentIndex(i);
+		}
+}
+
+void StudioMontage::openTimeline(const QString &id)
+{
+	if (id == m_p.timelineId || m_p.timelineNameOf(id).isEmpty())
+		return;
+	snapshot();
+	m_p.openTimeline(id);
+	m_sel.clear();
+	m_ms = std::min(m_ms, m_p.duration());
+	changed();
+	setPlayhead(m_ms);
+	m_status->setText(T("Timeline « %1 »").arg(m_p.timelineName));
+}
+
+void StudioMontage::timelineMenu(QWidget *anchor)
+{
+	QMenu menu(this);
+	QAction *fresh = menu.addAction(T("Nouvelle timeline vide"));
+	QAction *dup = menu.addAction(T("Dupliquer cette timeline"));
+	QAction *ren = menu.addAction(T("Renommer cette timeline…"));
+	QAction *del = menu.addAction(T("Supprimer une autre timeline…"));
+	del->setEnabled(!m_p.timelines.isEmpty());
+	menu.addSeparator();
+	const bool range = m_markIn >= 0 && m_markOut > m_markIn;
+	QAction *nest = menu.addAction(range ? T("Imbriquer le passage In → Out (Alt+N)") : T("Imbriquer le clip sélectionné (Alt+N)"));
+	nest->setEnabled(range || sel());
+	QMenu *put = menu.addMenu(T("Mettre une timeline ici (à la tête de lecture, V1)"));
+	for (const Named &n : m_p.timelineList()) {
+		if (n.id == m_p.timelineId)
+			continue;
+		QAction *a = put->addAction(n.name);
+		a->setData(n.id);
+		a->setEnabled(!m_p.wouldLoop(n.id) && m_p.timelineDuration(n.id) > 0);
+	}
+	put->setEnabled(!put->isEmpty());
+	Clip *c = sel();
+	QAction *open = nullptr;
+	if (c && c->kind == "sequence")
+		open = menu.addAction(T("Ouvrir la timeline imbriquée « %1 » (double-clic)").arg(m_p.timelineNameOf(c->sequence)));
+	QAction *got = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+	if (!got)
+		return;
+	if (got == fresh || got == dup) {
+		bool ok = false;
+		const QString def = got == dup ? T("%1 (copie)").arg(m_p.timelineName) : T("Timeline %1").arg(m_p.timelineList().size() + 1);
+		const QString name = QInputDialog::getText(this, T("Nouvelle timeline"), T("Nom"), QLineEdit::Normal, def, &ok);
+		if (!ok || name.trimmed().isEmpty())
+			return;
+		snapshot();
+		const QString id = m_p.addTimeline(name.trimmed(), got == dup);
+		m_p.openTimeline(id);
+		m_sel.clear();
+		changed();
+		setPlayhead(0);
+	} else if (got == ren) {
+		bool ok = false;
+		const QString name = QInputDialog::getText(this, T("Renommer"), T("Nom"), QLineEdit::Normal, m_p.timelineName, &ok);
+		if (ok && !name.trimmed().isEmpty()) {
+			snapshot();
+			m_p.renameTimeline(m_p.timelineId, name);
+			changed(false);
+		}
+	} else if (got == del) {
+		QStringList names;
+		QStringList ids;
+		for (const Timeline &t : std::as_const(m_p.timelines))
+			names << t.name, ids << t.id;
+		bool ok = false;
+		const QString pick = QInputDialog::getItem(this, T("Supprimer une timeline"), T("Timeline"), names, 0, false, &ok);
+		if (!ok)
+			return;
+		snapshot();
+		if (!m_p.removeTimeline(ids.value(names.indexOf(pick))))
+			m_status->setText(T("Cette timeline est imbriquée dans une autre : retire d'abord ce clip."));
+		changed();
+	} else if (got == nest) {
+		nestSelection();
+	} else if (got == open) {
+		openTimeline(c->sequence);
+	} else if (got->parent() == put) {
+		snapshot();
+		const QString id = m_p.addSequence(got->data().toString(), 0, -1);
+		if (!id.isEmpty()) {
+			// At the playhead when there is room, else at the end of V1.
+			Clip *n = m_p.clipById(id);
+			bool free = true;
+			for (const Clip &o : std::as_const(m_p.clips))
+				if (o.id != id && o.track == 0 && o.start < m_ms + n->length() && o.end() > m_ms)
+					free = false;
+			if (free)
+				for (Clip &o : m_p.clips)
+					if (o.id == id || (!n->link.isEmpty() && o.link == n->link))
+						o.start = m_ms;
+		}
+		select(id);
+		changed();
+	}
+}
+
+void StudioMontage::nestSelection()
+{
+	qint64 a = m_markIn, b = m_markOut;
+	if (!(a >= 0 && b > a)) {
+		const Clip *c = sel();
+		if (!c)
+			return;
+		a = c->start;
+		b = c->end();
+	}
+	snapshot();
+	const QString id = m_p.nest(a, b, T("Imbriqué %1").arg(m_p.timelines.size() + 1));
+	if (id.isEmpty())
+		return;
+	for (const Clip &c : std::as_const(m_p.clips))
+		if (c.kind == "sequence" && c.sequence == id && isVideoTrack(c.track))
+			m_sel = c.id;
+	m_markIn = m_markOut = -1;
+	changed();
+	m_status->setText(T("Passage imbriqué : double-clique le clip pour l'ouvrir."));
+}
+
+void StudioMontage::tracksMenu(QWidget *anchor)
+{
+	QMenu menu(this);
+	QAction *addV = menu.addAction(T("Ajouter une piste vidéo (V%1)").arg(m_p.videoTracks + 1));
+	QAction *addA = menu.addAction(T("Ajouter une piste son (A%1)").arg(m_p.audioTracks + 1));
+	menu.addSeparator();
+	QAction *rmV = menu.addAction(T("Retirer la piste V%1 si elle est vide").arg(m_p.videoTracks));
+	QAction *rmA = menu.addAction(T("Retirer la piste A%1 si elle est vide").arg(m_p.audioTracks));
+	rmV->setEnabled(m_p.videoTracks > 1);
+	rmA->setEnabled(m_p.audioTracks > 1);
+	QAction *got = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
+	if (!got)
+		return;
+	snapshot();
+	bool ok = true;
+	if (got == addV)
+		ok = m_p.addTrack(false);
+	else if (got == addA)
+		ok = m_p.addTrack(true);
+	else if (got == rmV)
+		ok = m_p.removeLastTrack(false);
+	else if (got == rmA)
+		ok = m_p.removeLastTrack(true);
+	if (!ok)
+		m_status->setText(T("Cette piste n'est pas vide."));
+	changed();
 }
 
 void StudioMontage::refreshInspector()
@@ -1841,13 +2044,15 @@ void StudioMontage::refreshInspector()
 	if (c->kind == "media") {
 		const Media *m = m_p.mediaById(c->mediaId);
 		title = m ? m->name() : QString();
+	} else if (c->kind == "sequence") {
+		title = QStringLiteral("⧉ ") + m_p.timelineNameOf(c->sequence);
 	} else {
 		title = c->kind == "intro" ? T("Intro") : c->kind == "titre" ? T("Titre") : T("Fond de couleur");
 	}
 	m_inspTitle->setText(QString("%1  ·  %2 → %3")
 				     .arg(title, tc(c->start, m_p.fps).mid(3), tc(c->end(), m_p.fps).mid(3)));
 	auto *textBox = m_inspStack->findChild<QWidget *>("textBox");
-	const bool gen = c->kind != "media";
+	const bool gen = c->kind != "media" && c->kind != "sequence";
 	if (textBox)
 		textBox->setVisible(gen);
 	if (gen) {
@@ -2049,7 +2254,7 @@ void StudioMontage::refreshColor()
 	m_winInvert->setChecked(w.invert);
 	m_nodeInfo->setText(g.look.isEmpty() ? T("Aucun look sur ce clip.")
 					     : QString("<b>%1</b><br>%2").arg(T(cinelut::nameOf(g.look)), cinelut::nodesOf(g.look).join("<br>")));
-	if (!c || c->kind != "media")
+	if (!c || (c->kind != "media" && c->kind != "sequence"))
 		m_nodeInfo->setText(T("Sélectionne un clip vidéo ou photo sur la timeline pour l'étalonner."));
 	m_syncing = false;
 }
@@ -2361,7 +2566,10 @@ void StudioMontage::keyPressEvent(QKeyEvent *e)
 		m_timeline->setTrim(true);
 		return;
 	case Qt::Key_N:
-		m_magnetBtn->toggle();
+		if (e->modifiers() & Qt::AltModifier)
+			nestSelection();
+		else
+			m_magnetBtn->toggle();
 		return;
 	case Qt::Key_I:
 		m_markIn = (m_markIn == m_ms && !shift) ? -1 : m_ms;
@@ -2827,7 +3035,7 @@ int StudioMontage::captureTour(const QString &dir)
 		m_pages->button(3)->setChecked(true);
 		showPage(3);
 		if (!soundClip()) // multicam: the programme sound runs whole on A1
-			select(firstOn(kVideoTracks, QString()));
+			select(firstOn(kA1, QString()));
 		setPlayhead(st + len * 20 / 100);
 		addKey(true);
 		setPlayhead(st + len * 40 / 100);
@@ -2842,6 +3050,32 @@ int StudioMontage::captureTour(const QString &dir)
 		setPlayhead(st + len * 55 / 100);
 		wait(2000);
 		grab().save(dir + "/4b_cles_volume.png");
+	}
+	// Timelines and nesting: a passage becomes one clip, more tracks, a copy.
+	if (m_p.duration() > 16000) {
+		m_pages->button(1)->setChecked(true);
+		showPage(1);
+		const QString main = m_p.timelineId;
+		m_p.addTimeline(T("Version 9:16"), true);
+		m_markIn = 6000;
+		m_markOut = 14000;
+		nestSelection();
+		m_p.renameTimeline(m_p.timelines.last().id, T("Débat Grace et Nadia"));
+		m_p.addTrack(false);
+		m_p.addTrack(true);
+		changed();
+		setPlayhead(9000);
+		wait(2500);
+		grab().save(dir + "/2i_imbrication.png");
+		for (const Clip &c : std::as_const(m_p.clips))
+			if (c.kind == "sequence" && isVideoTrack(c.track)) {
+				openTimeline(c.sequence);
+				break;
+			}
+		setPlayhead(3000);
+		wait(2500);
+		grab().save(dir + "/2j_timeline_imbriquee.png");
+		openTimeline(main);
 	}
 	// Colour page: before/after, wheels, then the window with its mask.
 	m_pages->button(2)->setChecked(true);

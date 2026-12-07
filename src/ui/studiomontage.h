@@ -21,6 +21,7 @@ class QProgressBar;
 class QPushButton;
 class QSlider;
 class QStackedWidget;
+class QTabBar;
 class QTextEdit;
 class QTimer;
 
@@ -115,6 +116,8 @@ protected:
 
 private:
 	int trackAtY(double y) const;    // -1 = ruler / outside
+	QVector<int> trackOrder() const; // top to bottom
+	double contentHeight() const;
 	double yOfTrack(int track) const;
 	double trackHeight(int track) const;
 	double xAt(qint64 ms) const;
@@ -125,6 +128,7 @@ private:
 	StudioMontage *m_o;
 	double m_pxPerMs = 0.06;
 	qint64 m_scroll = 0; // ms at the left edge
+	double m_vscroll = 0; // px scrolled down through the tracks
 	bool m_blade = false, m_trim = false, m_magnet = true;
 	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right, 5 roll, 6 ripple head, 7 ripple tail, 8 slip, 9 slide
 	qint64 m_pressMs = 0;
@@ -155,6 +159,7 @@ public:
 	void select(const QString &clipId);
 	void snapshot();         // undo point, before a change
 	void changed(bool structure = true); // after a change: refresh views
+	void openTimeline(const QString &id); // shows another timeline of the project
 	QImage thumbnail(const QString &mediaId);
 	void importFiles(const QStringList &files, int track = -1, qint64 at = -1);
 	// Tests: shows every page on the open project and saves a picture of each in dir.
@@ -183,6 +188,10 @@ private:
 	// The ★ moment `i` as a project of its own, saved next to this one.
 	QString makeSequence(int i, bool vertical);
 	void loadProjectFile(const QString &f);
+	void refreshTimelineTabs();
+	void timelineMenu(QWidget *anchor);
+	void tracksMenu(QWidget *anchor);
+	void nestSelection();
 	void showPage(int page);
 	void refreshBin();
 	void refreshInspector();
@@ -263,6 +272,7 @@ private:
 	QLabel *m_inspTitle = nullptr;
 	QDoubleSpinBox *m_xfSpin[5] = {};
 	QCheckBox *m_animated = nullptr;
+	QTabBar *m_tlTabs = nullptr;
 	QComboBox *m_keyEase = nullptr;
 	QLabel *m_keyInfo = nullptr, *m_volKeyInfo = nullptr;
 	QDoubleSpinBox *m_speed = nullptr;

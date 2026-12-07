@@ -285,7 +285,7 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		Clip a;
 		a.id = p.newId("c");
 		a.mediaId = masterId;
-		a.track = kVideoTracks;
+		a.track = kA1;
 		a.start = 0;
 		a.in = 0;
 		a.out = total;
@@ -403,10 +403,10 @@ qint64 refreshFromRecording(Project &p, QString *error)
 	// Where the old project stops on V1 and A1 (the recording's tracks).
 	qint64 oldEnd = 0;
 	for (const Clip &c : p.clips)
-		if ((c.track == 0 || c.track == kVideoTracks) && c.kind == "media")
+		if ((c.track == 0 || c.track == kA1) && c.kind == "media")
 			oldEnd = std::max(oldEnd, c.end());
 	qint64 added = 0;
-	for (const int track : {0, int(kVideoTracks)}) {
+	for (const int track : {0, int(kA1)}) {
 		int last = -1;
 		for (int i = 0; i < p.clips.size(); ++i)
 			if (p.clips[i].track == track && p.clips[i].kind == "media" && p.clips[i].end() == oldEnd)

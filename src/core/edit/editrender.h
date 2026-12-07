@@ -55,6 +55,8 @@ private:
 	QHash<QString, QImage> m_stills;
 	QHash<QString, QImage> m_stillsScaled; // photos already at the size asked (path|w|h)
 	QImage stillAt(const QString &path, int w, int h, bool keepAspect);
+	int m_depth = 0; // nested timelines being drawn
+	QImage nestedPicture(const Project &p, const Clip &c, double ms, int w, int h);
 };
 
 // Mixes the sound of a project (A1-A3, volumes, fades, speed) into 48 kHz
@@ -68,6 +70,8 @@ public:
 private:
 	AudioReader *reader(const QString &clipId, const QString &path);
 	std::map<QString, std::unique_ptr<AudioReader>> m_readers;
+	std::map<QString, std::unique_ptr<AudioMix>> m_nested; // nested timelines, by clip
+	int m_depth = 0;
 };
 
 // Transition picture: A (outgoing) to B (incoming) at progress 0..1. Both are
