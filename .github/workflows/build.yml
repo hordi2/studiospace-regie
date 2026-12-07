@@ -1,9 +1,8 @@
 name: Compilation Mac + Windows
 
+# Manual only (Hordi, 2026-12-07): Actions minutes are limited, so a build runs
+# only when someone clicks "Run workflow" in the Actions tab.
 on:
-  push:
-    branches: [main, "claude/**"]
-  pull_request:
   workflow_dispatch:
 
 env:
