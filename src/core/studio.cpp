@@ -69,13 +69,16 @@ int Studio::insertShot(const Shot &s)
 
 void Studio::addTestShots(int count, const QString &media)
 {
+	// Several files separated by commas: one per shot, in turn.
+	const QStringList files = media.split(',', Qt::SkipEmptyParts);
 	for (int i = 0; i < count; ++i) {
 		const auto &n = kTestNames[i % 8];
+		const QString file = files.isEmpty() ? QString() : files[i % files.size()];
 		const QString name = i < 8 ? QString::fromUtf8(n[0]) : QString("Caméra %1").arg(i + 1);
 		obs_data_t *d = obs_data_create();
 		obs_source_t *src;
-		if (!media.isEmpty()) {
-			obs_data_set_string(d, "local_file", media.toUtf8().constData());
+		if (!file.isEmpty()) {
+			obs_data_set_string(d, "local_file", file.toUtf8().constData());
 			obs_data_set_bool(d, "looping", true);
 			obs_data_set_bool(d, "hw_decode", true);
 			src = obs_source_create("ffmpeg_source", name.toUtf8().constData(), d, nullptr);

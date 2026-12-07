@@ -806,6 +806,8 @@ bool Broadcaster::startRecording(QString *error)
 		}
 		return false;
 	}
+	// The clock of the recording starts with the file (markers, programme log).
+	m_recordClock.start();
 	if (m_recordVertical && ensureVertical(nullptr)) {
 		if (!m_recVVenc) {
 			obs_data_t *vs = videoSettings(m_avcId, std::max(m_videoKbps * 2, 16000), true);
@@ -828,7 +830,6 @@ bool Broadcaster::startRecording(QString *error)
 		}
 	}
 	m_recording = true;
-	m_recordClock.start();
 	m_stats->start(1000);
 	startMoments();
 	emit stateChanged();

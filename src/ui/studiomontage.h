@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include "core/edit/editproject.h"
 #include <QDialog>
 #include <QImage>
@@ -26,6 +27,7 @@ class QTimer;
 namespace edit {
 class Renderer;
 class AudioMix;
+class VideoReader;
 }
 
 class StudioMontage;
@@ -161,6 +163,11 @@ private:
 	QWidget *buildColorNodes();
 	QWidget *buildSoundPanel();
 	QWidget *buildExportPage();
+	QWidget *buildMulticam();
+	void refreshMulticam(bool rebuild = false);
+	// Multicam: shows camera `key` (1-9, 0 = programme). Playing (or with
+	// `cut`): cuts at the playhead; stopped: changes the shot under it.
+	void takeAngle(int key, bool cut);
 	void showPage(int page);
 	void refreshBin();
 	void refreshInspector();
@@ -213,6 +220,17 @@ private:
 	// Media page.
 	QListWidget *m_bin = nullptr, *m_binSmall = nullptr;
 	QLabel *m_mediaInfo = nullptr;
+
+	// Multicam (Montage page, first tab when the project is a live).
+	class QTabWidget *m_editTabs = nullptr;
+	QWidget *m_mcPage = nullptr;
+	class QGridLayout *m_mcGrid = nullptr;
+	QVector<class QToolButton *> m_mcBtns;
+	QStringList m_mcIds;
+	QLabel *m_mcInfo = nullptr;
+	std::map<QString, std::unique_ptr<edit::VideoReader>> m_mcReaders;
+	QTimer *m_mcTimer = nullptr;
+	qint64 m_mcShownMs = -1;
 
 	// Inspector.
 	QStackedWidget *m_inspStack = nullptr;

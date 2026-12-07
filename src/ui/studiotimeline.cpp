@@ -446,7 +446,9 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		}
 		// Label.
 		QString label;
-		if (c.kind == "media") {
+		if (c.kind == "media" && c.multicam) {
+			label = QStringLiteral("▣ ") + (c.mediaId == pr.programMedia ? T("Programme") : pr.angleName(c.mediaId));
+		} else if (c.kind == "media") {
 			const Media *m = pr.mediaById(c.mediaId);
 			label = m ? m->name() : QString();
 		} else {

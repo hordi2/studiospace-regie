@@ -218,7 +218,8 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 			if (!m_recFile.isEmpty())
 				writeMarkers();
 			m_recFile = file;
-			m_recStartMs = m_studio->sessionMs();
+			// When the file started (a little before this signal).
+			m_recStartMs = m_studio->sessionMs() - m_broadcaster->recordMs();
 		}
 	});
 	connect(studio, &Studio::markerAdded, this, [this] {

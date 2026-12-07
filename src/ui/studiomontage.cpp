@@ -11,6 +11,8 @@
 #include "core/montage.h"
 #include "core/edit/editexport.h"
 #include "core/edit/editrender.h"
+#include "core/edit/mediareader.h"
+#include <QToolButton>
 #include "miniaudio.h"
 #include <obs.h>
 #include <QApplication>
@@ -799,6 +801,9 @@ QWidget *StudioMontage::buildEditPanel()
 		connect(list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it) { addEffect(it->data(Qt::UserRole).toString()); });
 		tabs->addTab(w, T("Effets"));
 	}
+	m_editTabs = tabs;
+	m_mcPage = buildMulticam();
+	tabs->addTab(m_mcPage, T("Multicam"));
 	return tabs;
 }
 
@@ -1938,6 +1943,7 @@ void StudioMontage::openProject()
 	appsettings::set("montage/dernier", f);
 	refreshBin();
 	changed();
+	refreshMulticam(true);
 }
 
 bool StudioMontage::saveProject(bool ask)
@@ -2041,6 +2047,29 @@ void StudioMontage::keyPressEvent(QKeyEvent *e)
 		return;
 	}
 	const qint64 frame = qint64(std::lround(1000 / m_p.fps));
+	// Multicam: 1-9 = cameras, 0 = programme (Shift: always cut here).
+	// Works on QWERTY and AZERTY rows (where the digits need Shift).
+	if (m_p.multicam() && !ctrl) {
+		static const QString azerty = QString::fromUtf8("&é\"'(-è_ç"); // keys 1..9 without Shift
+		static const QString qwertyShift = QStringLiteral(")!@#$%^&*(");          // keys 0..9
+		int key = -1;
+		bool cut = false;
+		if (e->key() >= Qt::Key_0 && e->key() <= Qt::Key_9) {
+			key = e->key() - Qt::Key_0;
+			cut = shift && !(e->modifiers() & Qt::KeypadModifier);
+		} else if (!shift && e->text().size() == 1 && (azerty.contains(e->text()) || e->text() == QString::fromUtf8("à"))) {
+			key = e->text() == QString::fromUtf8("à") ? 0 : int(azerty.indexOf(e->text())) + 1;
+			if (key == 6 && m_p.angles.size() < 6)
+				key = -1; // "-" stays the timeline zoom
+		} else if (shift && !e->text().isEmpty() && qwertyShift.contains(e->text())) {
+			key = int(qwertyShift.indexOf(e->text()));
+			cut = true;
+		}
+		if (key >= 0) {
+			takeAngle(key, cut);
+			return;
+		}
+	}
 	switch (e->key()) {
 	case Qt::Key_Space:
 		togglePlay();
@@ -2132,6 +2161,135 @@ void StudioMontage::closeEvent(QCloseEvent *e)
 	QDialog::closeEvent(e);
 }
 
+QWidget *StudioMontage::buildMulticam()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	m_mcInfo = new QLabel;
+	m_mcInfo->setWordWrap(true);
+	l->addWidget(m_mcInfo);
+	auto *grid = new QWidget;
+	m_mcGrid = new QGridLayout(grid);
+	m_mcGrid->setContentsMargins(0, 0, 0, 0);
+	m_mcGrid->setSpacing(8);
+	l->addWidget(grid);
+	l->addStretch();
+	l->addWidget(hint(T("Pendant la lecture, appuie sur 1 à 9 : la coupe se fait là, comme en régie. "
+			    "À l'arrêt, le chiffre change l'angle du plan sous la tête de lecture. "
+			    "0 = programme. Maj + chiffre : couper ici même à l'arrêt.")));
+	m_mcTimer = new QTimer(this);
+	m_mcTimer->setInterval(350);
+	connect(m_mcTimer, &QTimer::timeout, this, [this] {
+		if (m_mcPage && m_mcPage->isVisible() && m_ms != m_mcShownMs)
+			refreshMulticam();
+	});
+	m_mcTimer->start();
+	return w;
+}
+
+void StudioMontage::refreshMulticam(bool rebuild)
+{
+	if (!m_mcGrid)
+		return;
+	QStringList ids;
+	if (m_p.multicam()) {
+		ids = m_p.angles;
+		ids.push_back(m_p.programMedia);
+	}
+	if (rebuild || ids != m_mcIds) {
+		for (QToolButton *b : m_mcBtns)
+			b->deleteLater();
+		m_mcBtns.clear();
+		m_mcReaders.clear();
+		m_mcIds = ids;
+		for (int i = 0; i < ids.size(); ++i) {
+			auto *b = new QToolButton;
+			b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+			b->setIconSize(QSize(176, 99));
+			b->setCheckable(true);
+			b->setCursor(Qt::PointingHandCursor);
+			b->setStyleSheet("QToolButton { background: #0D1846; border: 2px solid #0D1846; border-radius: 10px; color: #fff; "
+					 "font-weight: 600; padding: 4px; }"
+					 "QToolButton:hover { border-color: #1A5BFF; }"
+					 "QToolButton:checked { border-color: #FFD60A; }");
+			const bool programme = ids[i] == m_p.programMedia;
+			const int key = programme ? 0 : i + 1;
+			b->setText(programme ? T("0 · Programme") : m_p.angleName(ids[i]));
+			connect(b, &QToolButton::clicked, this, [this, key] { takeAngle(key, false); });
+			m_mcGrid->addWidget(b, i / 2, i % 2);
+			m_mcBtns.push_back(b);
+		}
+		if (m_editTabs && m_mcPage)
+			m_editTabs->setTabVisible(m_editTabs->indexOf(m_mcPage), !ids.isEmpty());
+		if (m_editTabs && m_mcPage && !ids.isEmpty())
+			m_editTabs->setCurrentWidget(m_mcPage);
+	}
+	if (ids.isEmpty()) {
+		m_mcInfo->setText(T("Ce montage n'est pas un direct enregistré caméra par caméra."));
+		return;
+	}
+	// The moment of the live under the playhead.
+	const QString under = m_p.multicamClipAt(m_ms);
+	const Clip *c = m_p.clipById(under);
+	const Media *cm = c ? m_p.mediaById(c->mediaId) : nullptr;
+	const double live = c && cm ? c->sourceAt(double(m_ms)) + cm->syncMs : double(m_ms);
+	for (int i = 0; i < ids.size(); ++i) {
+		const Media *m = m_p.mediaById(ids[i]);
+		if (!m)
+			continue;
+		auto &r = m_mcReaders[ids[i]];
+		if (!r) {
+			r = std::make_unique<VideoReader>();
+			r->open(m->path);
+		}
+		const double t = live - m->syncMs;
+		QImage img;
+		if (r->isOpen() && t >= 0 && (m->durationMs <= 0 || t < m->durationMs))
+			img = r->frameAt(t, 352, 198);
+		if (img.isNull()) {
+			img = QImage(352, 198, QImage::Format_RGB32);
+			img.fill(QColor("#070B24"));
+			QPainter pa(&img);
+			pa.setPen(QColor("#7E8BC4"));
+			QFont f = pa.font();
+			f.setPixelSize(20);
+			pa.setFont(f);
+			pa.drawText(img.rect(), Qt::AlignCenter, T("Pas d'image ici"));
+		}
+		m_mcBtns[i]->setIcon(QIcon(QPixmap::fromImage(img)));
+		m_mcBtns[i]->setChecked(c && c->mediaId == ids[i]);
+	}
+	m_mcInfo->setText(T("Direct enregistré avec %1 caméras. À l'antenne ici : %2.")
+				  .arg(m_p.angles.size())
+				  .arg(c ? (c->mediaId == m_p.programMedia ? T("le programme") : m_p.angleName(c->mediaId))
+					 : T("aucun plan")));
+	m_mcShownMs = m_ms;
+}
+
+void StudioMontage::takeAngle(int key, bool cut)
+{
+	if (!m_p.multicam())
+		return;
+	const QString media = key == 0 ? m_p.programMedia : key <= m_p.angles.size() ? m_p.angles[key - 1] : QString();
+	if (media.isEmpty())
+		return;
+	snapshot();
+	QString id;
+	if (m_playing || cut)
+		id = m_p.cutToAngle(m_ms, media);
+	else if (const QString under = m_p.multicamClipAt(m_ms); !under.isEmpty() && m_p.switchAngle(under, media))
+		id = under;
+	else if (const Clip *c = m_p.clipById(m_p.multicamClipAt(m_ms)); c && c->mediaId == media)
+		id = c->id;
+	if (id.isEmpty()) {
+		m_undo.pop_back();
+		m_status->setText(T("Cette caméra n'a pas d'image à ce moment-là."));
+		return;
+	}
+	changed();
+	refreshMulticam();
+}
+
 int StudioMontage::captureTour(const QString &dir)
 {
 	QDir().mkpath(dir);
@@ -2196,6 +2354,19 @@ int StudioMontage::captureTour(const QString &dir)
 		tabs->setCurrentIndex(3);
 		wait(1200);
 		grab().save(dir + "/2d_effets.png");
+		if (m_p.multicam() && m_mcPage) {
+			tabs->setCurrentWidget(m_mcPage);
+			setPlayhead(v1mid);
+			wait(1500);
+			grab().save(dir + "/2e_multicam.png");
+			// A new cut on camera 2, as with the key "2" while playing.
+			const qint64 at = std::min<qint64>(m_p.duration() * 45 / 100, m_p.duration() - 1000);
+			setPlayhead(at);
+			takeAngle(2, true);
+			select(m_p.multicamClipAt(at));
+			wait(1800);
+			grab().save(dir + "/2f_multicam_coupe.png");
+		}
 	}
 	// Colour page: before/after, wheels, then the window with its mask.
 	m_pages->button(2)->setChecked(true);
