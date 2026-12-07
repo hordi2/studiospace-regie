@@ -65,9 +65,12 @@ public:
 	void setImage(const QImage &img);
 	void setCanvas(QSize s) { m_canvas = s; update(); }
 	void setWindowEdit(edit::Window *w) { m_window = w; update(); }
+	void setPicking(bool on) { m_picking = on; setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor); }
+	QImage image() const { return m_img; }
 	QRectF pictureRect() const;
 signals:
 	void windowMoved();
+	void picked(QPointF frac); // pipette: where the user clicked on the picture (0..1)
 	void wheelTime(int frames);
 
 protected:
@@ -82,6 +85,7 @@ private:
 	QSize m_canvas{1920, 1080};
 	edit::Window *m_window = nullptr;
 	int m_drag = 0; // 1 move centre, 2 size
+	bool m_picking = false;
 	QPointF m_grab;
 };
 
@@ -129,6 +133,7 @@ private:
 	double m_pxPerMs = 0.06;
 	qint64 m_scroll = 0; // ms at the left edge
 	double m_vscroll = 0; // px scrolled down through the tracks
+	bool m_vscrollUser = false;
 	bool m_blade = false, m_trim = false, m_magnet = true;
 	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right, 5 roll, 6 ripple head, 7 ripple tail, 8 slip, 9 slide
 	qint64 m_pressMs = 0;
@@ -295,6 +300,16 @@ private:
 	QButtonGroup *m_shapes = nullptr;
 	QSlider *m_win[9] = {};
 	QCheckBox *m_winInvert = nullptr;
+	class CurveEditor *m_curves = nullptr;
+	class ScopeView *m_scope = nullptr;
+	QCheckBox *m_qualOn = nullptr, *m_qualInvert = nullptr;
+	QSlider *m_qual[11] = {};
+	QPushButton *m_pickBtn = nullptr;
+	QLabel *m_trackInfo = nullptr;
+	edit::Window m_winView; // the window where the tracking puts it, for the viewer
+	void syncWindowView();
+	void trackSelected(int dir);
+	void matchShotTo(const QString &refClip);
 	QComboBox *m_compare = nullptr;
 	QLabel *m_nodeInfo = nullptr;
 	edit::Grade m_gradeClipboard;

@@ -35,6 +35,12 @@ public:
 	// Grading pieces, also used by the colour page.
 	static void applyGrade(QImage &img, const Grade &g);
 	static void applyWindow(QImage &img, const Window &w, bool showMask = false);
+	static void applyQualifier(QImage &img, const Qualifier &q, bool showMask = false);
+	// Scopes and shot match: mean and spread per channel of a picture.
+	struct Stats {
+		double mean[3] = {0, 0, 0}, sd[3] = {0, 0, 0};
+	};
+	static Stats stats(const QImage &img);
 	static void applyEffects(QImage &img, const QVector<Effect> &fx, qint64 ms);
 	static QImage blurred(const QImage &img, double radius);
 

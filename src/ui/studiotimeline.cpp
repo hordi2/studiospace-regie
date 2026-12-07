@@ -71,7 +71,7 @@ void ViewerWorker::work()
 		}
 		QImage img;
 		const Clip *c = clip.isEmpty() ? nullptr : p.clipById(clip);
-		if (mode == 0 || !c || c->kind != "media") {
+		if (mode == 0 || !c || (c->kind != "media" && c->kind != "sequence")) {
 			img = m_renderer->render(p, ms, size.width(), size.height());
 		} else {
 			const Media *m = p.mediaById(c->mediaId);
@@ -83,10 +83,16 @@ void ViewerWorker::work()
 				img = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), false);
 			} else if (mode == 3) {
 				Clip shown = *c;
-				const Window w = shown.window;
+				const Window w = shown.window.at(at - c->start);
 				shown.window = Window();
 				img = m_renderer->clipFrame(p, shown, at, s.width(), s.height(), true);
 				Renderer::applyWindow(img, w, true);
+			} else if (mode == 5) { // qualifier: the picked colours only
+				Clip shown = *c;
+				const Qualifier q = shown.qualifier;
+				shown.qualifier = Qualifier();
+				img = m_renderer->clipFrame(p, shown, at, s.width(), s.height(), true);
+				Renderer::applyQualifier(img, q, true);
 			} else if (mode == 4) { // split: before | after
 				QImage a = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), false);
 				QImage b = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), true);
@@ -164,6 +170,12 @@ void StudioViewer::paintEvent(QPaintEvent *)
 
 void StudioViewer::mousePressEvent(QMouseEvent *e)
 {
+	if (m_picking) {
+		const QRectF r = pictureRect();
+		if (r.contains(e->position()))
+			emit picked(QPointF((e->position().x() - r.left()) / r.width(), (e->position().y() - r.top()) / r.height()));
+		return;
+	}
 	if (!m_window || !m_window->active())
 		return;
 	const QRectF r = pictureRect();
@@ -217,7 +229,7 @@ StudioTimeline::StudioTimeline(StudioMontage *owner, QWidget *parent) : QWidget(
 {
 	setAcceptDrops(true);
 	setMouseTracking(true);
-	setMinimumHeight(220);
+	setMinimumHeight(90); // the page gives it what is left; tracks scroll when it is short
 	setFocusPolicy(Qt::ClickFocus);
 }
 
@@ -236,7 +248,7 @@ QVector<int> StudioTimeline::trackOrder() const
 double StudioTimeline::trackHeight(int track) const
 {
 	const Project &pr = m_o->project();
-	const double avail = std::max(180.0, height() - kRuler - 8);
+	const double avail = std::max(120.0, height() - kRuler - 8);
 	// Room shared like before (60 % pictures, 40 % sound), never thinner than 24 px.
 	return isVideoTrack(track) ? std::max(24.0, avail * 0.6 / std::max(3, pr.videoTracks))
 				   : std::max(22.0, avail * 0.4 / std::max(3, pr.audioTracks));
@@ -414,6 +426,12 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		}
 	}
 	// Tracks (they scroll under the ruler when there are many).
+	if (!m_vscrollUser) {
+		// Until the user scrolls, V1 and A1 (where most of the work is) stay in view.
+		const double v1Bottom = yOfTrack(0) + m_vscroll + trackHeight(0);
+		const double a1Bottom = yOfTrack(kA1) + m_vscroll + trackHeight(kA1);
+		m_vscroll = std::max(0.0, std::min(v1Bottom - kRuler - 10, a1Bottom - height() + 4));
+	}
 	m_vscroll = std::clamp(m_vscroll, 0.0, std::max(0.0, contentHeight() - (height() - kRuler)));
 	p.save();
 	p.setClipRect(QRectF(0, kRuler, width(), height() - kRuler));
@@ -760,6 +778,7 @@ void StudioTimeline::wheelEvent(QWheelEvent *e)
 	// Over the track names, or with Shift: up and down through the tracks.
 	if ((e->position().x() < kHead || (e->modifiers() & Qt::ShiftModifier)) && contentHeight() > height() - kRuler) {
 		m_vscroll = std::clamp(m_vscroll - d * 0.5, 0.0, contentHeight() - (height() - kRuler));
+		m_vscrollUser = true;
 		update();
 		return;
 	}

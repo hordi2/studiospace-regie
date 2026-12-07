@@ -133,6 +133,7 @@ QSharedPointer<GradeLut> lutFor(const Grade &g)
 	}
 	auto lut = QSharedPointer<GradeLut>::create();
 	const int N = GradeLut::N;
+	const bool curvesOn = g.hasCurves();
 	lut->d.resize(N * N * N * 3);
 	parallelRows(N, [&](int b0, int b1) {
 		for (int bi = b0; bi < b1; ++bi)
@@ -150,6 +151,15 @@ QSharedPointer<GradeLut> lutFor(const Grade &g)
 						r += (lr - r) * a;
 						gg += (lg - gg) * a;
 						b += (lb - b) * a;
+					}
+					// Shot match, then custom curves (display space).
+					r = r * g.matchGain[0] + g.matchLift[0];
+					gg = gg * g.matchGain[1] + g.matchLift[1];
+					b = b * g.matchGain[2] + g.matchLift[2];
+					if (curvesOn) {
+						r = curveAt(g.curves[1], curveAt(g.curves[0], r));
+						gg = curveAt(g.curves[2], curveAt(g.curves[0], gg));
+						b = curveAt(g.curves[3], curveAt(g.curves[0], b));
 					}
 					float *o = &lut->d[((bi * N + gi) * N + ri) * 3];
 					o[0] = float(clamp01(r));
@@ -457,6 +467,32 @@ void Renderer::applyGrade(QImage &img, const Grade &g)
 	gradePass(img, lut.data(), fin ? &f : nullptr);
 }
 
+Renderer::Stats Renderer::stats(const QImage &src)
+{
+	Stats st;
+	if (src.isNull())
+		return st;
+	const QImage img = src.scaled(std::min(src.width(), 320), std::min(src.height(), 180), Qt::IgnoreAspectRatio, Qt::FastTransformation)
+				   .convertToFormat(QImage::Format_RGB32);
+	double s1[3] = {0, 0, 0}, s2[3] = {0, 0, 0};
+	const int n = img.width() * img.height();
+	for (int y = 0; y < img.height(); ++y) {
+		const QRgb *l = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		for (int x = 0; x < img.width(); ++x) {
+			const double v[3] = {qRed(l[x]) / 255.0, qGreen(l[x]) / 255.0, qBlue(l[x]) / 255.0};
+			for (int c = 0; c < 3; ++c) {
+				s1[c] += v[c];
+				s2[c] += v[c] * v[c];
+			}
+		}
+	}
+	for (int c = 0; c < 3; ++c) {
+		st.mean[c] = s1[c] / std::max(1, n);
+		st.sd[c] = std::sqrt(std::max(0.0, s2[c] / std::max(1, n) - st.mean[c] * st.mean[c]));
+	}
+	return st;
+}
+
 QImage Renderer::blurred(const QImage &img, double radius)
 {
 	if (radius < 0.8)
@@ -467,6 +503,82 @@ QImage Renderer::blurred(const QImage &img, double radius)
 	QImage s = img.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 	s = s.scaled(std::max(1, small.width() / 2) * 2 > 1 ? small : small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 	return s.scaled(img.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(img.format());
+}
+
+static void rgbToHsl(float r, float g, float b, float &h, float &s, float &l)
+{
+	const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
+	l = (mx + mn) / 2;
+	const float d = mx - mn;
+	if (d < 1e-5f) {
+		h = 0;
+		s = 0;
+		return;
+	}
+	s = l > 0.5f ? d / (2 - mx - mn) : d / (mx + mn);
+	if (mx == r)
+		h = (g - b) / d + (g < b ? 6 : 0);
+	else if (mx == g)
+		h = (b - r) / d + 2;
+	else
+		h = (r - g) / d + 4;
+	h *= 60;
+}
+
+void Renderer::applyQualifier(QImage &img, const Qualifier &q, bool showMask)
+{
+	if (!q.on)
+		return;
+	if (img.format() != QImage::Format_RGB32 && img.format() != QImage::Format_ARGB32_Premultiplied)
+		img = img.convertToFormat(QImage::Format_RGB32);
+	const float gain = float(std::pow(2.0, q.exposure * 1.2));
+	const float sat = float(1 + q.saturation);
+	const float warm = float(q.warmth * 0.10);
+	const float shift = float(q.hueShift * 60);
+	const float ch = std::cos(qDegreesToRadians(shift)), sh = std::sin(qDegreesToRadians(shift));
+	// Hue rotation as a matrix (keeps luma), worked out once.
+	const float k = 1.f / 3, sq = std::sqrt(k);
+	const float m[3][3] = {{ch + (1 - ch) * k, k * (1 - ch) - sq * sh, k * (1 - ch) + sq * sh},
+			       {k * (1 - ch) + sq * sh, ch + k * (1 - ch), k * (1 - ch) - sq * sh},
+			       {k * (1 - ch) - sq * sh, k * (1 - ch) + sq * sh, ch + k * (1 - ch)}};
+	(void)img.bits();
+	parallelRows(img.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
+			for (int x = 0; x < img.width(); ++x) {
+				QRgb &p = line[x];
+				const float r = qRed(p) / 255.f, g = qGreen(p) / 255.f, b = qBlue(p) / 255.f;
+				float h, s, l;
+				rgbToHsl(r, g, b, h, s, l);
+				const float a = float(q.maskAt(h, s, l));
+				if (showMask) {
+					// DaVinci's highlight: the picked colours stay, the rest goes grey.
+					const float yv = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+					const float gy = 0.25f + yv * 0.35f;
+					p = qRgba(int((gy + (r - gy) * a) * 255), int((gy + (g - gy) * a) * 255), int((gy + (b - gy) * a) * 255), qAlpha(p));
+					continue;
+				}
+				if (a <= 0.002f)
+					continue;
+				float o[3] = {r * gain, g * gain, b * gain};
+				if (std::abs(shift) > 0.01f) {
+					const float t[3] = {o[0], o[1], o[2]};
+					for (int i = 0; i < 3; ++i)
+						o[i] = m[i][0] * t[0] + m[i][1] * t[1] + m[i][2] * t[2];
+				}
+				const float yv = 0.2126f * o[0] + 0.7152f * o[1] + 0.0722f * o[2];
+				for (float &v : o)
+					v = yv + (v - yv) * sat;
+				o[0] += warm;
+				o[2] -= warm;
+				const float in[3] = {r, g, b};
+				int out[3];
+				for (int i = 0; i < 3; ++i)
+					out[i] = int(std::clamp(in[i] + (o[i] - in[i]) * a, 0.f, 1.f) * 255 + 0.5f);
+				p = qRgba(out[0], out[1], out[2], qAlpha(p));
+			}
+		}
+	});
 }
 
 void Renderer::applyWindow(QImage &img, const Window &w, bool showMask)
@@ -805,7 +917,7 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 	}
 	if (img.isNull())
 		return img;
-	Window win = c.window;
+	Window win = c.window.at(ms - c.start);
 	if (!alreadyCut)
 		crop &= img.rect();
 	else
@@ -822,6 +934,7 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 	}
 	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
 	applyGrade(img, c.grade);
+	applyQualifier(img, c.qualifier);
 	applyWindow(img, win);
 	applyEffects(img, c.effects, qint64(ms));
 	return img;
@@ -841,7 +954,8 @@ QImage Renderer::nestedPicture(const Project &p, const Clip &c, double ms, int w
 	// The nested clip is graded like any other (a grade on the whole sequence).
 	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
 	applyGrade(img, c.grade);
-	applyWindow(img, c.window);
+	applyQualifier(img, c.qualifier);
+	applyWindow(img, c.window.at(ms - c.start));
 	applyEffects(img, c.effects, qint64(ms));
 	return img;
 }

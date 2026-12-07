@@ -1,6 +1,8 @@
 // Checks of the editing operations, without files or window:
 // studiospace --montage-unitaire
 #include <cmath>
+#include "edittrack.h"
+#include "editrender.h"
 #include <QSet>
 #include <QJsonArray>
 #include "editproject.h"
@@ -194,6 +196,73 @@ int runEditTests()
 		const Project q = Project::fromJson(p.toJson());
 		check(q.timelineList().size() == 3 && q.timelineDuration(nested) == 4000 && on(q, 0, 2000)->sequence == nested,
 		      "timelines : enregistrées dans le projet");
+	}
+	{
+		// Colour: curves, qualifier, tracking, shot match.
+		const QVector<QPointF> sCurve{QPointF(0.25, 0.2), QPointF(0.75, 0.81)};
+		check(std::abs(curveAt({}, 0.3) - 0.3) < 1e-9 && std::abs(curveAt(sCurve, 0.25) - 0.2) < 1e-6
+			      && std::abs(curveAt(sCurve, 0.75) - 0.81) < 1e-6,
+		      "courbes : passent par les points");
+		bool mono = true;
+		for (int i = 1; i <= 100; ++i)
+			mono &= curveAt(sCurve, i / 100.0) >= curveAt(sCurve, (i - 1) / 100.0) - 1e-9;
+		check(mono && curveAt(sCurve, 0) < 0.02 && curveAt(sCurve, 1) > 0.98, "courbes : régulières, de 0 à 1");
+		Qualifier q;
+		q.on = true;
+		q.hue = 25;
+		check(q.maskAt(25, 0.5, 0.5) > 0.99 && q.maskAt(200, 0.5, 0.5) < 0.01 && q.maskAt(25, 0.02, 0.5) < 0.01, "qualificateur : prend la peau, pas le ciel ni le gris");
+		check(q.maskAt(355, 0.5, 0.5) > 0.5, "qualificateur : la teinte fait le tour (355° proche de 25°)");
+		Window w;
+		w.shape = "ellipse";
+		w.track = {{0, 0.2, 0.5}, {1000, 0.6, 0.3}};
+		check(std::abs(w.at(500).cx - 0.4) < 1e-9 && std::abs(w.at(500).cy - 0.4) < 1e-9 && std::abs(w.at(3000).cx - 0.6) < 1e-9,
+		      "suivi : la forme suit les positions");
+		// A textured frame and the same frame shifted by (7, -4).
+		QImage f(200, 120, QImage::Format_Grayscale8);
+		// Smooth "value noise", like a real picture (no repeating pattern).
+		auto hash = [](int x, int y) { return double((x * 73856093 ^ y * 19349663) % 1000 + 1000) / 2000.0; };
+		for (int y = 0; y < 120; ++y)
+			for (int x = 0; x < 200; ++x) {
+				const int gx = x / 8, gy = y / 8;
+				const double fx = (x % 8) / 8.0, fy = (y % 8) / 8.0;
+				const double v = (hash(gx, gy) * (1 - fx) + hash(gx + 1, gy) * fx) * (1 - fy)
+						 + (hash(gx, gy + 1) * (1 - fx) + hash(gx + 1, gy + 1) * fx) * fy;
+				f.scanLine(y)[x] = uchar(std::clamp(v, 0.0, 1.0) * 255);
+			}
+		const QImage patch = f.copy(QRect(80, 50, 32, 32));
+		QImage g(200, 120, QImage::Format_Grayscale8);
+		g.fill(0);
+		for (int y = 0; y < 120; ++y)
+			for (int x = 0; x < 200; ++x) {
+				const int sx = x - 7, sy = y + 4;
+				if (sx >= 0 && sy >= 0 && sx < 200 && sy < 120)
+					g.scanLine(y)[x] = f.constScanLine(sy)[sx];
+			}
+		const QPoint fp = findPatch(g, patch, QPoint(80, 50), 16);
+		if (fp != QPoint(87, 46))
+			std::printf("  trouvé %d,%d\n", fp.x(), fp.y());
+		check(fp == QPoint(87, 46), "suivi : retrouve le motif déplacé");
+		QImage a(64, 36, QImage::Format_RGB32), b(64, 36, QImage::Format_RGB32);
+		for (int y = 0; y < 36; ++y)
+			for (int x = 0; x < 64; ++x) {
+				const int v = (x * 4) % 200;
+				a.setPixel(x, y, qRgb(v / 2 + 20, v / 2 + 20, v / 2 + 40)); // dull and blue
+				b.setPixel(x, y, qRgb(v + 40, v + 30, v + 20));             // brighter and warm
+			}
+		double gn[3], lf[3];
+		matchShot(a, b, gn, lf);
+		const Renderer::Stats sb = Renderer::stats(b);
+		const double mr = (Renderer::stats(a).mean[0]) * gn[0] + lf[0];
+		check(std::abs(mr - sb.mean[0]) < 0.01 && gn[0] > 1.5, "égaliser : même lumière que la référence");
+		Project p = twoClips();
+		Clip *c = const_cast<Clip *>(on(p, 0, 1000));
+		c->grade.curves[0] = sCurve;
+		c->qualifier = q;
+		c->window = w;
+		const Project r = Project::fromJson(p.toJson());
+		const Clip *rc = on(r, 0, 1000);
+		check(rc->grade.curves[0].size() == 2 && rc->qualifier.on && rc->window.track.size() == 2 && !rc->grade.isNeutral(),
+		      "couleur : courbes, qualificateur et suivi enregistrés");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;

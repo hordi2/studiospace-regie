@@ -23,10 +23,110 @@ bool Transform::operator==(const Transform &o) const
 	return x == o.x && y == o.y && scale == o.scale && rotation == o.rotation && opacity == o.opacity;
 }
 
+bool Grade::hasCurves() const
+{
+	for (const QVector<QPointF> &c : curves)
+		for (const QPointF &pt : c)
+			if (std::abs(pt.x() - pt.y()) > 1e-4)
+				return true;
+	return false;
+}
+
+double curveAt(const QVector<QPointF> &in, double x)
+{
+	x = std::clamp(x, 0.0, 1.0);
+	if (in.isEmpty())
+		return x;
+	QVector<QPointF> p = in;
+	if (p.first().x() > 0.001)
+		p.prepend(QPointF(0, 0));
+	if (p.last().x() < 0.999)
+		p.append(QPointF(1, 1));
+	const int n = p.size();
+	if (x <= p[0].x())
+		return std::clamp(p[0].y(), 0.0, 1.0);
+	if (x >= p[n - 1].x())
+		return std::clamp(p[n - 1].y(), 0.0, 1.0);
+	// Monotone cubic (Fritsch-Carlson): smooth, never overshoots between points.
+	QVector<double> d(n - 1), m(n);
+	for (int i = 0; i + 1 < n; ++i)
+		d[i] = (p[i + 1].y() - p[i].y()) / std::max(1e-6, p[i + 1].x() - p[i].x());
+	m[0] = d[0];
+	m[n - 1] = d[n - 2];
+	for (int i = 1; i + 1 < n; ++i)
+		m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+	for (int i = 0; i + 1 < n; ++i) {
+		if (std::abs(d[i]) < 1e-9) {
+			m[i] = m[i + 1] = 0;
+			continue;
+		}
+		const double a = m[i] / d[i], b = m[i + 1] / d[i], h = a * a + b * b;
+		if (h > 9) {
+			const double t = 3 / std::sqrt(h);
+			m[i] = t * a * d[i];
+			m[i + 1] = t * b * d[i];
+		}
+	}
+	int i = 0;
+	while (i + 2 < n && x > p[i + 1].x())
+		++i;
+	const double hx = p[i + 1].x() - p[i].x(), t = (x - p[i].x()) / std::max(1e-6, hx);
+	const double t2 = t * t, t3 = t2 * t;
+	const double y = (2 * t3 - 3 * t2 + 1) * p[i].y() + (t3 - 2 * t2 + t) * hx * m[i] + (-2 * t3 + 3 * t2) * p[i + 1].y()
+			 + (t3 - t2) * hx * m[i + 1];
+	return std::clamp(y, 0.0, 1.0);
+}
+
+Window Window::at(double local) const
+{
+	if (track.isEmpty())
+		return *this;
+	Window w = *this;
+	if (local <= track.first().t) {
+		w.cx = track.first().cx, w.cy = track.first().cy;
+	} else if (local >= track.last().t) {
+		w.cx = track.last().cx, w.cy = track.last().cy;
+	} else {
+		for (int i = 0; i + 1 < track.size(); ++i)
+			if (local < track[i + 1].t) {
+				const double k = (local - track[i].t) / std::max<double>(1, track[i + 1].t - track[i].t);
+				w.cx = track[i].cx + (track[i + 1].cx - track[i].cx) * k;
+				w.cy = track[i].cy + (track[i + 1].cy - track[i].cy) * k;
+				break;
+			}
+	}
+	return w;
+}
+
+double Qualifier::maskAt(double h, double s, double l) const
+{
+	auto soft = [this](double v, double lo, double hi) {
+		const double f = 0.02 + softness * 0.2;
+		if (v < lo - f || v > hi + f)
+			return 0.0;
+		if (v < lo)
+			return (v - (lo - f)) / f;
+		if (v > hi)
+			return ((hi + f) - v) / f;
+		return 1.0;
+	};
+	const double dh = std::abs(std::fmod(h - hue + 540.0, 360.0) - 180.0); // 0..180
+	const double fh = 4 + softness * 40;
+	const double mh = dh <= hueWidth ? 1.0 : dh >= hueWidth + fh ? 0.0 : 1 - (dh - hueWidth) / fh;
+	double m = mh * soft(s, satMin, satMax) * soft(l, lumMin, lumMax);
+	m = m * m * (3 - 2 * m);
+	return invert ? 1 - m : m;
+}
+
 bool Grade::isNeutral() const
 {
 	if (!look.isEmpty() && lookAmount > 0)
 		return false;
+	if (hasCurves())
+		return false;
+	for (int c = 0; c < 3; ++c)
+		if (std::abs(matchGain[c] - 1) > 1e-4 || std::abs(matchLift[c]) > 1e-4)
+			return false;
 	if (exposure || contrast || saturation || temperature || tint)
 		return false;
 	for (int c = 0; c < 3; ++c)
@@ -42,6 +142,13 @@ QString Grade::key() const
 		k += QString(":%1").arg(v, 0, 'f', 3);
 	for (int c = 0; c < 3; ++c)
 		k += QString(":%1:%2:%3").arg(lift[c], 0, 'f', 3).arg(gamma[c], 0, 'f', 3).arg(gain[c], 0, 'f', 3);
+	for (int c = 0; c < 3; ++c)
+		k += QString(":m%1:%2").arg(matchGain[c], 0, 'f', 4).arg(matchLift[c], 0, 'f', 4);
+	for (int c = 0; c < 4; ++c) {
+		k += "|";
+		for (const QPointF &pt : curves[c])
+			k += QString("%1,%2;").arg(pt.x(), 0, 'f', 3).arg(pt.y(), 0, 'f', 3);
+	}
 	return k;
 }
 
@@ -848,12 +955,39 @@ static QJsonObject clipJson(const Clip &c)
 	j["etalonnage"] = QJsonObject{{"look", g.look}, {"dosage", g.lookAmount}, {"exposition", g.exposure},
 				      {"contraste", g.contrast}, {"saturation", g.saturation},
 				      {"temperature", g.temperature}, {"teinte", g.tint}, {"lift", arr3(g.lift)},
-				      {"gamma", arr3(g.gamma)}, {"gain", arr3(g.gain)}, {"finition", g.finish}};
+				      {"gamma", arr3(g.gamma)}, {"gain", arr3(g.gain)}, {"finition", g.finish},
+				      {"egaliserGain", arr3(g.matchGain)}, {"egaliserLift", arr3(g.matchLift)}};
+	if (g.hasCurves()) {
+		QJsonArray cv;
+		for (const QVector<QPointF> &curve : g.curves) {
+			QJsonArray pts;
+			for (const QPointF &pt : curve)
+				pts.append(QJsonArray{pt.x(), pt.y()});
+			cv.append(pts);
+		}
+		QJsonObject e = j["etalonnage"].toObject();
+		e["courbes"] = cv;
+		j["etalonnage"] = e;
+	}
+	const Qualifier &q = c.qualifier;
+	if (q.on)
+		j["qualificateur"] = QJsonObject{{"teinte", q.hue}, {"largeur", q.hueWidth}, {"satMin", q.satMin}, {"satMax", q.satMax},
+						 {"lumMin", q.lumMin}, {"lumMax", q.lumMax}, {"douceur", q.softness}, {"inverse", q.invert},
+						 {"exposition", q.exposure}, {"saturation", q.saturation}, {"decalage", q.hueShift},
+						 {"chaleur", q.warmth}};
 	const Window &w = c.window;
 	j["fenetre"] = QJsonObject{{"forme", w.shape}, {"cx", w.cx}, {"cy", w.cy}, {"l", w.w}, {"h", w.h},
 				   {"angle", w.angle}, {"douceur", w.feather}, {"inverse", w.invert},
 				   {"exposition", w.exposure}, {"saturation", w.saturation}, {"chaleur", w.warmth},
 				   {"flou", w.blur}};
+	if (!w.track.isEmpty()) {
+		QJsonArray tr;
+		for (const Window::TrackPoint &tp : w.track)
+			tr.append(QJsonArray{tp.t, tp.cx, tp.cy});
+		QJsonObject f = j["fenetre"].toObject();
+		f["suivi"] = tr;
+		j["fenetre"] = f;
+	}
 	QJsonArray fx;
 	for (const Effect &e : c.effects)
 		fx.append(QJsonObject{{"id", e.id}, {"dosage", e.amount}});
@@ -917,6 +1051,31 @@ static Clip clipFrom(const QJsonObject &j)
 	read3(g["gamma"], c.grade.gamma);
 	read3(g["gain"], c.grade.gain);
 	c.grade.finish = g["finition"].toDouble(1);
+	if (g.contains("egaliserGain")) {
+		read3(g["egaliserGain"], c.grade.matchGain);
+		read3(g["egaliserLift"], c.grade.matchLift);
+	}
+	const QJsonArray cv = g["courbes"].toArray();
+	for (int k = 0; k < 4 && k < cv.size(); ++k)
+		for (const QJsonValue &pt : cv[k].toArray())
+			c.grade.curves[k].push_back(QPointF(pt.toArray()[0].toDouble(), pt.toArray()[1].toDouble()));
+	const QJsonObject qo = j["qualificateur"].toObject();
+	if (!qo.isEmpty()) {
+		Qualifier &q = c.qualifier;
+		q.on = true;
+		q.hue = qo["teinte"].toDouble(25);
+		q.hueWidth = qo["largeur"].toDouble(30);
+		q.satMin = qo["satMin"].toDouble(0.15);
+		q.satMax = qo["satMax"].toDouble(1);
+		q.lumMin = qo["lumMin"].toDouble(0.1);
+		q.lumMax = qo["lumMax"].toDouble(0.95);
+		q.softness = qo["douceur"].toDouble(0.5);
+		q.invert = qo["inverse"].toBool();
+		q.exposure = qo["exposition"].toDouble();
+		q.saturation = qo["saturation"].toDouble();
+		q.hueShift = qo["decalage"].toDouble();
+		q.warmth = qo["chaleur"].toDouble();
+	}
 	const QJsonObject w = j["fenetre"].toObject();
 	c.window.shape = w["forme"].toString();
 	c.window.cx = w["cx"].toDouble(0.5);
@@ -930,6 +1089,10 @@ static Clip clipFrom(const QJsonObject &j)
 	c.window.saturation = w["saturation"].toDouble();
 	c.window.warmth = w["chaleur"].toDouble();
 	c.window.blur = w["flou"].toDouble();
+	for (const QJsonValue &tv : w["suivi"].toArray()) {
+		const QJsonArray a = tv.toArray();
+		c.window.track.push_back({a[0].toInteger(), a[1].toDouble(), a[2].toDouble()});
+	}
 	for (const QJsonValue &e : j["effets"].toArray())
 		c.effects.push_back({e.toObject()["id"].toString(), e.toObject()["dosage"].toDouble(0.5)});
 	return c;

@@ -4,6 +4,9 @@
 #include <QGuiApplication>
 #include <QInputDialog>
 #include <QMenu>
+#include <QCoreApplication>
+#include "../core/edit/edittrack.h"
+#include <QProgressDialog>
 #include <QTabBar>
 #include "colorwheel.h"
 #include "i18n.h"
@@ -281,7 +284,18 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	connect(m_viewer, &StudioViewer::wheelTime, this, [this](int f) { setPlayhead(m_ms + qint64(f * 1000 / m_p.fps)); });
 	connect(m_viewer, &StudioViewer::windowMoved, this, [this] {
 		if (Clip *c = sel()) {
-			Q_UNUSED(c);
+			if (!c->window.track.isEmpty()) {
+				// A tracked shape: the whole path moves with it, size and angle follow.
+				const Window before = c->window.at(m_ms - c->start);
+				const double dx = m_winView.cx - before.cx, dy = m_winView.cy - before.cy;
+				for (Window::TrackPoint &tp : c->window.track)
+					tp.cx += dx, tp.cy += dy;
+				c->window.cx += dx;
+				c->window.cy += dy;
+				c->window.w = m_winView.w;
+				c->window.h = m_winView.h;
+				c->window.angle = m_winView.angle;
+			}
 			m_dirty = true;
 			refreshColor();
 			requestFrame();
@@ -362,6 +376,8 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	auto *zout = pill(QStringLiteral("－"));
 	m_status = new QLabel;
 	m_status->setStyleSheet("color: #8A95C9;");
+	m_status->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred); // a long message never widens the window
+	m_status->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
 	auto *marks = pill(T("Repères ▾"));
 	marks->setToolTip(T("Les repères posés pendant le direct : moments forts, passages à couper, chapitres."));
 	for (QPushButton *b : {selectBtn, m_bladeBtn, trimBtn, magnetBtn, cutHere, del, ripple, insertBtn, overBtn, undoBtn, redoBtn, marks})
@@ -404,8 +420,7 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 			changed(false);
 		}
 	});
-	tools->addStretch();
-	tools->addWidget(m_status);
+	tools->addWidget(m_status, 1);
 	tools->addSpacing(10);
 	tools->addWidget(zout);
 	tools->addWidget(zin);
@@ -573,7 +588,11 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	root->addLayout(bar);
 	connect(m_pages, &QButtonGroup::idClicked, this, &StudioMontage::showPage);
 
-	connect(m_worker, &ViewerWorker::ready, this, [this](QImage img, qint64) { m_viewer->setImage(img); });
+	connect(m_worker, &ViewerWorker::ready, this, [this](QImage img, qint64) {
+		m_viewer->setImage(img);
+		if (m_page == 2 && m_scope)
+			m_scope->setImage(img);
+	});
 	m_timer = new QTimer(this);
 	m_timer->setInterval(15);
 	connect(m_timer, &QTimer::timeout, this, &StudioMontage::tick);
@@ -1265,6 +1284,20 @@ QWidget *StudioMontage::buildColorPanel()
 	l->addWidget(new QLabel(T("Dosage du look")));
 	m_lookAmount = slider(0, 100, 100);
 	l->addWidget(m_lookAmount);
+	auto *sh = new QHBoxLayout;
+	sh->addWidget(section(T("Scopes")));
+	auto *scopeMode = new QComboBox;
+	scopeMode->setObjectName("scopeMode");
+	scopeMode->addItem(T("Forme d'onde"), 0);
+	scopeMode->addItem(T("Parade RVB"), 1);
+	scopeMode->addItem(T("Vecteurscope"), 2);
+	scopeMode->addItem(T("Histogramme"), 3);
+	sh->addWidget(scopeMode, 1);
+	l->addLayout(sh);
+	m_scope = new ScopeView;
+	m_scope->setMinimumHeight(170);
+	l->addWidget(m_scope);
+	connect(scopeMode, &QComboBox::currentIndexChanged, this, [this, scopeMode] { m_scope->setMode(scopeMode->currentData().toInt()); });
 	connect(m_looks, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
 		Clip *c = sel();
 		if (!c)
@@ -1296,6 +1329,7 @@ QWidget *StudioMontage::buildColorNodes()
 	m_compare->addItem(T("Avant"), 2);
 	m_compare->addItem(T("Avant | Après"), 4);
 	m_compare->addItem(T("Masque de la fenêtre"), 3);
+	m_compare->addItem(T("Sélection du qualificateur"), 5);
 	m_compare->addItem(T("Programme complet"), 0);
 	cmp->addWidget(m_compare, 1);
 	l->addLayout(cmp);
@@ -1305,7 +1339,8 @@ QWidget *StudioMontage::buildColorNodes()
 	l->addWidget(section(T("Nœuds")));
 	auto *nodes = new QGridLayout;
 	m_nodeGroup = new QButtonGroup(this);
-	const QStringList names = {T("1 Conversion"), T("2 Primaires"), T("3 Roues"), T("4 Look"), T("5 Fenêtre"), T("6 Finition")};
+	const QStringList names = {T("1 Conversion"), T("2 Primaires"), T("3 Roues"), T("4 Look"), T("5 Fenêtre"), T("6 Finition"),
+				   T("7 Courbes"), T("8 Qualificateur")};
 	for (int i = 0; i < names.size(); ++i) {
 		auto *b = pill(names[i], "tab");
 		b->setCheckable(true);
@@ -1317,7 +1352,10 @@ QWidget *StudioMontage::buildColorNodes()
 	l->addWidget(m_nodeStack, 1);
 	connect(m_nodeGroup, &QButtonGroup::idClicked, m_nodeStack, &QStackedWidget::setCurrentIndex);
 	connect(m_nodeGroup, &QButtonGroup::idClicked, this, [this](int id) {
-		m_viewer->setWindowEdit(id == 4 && sel() ? &sel()->window : nullptr);
+		Q_UNUSED(id);
+		syncWindowView();
+		if (id != 7 && m_pickBtn && m_pickBtn->isChecked())
+			m_pickBtn->setChecked(false);
 	});
 
 	auto pushGrade = [this] {
@@ -1422,6 +1460,33 @@ QWidget *StudioMontage::buildColorNodes()
 		m_winInvert = new QCheckBox(T("Inverser (corriger autour de la forme)"));
 		pl->addWidget(m_winInvert);
 		pl->addWidget(hint(T("Déplace la forme dans l'image, tire le petit carré pour la taille. Exemples : ellipse inversée + exposition basse = vignette sur mesure ; dégradé en haut + exposition basse = ciel plus dense ; ellipse + flou inversé = arrière-plan flou.")));
+		// Tracking: the shape follows a face or an object.
+		auto *tr = new QHBoxLayout;
+		auto *back = pill(T("◀ Suivre"));
+		auto *fwd = pill(T("Suivre ▶"));
+		auto *clr = pill(T("Effacer le suivi"));
+		back->setToolTip(T("La forme suit ce qu'elle entoure, de la tête de lecture vers le début du clip."));
+		fwd->setToolTip(T("La forme suit ce qu'elle entoure, de la tête de lecture jusqu'à la fin du clip."));
+		tr->addWidget(back);
+		tr->addWidget(fwd);
+		tr->addWidget(clr);
+		pl->addLayout(tr);
+		m_trackInfo = hint(QString());
+		pl->addWidget(m_trackInfo);
+		connect(back, &QPushButton::clicked, this, [this] { trackSelected(-1); });
+		connect(fwd, &QPushButton::clicked, this, [this] { trackSelected(1); });
+		connect(clr, &QPushButton::clicked, this, [this] {
+			if (!sel() || sel()->window.track.isEmpty())
+				return;
+			snapshot();
+			Window &w = sel()->window;
+			const Window here = w.at(m_ms - sel()->start);
+			w.cx = here.cx;
+			w.cy = here.cy;
+			w.track.clear();
+			changed(false);
+			refreshColor();
+		});
 		pl->addStretch();
 		auto pushWindow = [this] {
 			if (m_syncing)
@@ -1439,7 +1504,7 @@ QWidget *StudioMontage::buildColorNodes()
 			w.warmth = m_win[4]->value() / 100.0;
 			w.blur = m_win[5]->value() / 100.0;
 			w.invert = m_winInvert->isChecked();
-			m_viewer->setWindowEdit(&sel()->window);
+			syncWindowView();
 			changed(false);
 		};
 		connect(m_shapes, &QButtonGroup::idClicked, this, pushWindow);
@@ -1460,6 +1525,142 @@ QWidget *StudioMontage::buildColorNodes()
 		connect(m_finish, &QSlider::valueChanged, this, pushGrade);
 		m_nodeStack->addWidget(p);
 	}
+	// 7 Curves.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		auto *chs = new QHBoxLayout;
+		auto *chGroup = new QButtonGroup(p);
+		const QStringList chNames = {T("Tout"), T("Rouge"), T("Vert"), T("Bleu")};
+		for (int i = 0; i < 4; ++i) {
+			auto *b = pill(chNames[i], "tab");
+			b->setCheckable(true);
+			b->setChecked(i == 0);
+			chGroup->addButton(b, i);
+			chs->addWidget(b);
+		}
+		pl->addLayout(chs);
+		m_curves = new CurveEditor;
+		pl->addWidget(m_curves, 1);
+		auto *cr = new QHBoxLayout;
+		auto *sCurve = pill(T("Courbe en S"));
+		auto *flat = pill(T("Remettre droite"));
+		cr->addWidget(sCurve);
+		cr->addWidget(flat);
+		pl->addLayout(cr);
+		pl->addWidget(hint(T("Clique pour poser un point, glisse-le ; double-clic pour l'enlever. Courbe en S = plus de contraste en gardant les détails.")));
+		connect(chGroup, &QButtonGroup::idClicked, m_curves, &CurveEditor::setChannel);
+		auto pushCurves = [this] {
+			if (m_syncing || !sel())
+				return;
+			snapshot();
+			for (int k = 0; k < 4; ++k)
+				sel()->grade.curves[k] = m_curves->curve(k);
+			changed(false);
+		};
+		connect(m_curves, &CurveEditor::changed, this, pushCurves);
+		connect(sCurve, &QPushButton::clicked, this, [this, pushCurves] {
+			QVector<QPointF> c[4];
+			for (int k = 0; k < 4; ++k)
+				c[k] = m_curves->curve(k);
+			c[m_curves->channel()] = {QPointF(0.25, 0.20), QPointF(0.75, 0.81)};
+			m_curves->setCurves(c);
+			pushCurves();
+		});
+		connect(flat, &QPushButton::clicked, this, [this, pushCurves] {
+			QVector<QPointF> c[4];
+			for (int k = 0; k < 4; ++k)
+				c[k] = m_curves->curve(k);
+			c[m_curves->channel()].clear();
+			m_curves->setCurves(c);
+			pushCurves();
+		});
+		m_nodeStack->addWidget(p);
+	}
+	// 8 Qualifier.
+	{
+		auto *p = new QWidget;
+		auto *pl = new QVBoxLayout(p);
+		m_qualOn = new QCheckBox(T("Isoler une couleur (peau, ciel, maillot…)"));
+		pl->addWidget(m_qualOn);
+		m_pickBtn = pill(T("Pipette : clique la couleur dans l'image"));
+		m_pickBtn->setCheckable(true);
+		pl->addWidget(m_pickBtn);
+		auto *f = new QFormLayout;
+		const char *n[11] = {"Teinte", "Largeur", "Saturation min", "Saturation max", "Lumière min", "Lumière max", "Douceur",
+				     "Exposition", "Saturation", "Décalage de teinte", "Chaleur"};
+		const int mins[11] = {0, 2, 0, 0, 0, 0, 0, -100, -100, -100, -100};
+		const int maxs[11] = {360, 90, 100, 100, 100, 100, 100, 100, 100, 100, 100};
+		for (int i = 0; i < 11; ++i) {
+			m_qual[i] = slider(mins[i], maxs[i], 0);
+			if (i == 7)
+				f->addRow(section(T("Correction dans la sélection")));
+			f->addRow(T(n[i]), m_qual[i]);
+		}
+		pl->addLayout(f);
+		m_qualInvert = new QCheckBox(T("Inverser (tout sauf cette couleur)"));
+		pl->addWidget(m_qualInvert);
+		pl->addWidget(hint(T("« Voir → Sélection du qualificateur » montre ce qui est pris en couleur, le reste en gris. Exemple : la peau, puis chaleur + un peu d'exposition.")));
+		pl->addStretch();
+		auto pushQual = [this] {
+			if (m_syncing || !sel())
+				return;
+			snapshot();
+			Qualifier &q = sel()->qualifier;
+			q.on = m_qualOn->isChecked();
+			q.hue = m_qual[0]->value();
+			q.hueWidth = m_qual[1]->value();
+			q.satMin = m_qual[2]->value() / 100.0;
+			q.satMax = m_qual[3]->value() / 100.0;
+			q.lumMin = m_qual[4]->value() / 100.0;
+			q.lumMax = m_qual[5]->value() / 100.0;
+			q.softness = m_qual[6]->value() / 100.0;
+			q.exposure = m_qual[7]->value() / 100.0;
+			q.saturation = m_qual[8]->value() / 100.0;
+			q.hueShift = m_qual[9]->value() / 100.0;
+			q.warmth = m_qual[10]->value() / 100.0;
+			q.invert = m_qualInvert->isChecked();
+			changed(false);
+		};
+		connect(m_qualOn, &QCheckBox::toggled, this, pushQual);
+		connect(m_qualInvert, &QCheckBox::toggled, this, pushQual);
+		for (QSlider *sl : m_qual)
+			connect(sl, &QSlider::valueChanged, this, pushQual);
+		connect(m_pickBtn, &QPushButton::toggled, this, [this](bool on) { m_viewer->setPicking(on); });
+		connect(m_viewer, &StudioViewer::picked, this, [this](QPointF f) {
+			const QImage img = m_viewer->image();
+			if (!sel() || img.isNull())
+				return;
+			// Average of a small square around the click.
+			const int cx = int(f.x() * img.width()), cy = int(f.y() * img.height()), r = std::max(2, img.width() / 200);
+			double sr = 0, sg = 0, sb = 0;
+			int n = 0;
+			for (int y = cy - r; y <= cy + r; ++y)
+				for (int x = cx - r; x <= cx + r; ++x)
+					if (img.rect().contains(x, y)) {
+						const QRgb px = img.pixel(x, y);
+						sr += qRed(px), sg += qGreen(px), sb += qBlue(px), ++n;
+					}
+			if (!n)
+				return;
+			const QColor col = QColor::fromRgbF(float(sr / n / 255), float(sg / n / 255), float(sb / n / 255));
+			const double h = std::max(0.0f, col.hslHueF()) * 360, s = col.hslSaturationF(), l = col.lightnessF();
+			snapshot();
+			Qualifier &q = sel()->qualifier;
+			q.on = true;
+			q.hue = h;
+			q.hueWidth = 16;
+			q.satMin = std::max(0.0, s - 0.25);
+			q.satMax = std::min(1.0, s + 0.3);
+			q.lumMin = std::max(0.0, l - 0.3);
+			q.lumMax = std::min(1.0, l + 0.3);
+			m_pickBtn->setChecked(false);
+			m_compare->setCurrentIndex(m_compare->findData(5));
+			changed(false);
+			refreshColor();
+		});
+		m_nodeStack->addWidget(p);
+	}
 	m_nodeGroup->button(3)->setChecked(true);
 	m_nodeStack->setCurrentIndex(3);
 
@@ -1472,7 +1673,33 @@ QWidget *StudioMontage::buildColorNodes()
 	row->addWidget(paste, 0, 1);
 	row->addWidget(all, 1, 0);
 	row->addWidget(reset, 1, 1);
+	auto *match = pill(T("Égaliser avec… (shot match)"));
+	match->setToolTip(T("Le clip prend les couleurs et la lumière d'un autre plan : idéal quand deux caméras ne rendent pas pareil."));
+	row->addWidget(match, 2, 0, 1, 2);
 	l->addLayout(row);
+	connect(match, &QPushButton::clicked, this, [this, match] {
+		const Clip *c = sel();
+		if (!c)
+			return;
+		QMenu menu(this);
+		for (const Clip &o : std::as_const(m_p.clips)) {
+			if (o.id == c->id || !isVideoTrack(o.track) || (o.kind != "media" && o.kind != "sequence"))
+				continue;
+			QString name;
+			if (o.kind == "sequence")
+				name = QStringLiteral("⧉ ") + m_p.timelineNameOf(o.sequence);
+			else if (o.multicam)
+				name = m_p.angleName(o.mediaId);
+			else if (const Media *m = m_p.mediaById(o.mediaId))
+				name = m->name();
+			QAction *a = menu.addAction(QString("%1  ·  %2").arg(tc(o.start, m_p.fps).mid(3, 5), name));
+			a->setData(o.id);
+		}
+		if (menu.isEmpty())
+			return;
+		if (QAction *got = menu.exec(match->mapToGlobal(QPoint(0, match->height()))))
+			matchShotTo(got->data().toString());
+	});
 	connect(copy, &QPushButton::clicked, this, [this] {
 		if (Clip *c = sel()) {
 			m_gradeClipboard = c->grade;
@@ -1505,6 +1732,7 @@ QWidget *StudioMontage::buildColorNodes()
 		snapshot();
 		sel()->grade = Grade();
 		sel()->window = Window();
+		sel()->qualifier = Qualifier();
 		changed(false);
 		refreshColor();
 	});
@@ -1737,6 +1965,10 @@ void StudioMontage::setPlayhead(qint64 ms)
 		refreshInspector(); // values follow the key frames under the playhead
 	else
 		refreshKeys();
+	if (m_page == 2) {
+		if (const Clip *c = sel(); c && !c->window.track.isEmpty())
+			syncWindowView();
+	}
 	if (!m_playing && m_page == 3) {
 		if (const Clip *a = soundClip(); a && !a->keys.isEmpty())
 			refreshSound();
@@ -1844,7 +2076,7 @@ void StudioMontage::changed(bool structure)
 		refreshInspector();
 	}
 	if (m_page == 2 && !m_syncing)
-		m_viewer->setWindowEdit(m_nodeGroup->checkedId() == 4 && sel() ? &sel()->window : nullptr);
+		syncWindowView();
 	int clips = 0;
 	for (const Clip &c : m_p.clips)
 		clips += isVideoTrack(c.track);
@@ -1857,6 +2089,70 @@ void StudioMontage::changed(bool structure)
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
 	requestFrame();
+}
+
+void StudioMontage::syncWindowView()
+{
+	Clip *c = sel();
+	if (!m_nodeGroup || m_page != 2 || m_nodeGroup->checkedId() != 4 || !c) {
+		m_viewer->setWindowEdit(nullptr);
+		return;
+	}
+	if (c->window.track.isEmpty()) {
+		m_viewer->setWindowEdit(&c->window);
+		return;
+	}
+	m_winView = c->window.at(m_ms - c->start);
+	m_viewer->setWindowEdit(&m_winView);
+}
+
+void StudioMontage::trackSelected(int dir)
+{
+	Clip *c = sel();
+	if (!c || !c->window.active()) {
+		m_status->setText(T("Pose d'abord une forme (ellipse ou rectangle) autour de ce qu'il faut suivre."));
+		return;
+	}
+	const qint64 local = std::clamp<qint64>(m_ms - c->start, 0, c->length() - 1);
+	QProgressDialog dlg(T("Suivi de la forme…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(300);
+	const Clip copy = *c;
+	const QVector<Window::TrackPoint> pts = edit::trackWindow(m_p, copy, local, dir, [&dlg](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	snapshot();
+	sel()->window.track = pts;
+	changed(false);
+	refreshColor();
+	syncWindowView();
+	m_status->setText(T("Suivi fait : %1 positions.").arg(pts.size()));
+}
+
+void StudioMontage::matchShotTo(const QString &refId)
+{
+	Clip *c = sel();
+	const Clip *ref = m_p.clipById(refId);
+	if (!c || !ref)
+		return;
+	Renderer r;
+	// The reference as it looks (graded); this clip without its previous match.
+	const QImage want = r.clipFrame(m_p, *ref, ref->start + ref->length() / 2, 480, 270, true);
+	Clip plain = *c;
+	for (int k = 0; k < 3; ++k)
+		plain.grade.matchGain[k] = 1, plain.grade.matchLift[k] = 0;
+	const qint64 at = std::clamp<qint64>(m_ms, c->start, c->end() - 1);
+	const QImage have = r.clipFrame(m_p, plain, at, 480, 270, true);
+	if (want.isNull() || have.isNull())
+		return;
+	snapshot();
+	c = sel();
+	edit::matchShot(have, want, c->grade.matchGain, c->grade.matchLift);
+	changed(false);
+	refreshColor();
+	m_status->setText(T("Couleurs égalisées sur le plan choisi."));
 }
 
 void StudioMontage::refreshTimelineTabs()
@@ -2252,6 +2548,20 @@ void StudioMontage::refreshColor()
 	m_win[4]->setValue(int(w.warmth * 100));
 	m_win[5]->setValue(int(w.blur * 100));
 	m_winInvert->setChecked(w.invert);
+	m_curves->setCurves(g.curves);
+	const Qualifier q = c ? c->qualifier : Qualifier();
+	m_qualOn->setChecked(q.on);
+	const double qv[11] = {q.hue, q.hueWidth, q.satMin * 100, q.satMax * 100, q.lumMin * 100, q.lumMax * 100, q.softness * 100,
+			       q.exposure * 100, q.saturation * 100, q.hueShift * 100, q.warmth * 100};
+	for (int i = 0; i < 11; ++i)
+		m_qual[i]->setValue(int(std::lround(qv[i])));
+	m_qualInvert->setChecked(q.invert);
+	if (m_trackInfo)
+		m_trackInfo->setText(w.track.isEmpty() ? T("Pas de suivi : la forme reste en place.")
+						       : T("Suivi : %1 positions, de %2 à %3 s du clip.")
+							     .arg(w.track.size())
+							     .arg(w.track.first().t / 1000.0, 0, 'f', 1)
+							     .arg(w.track.last().t / 1000.0, 0, 'f', 1));
 	m_nodeInfo->setText(g.look.isEmpty() ? T("Aucun look sur ce clip.")
 					     : QString("<b>%1</b><br>%2").arg(T(cinelut::nameOf(g.look)), cinelut::nodesOf(g.look).join("<br>")));
 	if (!c || (c->kind != "media" && c->kind != "sequence"))
@@ -3088,6 +3398,76 @@ int StudioMontage::captureTour(const QString &dir)
 	m_nodeGroup->button(2)->click();
 	wait(2000);
 	grab().save(dir + "/3c_roues.png");
+	// Curves, qualifier (skin), tracking, shot match — with the scopes.
+	if (Clip *c = sel()) {
+		auto *sm = findChild<QComboBox *>("scopeMode");
+		snapshot();
+		c->grade.curves[0] = {QPointF(0.25, 0.19), QPointF(0.75, 0.82)};
+		c->grade.curves[3] = {QPointF(0.5, 0.47)};
+		changed(false);
+		refreshColor();
+		m_compare->setCurrentIndex(m_compare->findData(1));
+		m_nodeGroup->button(6)->click();
+		if (sm)
+			sm->setCurrentIndex(1);
+		wait(2500);
+		grab().save(dir + "/3f_courbes_parade.png");
+		c = sel();
+		c->qualifier.on = true;
+		c->qualifier.hue = 22;
+		c->qualifier.hueWidth = 18;
+		c->qualifier.satMin = 0.18;
+		c->qualifier.satMax = 0.85;
+		c->qualifier.lumMin = 0.12;
+		c->qualifier.lumMax = 0.8;
+		c->qualifier.warmth = 0.35;
+		c->qualifier.exposure = 0.15;
+		changed(false);
+		refreshColor();
+		m_nodeGroup->button(7)->click();
+		m_compare->setCurrentIndex(m_compare->findData(5));
+		if (sm)
+			sm->setCurrentIndex(2);
+		wait(2500);
+		grab().save(dir + "/3g_qualificateur.png");
+		// Tracking: an ellipse on a face, followed to the end of the clip.
+		c = sel();
+		c->window.shape = "ellipse";
+		c->window.cx = 0.5;
+		c->window.cy = 0.4;
+		c->window.w = 0.3;
+		c->window.h = 0.55;
+		c->window.feather = 0.5;
+		c->window.exposure = 0.25;
+		c->window.invert = false;
+		const qint64 st = c->start;
+		setPlayhead(st + 200);
+		changed(false);
+		m_nodeGroup->button(4)->click();
+		trackSelected(1);
+		setPlayhead(st + sel()->length() * 7 / 10);
+		m_compare->setCurrentIndex(m_compare->findData(3));
+		if (sm)
+			sm->setCurrentIndex(0);
+		wait(2500);
+		grab().save(dir + "/3h_suivi.png");
+		// Shot match on another camera.
+		for (const Clip &o : std::as_const(m_p.clips))
+			if (o.id != sel()->id && o.track == 0 && o.kind == "media") {
+				const QString target = o.id;
+				const qint64 at = o.start + o.length() / 2;
+				select(target);
+				setPlayhead(at);
+				matchShotTo(c->id);
+				break;
+			}
+		m_compare->setCurrentIndex(m_compare->findData(4));
+		m_nodeGroup->button(1)->click();
+		wait(2500);
+		grab().save(dir + "/3i_egaliser.png");
+		select(v1);
+		setPlayhead(v1mid);
+	}
 	QString win;
 	for (const Clip &c : m_p.clips)
 		if (c.window.active()) {

@@ -1,5 +1,6 @@
 #pragma once
 #include <QJsonObject>
+#include <QPointF>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -61,6 +62,13 @@ struct Grade {
 	double gamma[3] = {0, 0, 0};
 	double gain[3] = {0, 0, 0};
 	double finish = 1;                 // strength of the look's spatial nodes (sky, halo, grain)
+	// Custom curves (display space): 0 = all channels, 1 R, 2 G, 3 B.
+	// Points in 0..1, sorted by x; empty = straight line.
+	QVector<QPointF> curves[4];
+	// Shot match: per channel, out = in * gain + lift (set by "Égaliser").
+	double matchGain[3] = {1, 1, 1};
+	double matchLift[3] = {0, 0, 0};
+	bool hasCurves() const;
 	bool isNeutral() const;
 	QString key() const;               // identifies the colour transform (LUT cache)
 };
@@ -76,8 +84,29 @@ struct Window {
 	bool invert = false;
 	double exposure = 0, saturation = 0, warmth = 0; // correction inside, -1..1
 	double blur = 0;                                 // 0..1 (blur inside: background blur when inverted)
+	// Tracking: where the shape's centre goes during the clip (local ms).
+	struct TrackPoint {
+		qint64 t = 0;
+		double cx = 0.5, cy = 0.5;
+	};
+	QVector<TrackPoint> track;
 	bool active() const { return !shape.isEmpty(); }
+	Window at(double local) const; // the shape moved to where the tracking says
 };
+
+// HSL qualifier (DaVinci's secondary): picks a colour range (skin, sky, a
+// jersey) and corrects only there.
+struct Qualifier {
+	bool on = false;
+	double hue = 25, hueWidth = 30;   // degrees: centre and half width
+	double satMin = 0.15, satMax = 1; // 0..1
+	double lumMin = 0.1, lumMax = 0.95;
+	double softness = 0.5;            // 0..1
+	bool invert = false;
+	double exposure = 0, saturation = 0, hueShift = 0, warmth = 0; // correction, -1..1 (hueShift: ±60°)
+	double maskAt(double h, double s, double l) const; // 0..1
+};
+double curveAt(const QVector<QPointF> &pts, double x); // smooth monotone curve through the points
 
 // A key frame: at `t` ms from the clip's start, the picture has this
 // transform and (when volume >= 0) the sound this level. Between two keys the
@@ -115,6 +144,7 @@ struct Clip {
 	QVector<Keyframe> keys;   // key frames (sorted by t); when there are, they drive the picture
 	Grade grade;
 	Window window;
+	Qualifier qualifier;
 	QVector<Effect> effects;
 	QString transition;       // opens the clip, over the cut with the previous clip on the same track
 	qint64 transitionMs = 0;
