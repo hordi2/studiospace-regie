@@ -48,6 +48,7 @@
 #include "core/scripts.h"
 #include "ui/scriptsdialog.h"
 #include <QShortcut>
+#include "camerascolordialog.h"
 #include "ui/chatdialog.h"
 #include "ui/qr.h"
 #include <QCheckBox>
@@ -359,6 +360,12 @@ QWidget *RegieWindow::buildTopBar()
 	ptz->setToolTip(T("Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P)."));
 	connect(ptz, &QPushButton::clicked, this, &RegieWindow::openPtz);
 	h->addWidget(ptz);
+	auto *colours = new QPushButton(T("Couleur caméras"));
+	colours->setObjectName("topChip");
+	colours->setCursor(Qt::PointingHandCursor);
+	colours->setToolTip(T("Régler la couleur et l'ambiance de toutes les caméras d'un coup, en direct (touche Y)."));
+	connect(colours, &QPushButton::clicked, this, &RegieWindow::openCamerasColor);
+	h->addWidget(colours);
 	auto *guestsChip = new QPushButton(T("Invités"));
 	guestsChip->setObjectName("topChip");
 	guestsChip->setCursor(Qt::PointingHandCursor);
@@ -1515,7 +1522,21 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		m_habillage->stepVerse(-1);
 	} else if (k == Qt::Key_V) {
 		openViewEditor(m_studio->preview());
+	} else if (k == Qt::Key_Y) {
+		openCamerasColor();
 	} else {
 		QMainWindow::keyPressEvent(e);
 	}
+}
+
+void RegieWindow::openCamerasColor()
+{
+	QVector<obs_source_t *> cams;
+	for (const Shot &sh : m_studio->shots())
+		if (sh.input && !cams.contains(sh.input))
+			cams.push_back(sh.input);
+	if (cams.isEmpty())
+		return;
+	CamerasColorDialog dlg(m_engine, cams, this);
+	dlg.exec();
 }

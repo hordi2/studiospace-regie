@@ -46,6 +46,7 @@ private:
 	void rebuildAudio();
 	void openAudioConsole();
 	void openCompose();
+	void openCamerasColor();   // colour of all the cameras at once
 	void openDiffusion();
 	void toggleRecording();
 	void openViewEditor(int shot);

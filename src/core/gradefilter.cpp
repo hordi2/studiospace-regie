@@ -12,6 +12,8 @@ static const char *kEffect = R"(
 uniform float4x4 ViewProj;
 uniform texture2d image;
 
+uniform float3 match_gain; // camera match (per channel), applied first
+uniform float3 match_lift;
 uniform float exposure;
 uniform float contrast;
 uniform float highlights;
@@ -91,6 +93,9 @@ float4 PSGrade(VertData v_in) : TARGET
 	float alpha = px.a;
 	float3 c = alpha > 0.0001 ? px.rgb / alpha : px.rgb;
 
+	// Camera match: this camera made like the main one.
+	c = c * match_gain + match_lift;
+
 	// Light.
 	c *= exp2(exposure);
 	c *= balance;
@@ -140,10 +145,10 @@ struct Data {
 	gs_effect_t *effect;
 	gs_eparam_t *exposure, *contrast, *highlights, *shadows, *whites, *blacks, *balance, *saturation, *vibrance,
 		*hue, *lift, *gammaRgb, *gain, *vignette, *vignetteSize, *aspect, *maskShape, *maskCenter, *maskHalf,
-		*maskRound, *maskFeather, *maskInvert;
+		*maskRound, *maskFeather, *maskInvert, *matchGain, *matchLift;
 	// Values (updated from settings).
 	float exposureV, contrastV, highlightsV, shadowsV, whitesV, blacksV, saturationV, vibranceV, hueV;
-	vec3 balanceV, liftV, gammaV, gainV;
+	vec3 balanceV, liftV, gammaV, gainV, matchGainV, matchLiftV;
 	float vignetteV, vignetteSizeV;
 	int maskShapeV, maskInvertV;
 	float maskCx, maskCy, maskW, maskH, maskRoundV, maskFeatherV;
@@ -166,6 +171,10 @@ static vec3 wheel(obs_data_t *s, const char *prefix)
 static void update(void *data, obs_data_t *s)
 {
 	auto *d = static_cast<Data *>(data);
+	vec3_set(&d->matchGainV, float(obs_data_get_double(s, "match_gain_r")), float(obs_data_get_double(s, "match_gain_g")),
+		 float(obs_data_get_double(s, "match_gain_b")));
+	vec3_set(&d->matchLiftV, float(obs_data_get_double(s, "match_lift_r")), float(obs_data_get_double(s, "match_lift_g")),
+		 float(obs_data_get_double(s, "match_lift_b")));
 	d->exposureV = float(obs_data_get_double(s, "exposure"));
 	d->contrastV = float(obs_data_get_double(s, "contrast"));
 	d->highlightsV = float(obs_data_get_double(s, "highlights"));
@@ -202,6 +211,8 @@ static void update(void *data, obs_data_t *s)
 static void defaults(obs_data_t *s)
 {
 	resetColor(s);
+	for (const char *k : {"match_gain_r", "match_gain_g", "match_gain_b"})
+		obs_data_set_default_double(s, k, 1.0);
 	obs_data_set_default_int(s, "mask_shape", 0);
 	obs_data_set_default_bool(s, "mask_invert", false);
 	obs_data_set_default_double(s, "mask_x", 0.5);
@@ -251,6 +262,8 @@ static void *create(obs_data_t *settings, obs_source_t *context)
 	d->maskRound = p("mask_round");
 	d->maskFeather = p("mask_feather");
 	d->maskInvert = p("mask_invert");
+	d->matchGain = p("match_gain");
+	d->matchLift = p("match_lift");
 	update(d, settings);
 	return d;
 }
@@ -271,6 +284,8 @@ static void render(void *data, gs_effect_t *)
 	const uint32_t w = obs_source_get_base_width(target), h = obs_source_get_base_height(target);
 	if (!obs_source_process_filter_begin(d->context, GS_RGBA, OBS_ALLOW_DIRECT_RENDERING))
 		return;
+	gs_effect_set_vec3(d->matchGain, &d->matchGainV);
+	gs_effect_set_vec3(d->matchLift, &d->matchLiftV);
 	gs_effect_set_float(d->exposure, d->exposureV);
 	gs_effect_set_float(d->contrast, d->contrastV);
 	gs_effect_set_float(d->highlights, d->highlightsV);
@@ -324,6 +339,15 @@ void resetColor(obs_data_t *s)
 	for (const char *k : {"exposure", "contrast", "highlights", "shadows", "whites", "blacks", "temperature", "tint",
 			      "saturation", "vibrance", "hue", "lift_hue", "lift_amount", "lift_level", "gamma_hue",
 			      "gamma_amount", "gamma_level", "gain_hue", "gain_amount", "gain_level", "vignette"})
+		obs_data_set_double(s, k, 0.0);
+	resetMatch(s);
+}
+
+void resetMatch(obs_data_t *s)
+{
+	for (const char *k : {"match_gain_r", "match_gain_g", "match_gain_b"})
+		obs_data_set_double(s, k, 1.0);
+	for (const char *k : {"match_lift_r", "match_lift_g", "match_lift_b"})
 		obs_data_set_double(s, k, 0.0);
 }
 

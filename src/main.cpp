@@ -39,6 +39,10 @@ namespace edit { int runEditTests(); }
 #include "ui/sourcetunedialog.h"
 #include "core/platform.h"
 #include "core/gradefilter.h"
+#include <QPainter>
+#include <QThread>
+#include "ui/camerascolordialog.h"
+#include "core/livegrade.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -114,6 +118,8 @@ int main(int argc, char **argv)
 	cli.addOption(soundOpt);
 	QCommandLineOption exportOpt("export-test", "Exporte un petit film en H.264, H.265 et ProRes avec chapitres depuis --fond, dans ce dossier, puis quitte (tests).", "dossier");
 	cli.addOption(exportOpt);
+	QCommandLineOption camColOpt("cameras-couleur-test", "Deux images comme caméras (--fond a,b) : égalise b sur a, pose l'ambiance « culte », écrit les images et la fenêtre dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOption(camColOpt);
 	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
 	QCommandLineOption unitOpt("montage-unitaire", "Vérifie les opérations de montage (trims, 3 points…) et quitte (tests).");
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
@@ -220,7 +226,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch) || cli.isSet(camColOpt);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -489,6 +495,70 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(camColOpt)) {
+		const QString dir = cli.value(camColOpt);
+		QDir().mkpath(dir);
+		const QStringList files = cli.value(catBack).split(',', Qt::SkipEmptyParts);
+		QVector<obs_source_t *> cams;
+		for (int i = 0; i < files.size(); ++i) {
+			obs_data_t *st = obs_data_create();
+			obs_data_set_string(st, "file", files[i].toUtf8().constData());
+			cams.push_back(obs_source_create("image_source", qPrintable(QString("CAM %1").arg(i + 1)), st, nullptr));
+			obs_data_release(st);
+			obs_source_inc_active(cams.last());
+		}
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < 1500)
+			QCoreApplication::processEvents();
+		code = 1;
+		if (cams.size() >= 2) {
+			auto save = [&](const QString &name, bool amb) {
+				QImage a = livegrade::picture(&engine, cams[0], 640, amb), b = livegrade::picture(&engine, cams[1], 640, amb);
+				QImage o(1296, 360, QImage::Format_RGB32);
+				o.fill(QColor("#070B24"));
+				QPainter pa(&o);
+				pa.drawImage(0, 0, a);
+				pa.drawImage(656, 0, b);
+				pa.end();
+				o.save(dir + "/" + name);
+			};
+			save("1_avant.png", true);
+			double before = 0, after = 0;
+			const bool ok = livegrade::matchCamera(&engine, cams[0], cams[1], &before, &after);
+			printf("égaliser CAM 2 sur CAM 1 : écart %.1f %% → %.1f %%\n", before * 100, after * 100);
+			save("2_egalisees.png", true);
+			obs_data_t *amb = obs_data_create();
+			livegrade::loadAmbiance("culte", amb);
+			livegrade::applyAmbiance(cams, amb);
+			obs_data_release(amb);
+			QThread::msleep(150);
+			save("3_ambiance_culte.png", true);
+			{
+				CamerasColorDialog dlg(&engine, cams);
+				dlg.chooseAmbiance("culte");
+				dlg.show();
+				QElapsedTimer t2;
+				t2.start();
+				while (t2.elapsed() < 1500)
+					QCoreApplication::processEvents();
+				dlg.matchAll();
+				t2.restart();
+				while (t2.elapsed() < 1200)
+					QCoreApplication::processEvents();
+				QThread::msleep(150);
+				dlg.usePictures();
+				QCoreApplication::processEvents();
+				dlg.grab().save(dir + "/4_fenetre.png");
+				printf("%s\n", qPrintable(dlg.matchReport()));
+			}
+			code = ok && after < before * 0.4 ? 0 : 1;
+			printf(code ? "ÉCHEC\n" : "OK\n");
+		}
+		for (obs_source_t *c : cams) {
+			obs_source_dec_active(c);
+			obs_source_release(c);
+		}
 	} else if (cli.isSet(srcTest)) {
 		// One source of the "Ajouter une source" screen, without the screen.
 		const QString key = cli.value(srcTest).section('=', 0, 0), value = cli.value(srcTest).section('=', 1);
