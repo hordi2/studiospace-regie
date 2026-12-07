@@ -186,6 +186,12 @@ private:
 	void showPage(int page);
 	void refreshBin();
 	void refreshInspector();
+	void refreshKeys();
+	// Key frames: the picture clip selected, or for sound its audio clip.
+	edit::Clip *soundClip();
+	void addKey(bool sound);
+	void jumpKey(int dir, bool sound);
+	void removeKey(bool sound);
 	void refreshColor();
 	void refreshSound();
 	void refreshLooks();
@@ -257,6 +263,8 @@ private:
 	QLabel *m_inspTitle = nullptr;
 	QDoubleSpinBox *m_xfSpin[5] = {};
 	QCheckBox *m_animated = nullptr;
+	QComboBox *m_keyEase = nullptr;
+	QLabel *m_keyInfo = nullptr, *m_volKeyInfo = nullptr;
 	QDoubleSpinBox *m_speed = nullptr;
 	QCheckBox *m_reverse = nullptr, *m_smooth = nullptr;
 	QComboBox *m_animIn = nullptr, *m_animOut = nullptr, *m_trans = nullptr;

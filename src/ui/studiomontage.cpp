@@ -444,6 +444,22 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 		f->addRow(T("Fondu de sortie"), m_fadeOut);
 		l->addLayout(f);
 		l->addWidget(m_mute);
+		auto *vk = new QHBoxLayout;
+		auto *vAdd = pill(T("◆ Clé de volume ici"));
+		auto *vPrev = pill(T("◀"));
+		auto *vNext = pill(T("▶"));
+		auto *vDel = pill(T("Supprimer"));
+		vk->addWidget(vAdd, 1);
+		vk->addWidget(vPrev);
+		vk->addWidget(vNext);
+		vk->addWidget(vDel);
+		l->addLayout(vk);
+		m_volKeyInfo = hint(QString());
+		l->addWidget(m_volKeyInfo);
+		connect(vAdd, &QPushButton::clicked, this, [this] { addKey(true); });
+		connect(vPrev, &QPushButton::clicked, this, [this] { jumpKey(-1, true); });
+		connect(vNext, &QPushButton::clicked, this, [this] { jumpKey(1, true); });
+		connect(vDel, &QPushButton::clicked, this, [this] { removeKey(true); });
 		l->addWidget(hint(T("Le ralenti et l'accéléré changent aussi la hauteur du son, comme une bande. Pour un ralenti, coupe souvent le son et pose une musique sur A2.")));
 		l->addStretch();
 		auto apply = [this] {
@@ -456,7 +472,22 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 			// A video clip edits its linked sound.
 			for (Clip &o : m_p.clips)
 				if ((o.id == c->id || (!c->link.isEmpty() && o.link == c->link)) && isAudioTrack(o.track)) {
-					o.volume = m_volume->value() / 100.0;
+					bool volKeys = false;
+					for (const Keyframe &k : o.keys)
+						volKeys |= k.volume >= 0;
+					if (volKeys) {
+						// With volume keys, the slider sets the level at the playhead.
+						Keyframe k;
+						k.t = std::clamp<qint64>(m_ms - o.start, 0, o.length());
+						const int at = o.keyAt(k.t, qint64(1000 / std::max(1.0, double(m_p.fps))));
+						if (at >= 0)
+							k = o.keys[at];
+						k.xf = o.transformAt(k.t);
+						k.volume = m_volume->value() / 100.0;
+						o.setKey(k);
+					} else {
+						o.volume = m_volume->value() / 100.0;
+					}
 					o.fadeIn = qint64(m_fadeIn->value() * 1000);
 					o.fadeOut = qint64(m_fadeOut->value() * 1000);
 					o.muted = m_mute->isChecked();
@@ -949,6 +980,48 @@ QWidget *StudioMontage::buildInspector()
 	auto *setEnd = pill(T("Ces réglages = fin du mouvement"));
 	l->addWidget(setEnd);
 	l->addWidget(hint(T("Coche l'animation : les réglages ci-dessus deviennent le départ. Change-les puis clique « fin du mouvement ».")));
+
+	// Key frames, as in DaVinci: as many as needed, each with its curve.
+	l->addWidget(section(T("Images clés")));
+	auto *kg = new QGridLayout;
+	auto *kAdd = pill(T("◆ Clé ici"));
+	auto *kPrev = pill(T("◀ Précédente"));
+	auto *kNext = pill(T("Suivante ▶"));
+	auto *kDel = pill(T("Supprimer"));
+	kAdd->setToolTip(T("Pose une image clé à la tête de lecture (Alt+K)"));
+	kAdd->setShortcut(QKeySequence(Qt::ALT | Qt::Key_K));
+	kg->addWidget(kAdd, 0, 0);
+	kg->addWidget(kDel, 0, 1);
+	kg->addWidget(kPrev, 1, 0);
+	kg->addWidget(kNext, 1, 1);
+	l->addLayout(kg);
+	auto *ef = new QFormLayout;
+	m_keyEase = new QComboBox;
+	for (const Named &n : easeIds())
+		m_keyEase->addItem(T(n.name), n.id);
+	ef->addRow(T("Courbe vers la suivante"), m_keyEase);
+	l->addLayout(ef);
+	m_keyInfo = hint(QString());
+	l->addWidget(m_keyInfo);
+	connect(kAdd, &QPushButton::clicked, this, [this] { addKey(false); });
+	connect(kPrev, &QPushButton::clicked, this, [this] { jumpKey(-1, false); });
+	connect(kNext, &QPushButton::clicked, this, [this] { jumpKey(1, false); });
+	connect(kDel, &QPushButton::clicked, this, [this] { removeKey(false); });
+	connect(m_keyEase, &QComboBox::currentIndexChanged, this, [this] {
+		if (m_syncing)
+			return;
+		Clip *c = sel();
+		if (!c)
+			return;
+		const int i = c->keyAt(m_ms - c->start, qint64(1000 / std::max(1.0, double(m_p.fps))));
+		if (i < 0)
+			return;
+		snapshot();
+		c = sel();
+		c->keys[i].ease = m_keyEase->currentData().toString();
+		changed(false);
+	});
+
 	auto applyXf = [this](bool asEnd) {
 		if (m_syncing)
 			return;
@@ -963,6 +1036,21 @@ QWidget *StudioMontage::buildInspector()
 		t.scale = m_xfSpin[2]->value() / 100;
 		t.rotation = m_xfSpin[3]->value();
 		t.opacity = m_xfSpin[4]->value() / 100;
+		if (!c->keys.isEmpty() && !asEnd) {
+			// With key frames, a change sets (or adds) the key at the playhead.
+			Keyframe k;
+			k.t = std::clamp<qint64>(m_ms - c->start, 0, c->length());
+			const int at = c->keyAt(k.t, qint64(1000 / std::max(1.0, double(m_p.fps))));
+			if (at >= 0) {
+				k.t = c->keys[at].t;
+				k.ease = c->keys[at].ease;
+			}
+			k.xf = t;
+			c->setKey(k);
+			changed(false);
+			refreshKeys();
+			return;
+		}
 		if (asEnd) {
 			c->xfEnd = t;
 			c->animated = true;
@@ -1616,6 +1704,14 @@ void StudioMontage::setPlayhead(qint64 ms)
 	m_timeline->update();
 	if (m_playing)
 		m_timeline->ensureVisible(m_ms);
+	else if (Clip *c = sel(); c && !c->keys.isEmpty())
+		refreshInspector(); // values follow the key frames under the playhead
+	else
+		refreshKeys();
+	if (!m_playing && m_page == 3) {
+		if (const Clip *a = soundClip(); a && !a->keys.isEmpty())
+			refreshSound();
+	}
 	requestFrame();
 }
 
@@ -1767,12 +1863,14 @@ void StudioMontage::refreshInspector()
 		for (int i = 0; i < 3; ++i)
 			m_colBtn[i]->setStyleSheet(QString("QPushButton { border: 2px solid %1; }").arg(cols[i]));
 	}
-	m_xfSpin[0]->setValue(c->xf.x);
-	m_xfSpin[1]->setValue(c->xf.y);
-	m_xfSpin[2]->setValue(c->xf.scale * 100);
-	m_xfSpin[3]->setValue(c->xf.rotation);
-	m_xfSpin[4]->setValue(c->xf.opacity * 100);
+	const Transform xf = c->keys.isEmpty() ? c->xf : c->transformAt(std::clamp<qint64>(m_ms - c->start, 0, c->length()));
+	m_xfSpin[0]->setValue(xf.x);
+	m_xfSpin[1]->setValue(xf.y);
+	m_xfSpin[2]->setValue(xf.scale * 100);
+	m_xfSpin[3]->setValue(xf.rotation);
+	m_xfSpin[4]->setValue(xf.opacity * 100);
 	m_animated->setChecked(c->animated);
+	m_animated->setEnabled(c->keys.isEmpty());
 	m_speed->setValue(c->speed * 100);
 	m_reverse->setChecked(c->reverse);
 	m_smooth->setChecked(c->smoothSlow);
@@ -1789,6 +1887,136 @@ void StudioMontage::refreshInspector()
 	if (row >= 0 && row < m_fxList->count())
 		m_fxList->setCurrentRow(row);
 	m_syncing = false;
+	refreshKeys();
+}
+
+Clip *StudioMontage::soundClip()
+{
+	Clip *c = sel();
+	if (!c || isAudioTrack(c->track))
+		return c;
+	for (Clip &o : m_p.clips)
+		if (!c->link.isEmpty() && o.link == c->link && isAudioTrack(o.track))
+			return &o;
+	return nullptr;
+}
+
+void StudioMontage::addKey(bool sound)
+{
+	Clip *c = sound ? soundClip() : sel();
+	if (!c)
+		return;
+	snapshot();
+	c = sound ? soundClip() : sel();
+	Keyframe k;
+	k.t = std::clamp<qint64>(m_ms - c->start, 0, c->length());
+	const int near = c->keyAt(k.t, qint64(1000 / std::max(1.0, double(m_p.fps))));
+	if (near >= 0)
+		k = c->keys[near];
+	k.xf = c->transformAt(k.t);
+	if (sound) {
+		k.volume = m_volume->value() / 100.0;
+	} else if (c->keys.isEmpty() && c->animated) {
+		// Turning a start → end move into keys keeps it as it was.
+		Keyframe a;
+		a.t = 0;
+		a.xf = c->xf;
+		Keyframe b;
+		b.t = c->length();
+		b.xf = c->xfEnd;
+		c->setKey(a);
+		c->setKey(b);
+		c->animated = false;
+	}
+	c->setKey(k);
+	changed(false);
+	refreshInspector();
+	if (m_page == 3)
+		refreshSound();
+}
+
+void StudioMontage::jumpKey(int dir, bool sound)
+{
+	const Clip *c = sound ? soundClip() : sel();
+	if (!c || c->keys.isEmpty())
+		return;
+	const qint64 local = m_ms - c->start;
+	qint64 target = -1;
+	if (dir > 0) {
+		for (const Keyframe &k : c->keys)
+			if ((!sound || k.volume >= 0) && k.t > local + 1) {
+				target = k.t;
+				break;
+			}
+	} else {
+		for (int i = c->keys.size() - 1; i >= 0; --i)
+			if ((!sound || c->keys[i].volume >= 0) && c->keys[i].t < local - 1) {
+				target = c->keys[i].t;
+				break;
+			}
+	}
+	if (target < 0)
+		return;
+	setPlayhead(c->start + std::min(target, c->length() - 1));
+	refreshInspector();
+	if (m_page == 3)
+		refreshSound();
+}
+
+void StudioMontage::removeKey(bool sound)
+{
+	Clip *c = sound ? soundClip() : sel();
+	if (!c)
+		return;
+	const int i = c->keyAt(m_ms - c->start, qint64(1000 / std::max(1.0, double(m_p.fps))));
+	if (i < 0)
+		return;
+	snapshot();
+	c = sound ? soundClip() : sel();
+	if (sound) {
+		c->keys[i].volume = -1;
+		if (c->keys.size() == 1 || !isAudioTrack(c->track))
+			c->keys.remove(i);
+		else {
+			bool anyVol = false;
+			for (const Keyframe &k : c->keys)
+				anyVol |= k.volume >= 0;
+			if (!anyVol)
+				c->keys.clear();
+		}
+	} else {
+		c->keys.remove(i);
+	}
+	changed(false);
+	refreshInspector();
+	if (m_page == 3)
+		refreshSound();
+}
+
+void StudioMontage::refreshKeys()
+{
+	if (!m_keyInfo)
+		return;
+	const Clip *c = sel();
+	if (!c) {
+		m_keyInfo->clear();
+		return;
+	}
+	const qint64 local = m_ms - c->start;
+	const int at = c->keyAt(local, qint64(1000 / std::max(1.0, double(m_p.fps))));
+	m_syncing = true;
+	m_keyEase->setEnabled(at >= 0);
+	if (at >= 0)
+		m_keyEase->setCurrentIndex(std::max(0, m_keyEase->findData(c->keys[at].ease)));
+	m_syncing = false;
+	if (c->keys.isEmpty())
+		m_keyInfo->setText(T("Pas encore d'image clé. Place la tête de lecture, règle l'image, puis « ◆ Clé ici ». Chaque nouvelle clé crée un mouvement depuis la précédente."));
+	else if (local < 0 || local > c->length())
+		m_keyInfo->setText(T("%1 images clés. Place la tête de lecture sur le clip pour les modifier.").arg(c->keys.size()));
+	else if (at >= 0)
+		m_keyInfo->setText(T("◆ Sur la clé %1 / %2 : les réglages ci-dessus la modifient.").arg(at + 1).arg(c->keys.size()));
+	else
+		m_keyInfo->setText(T("%1 images clés. Entre deux clés : changer un réglage ajoute une clé ici.").arg(c->keys.size()));
 }
 
 void StudioMontage::refreshColor()
@@ -1844,7 +2072,14 @@ void StudioMontage::refreshSound()
 	m_fadeOut->setEnabled(a);
 	m_mute->setEnabled(a);
 	if (a) {
-		m_volume->setValue(int(a->volume * 100));
+		const qint64 local = std::clamp<qint64>(m_ms - a->start, 0, a->length());
+		m_volume->setValue(int(std::lround(a->volumeAt(local) * 100)));
+		int nVol = 0;
+		for (const Keyframe &k : a->keys)
+			nVol += k.volume >= 0;
+		if (m_volKeyInfo)
+			m_volKeyInfo->setText(nVol == 0 ? T("Clés de volume : baisse la musique sous une voix, monte-la à la fin. Place la tête de lecture, règle le volume, puis « ◆ ».")
+							 : T("%1 clés de volume. Le curseur règle le volume à la tête de lecture.").arg(nVol));
 		m_fadeIn->setValue(a->fadeIn / 1000.0);
 		m_fadeOut->setValue(a->fadeOut / 1000.0);
 		m_mute->setChecked(a->muted);
@@ -2568,6 +2803,45 @@ int StudioMontage::captureTour(const QString &dir)
 			wait(1200);
 			grab().save(dir + "/2g_moments.png");
 		}
+	}
+	// Key frames: a push-in that settles, then a volume dip under a voice.
+	if (!v1.isEmpty()) {
+		m_pages->button(1)->setChecked(true);
+		showPage(1);
+		select(v1);
+		if (tabs)
+			tabs->setCurrentIndex(0);
+		qint64 st = 0, len = 0;
+		if (const Clip *c = sel())
+			st = c->start, len = c->length();
+		setPlayhead(st + len * 15 / 100);
+		addKey(false);
+		setPlayhead(st + len * 70 / 100);
+		m_xfSpin[2]->setValue(135);
+		m_xfSpin[0]->setValue(0.12);
+		setPlayhead(st + len * 15 / 100);
+		m_keyEase->setCurrentIndex(m_keyEase->findData("rebond"));
+		setPlayhead(st + len * 45 / 100);
+		wait(2500);
+		grab().save(dir + "/2h_images_cles.png");
+		m_pages->button(3)->setChecked(true);
+		showPage(3);
+		if (!soundClip()) // multicam: the programme sound runs whole on A1
+			select(firstOn(kVideoTracks, QString()));
+		setPlayhead(st + len * 20 / 100);
+		addKey(true);
+		setPlayhead(st + len * 40 / 100);
+		addKey(true);
+		m_volume->setValue(30);
+		setPlayhead(st + len * 75 / 100);
+		addKey(true);
+		m_volume->setValue(30);
+		setPlayhead(st + len * 90 / 100);
+		addKey(true);
+		m_volume->setValue(100);
+		setPlayhead(st + len * 55 / 100);
+		wait(2000);
+		grab().save(dir + "/4b_cles_volume.png");
 	}
 	// Colour page: before/after, wheels, then the window with its mask.
 	m_pages->button(2)->setChecked(true);

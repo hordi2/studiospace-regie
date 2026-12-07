@@ -76,6 +76,16 @@ struct Window {
 	bool active() const { return !shape.isEmpty(); }
 };
 
+// A key frame: at `t` ms from the clip's start, the picture has this
+// transform and (when volume >= 0) the sound this level. Between two keys the
+// values move along the curve of the first one.
+struct Keyframe {
+	qint64 t = 0;
+	Transform xf;
+	double volume = -1;          // -1 = this key does not set the sound
+	QString ease = "doux";       // "lineaire", "doux", "entree", "sortie", "rebond"
+};
+
 struct Effect {
 	QString id;          // see effectIds()
 	double amount = 0.5; // 0..1
@@ -98,6 +108,7 @@ struct Clip {
 	Transform xf;             // at the start of the clip
 	Transform xfEnd;          // at the end, when animated (Ken Burns, moves)
 	bool animated = false;
+	QVector<Keyframe> keys;   // key frames (sorted by t); when there are, they drive the picture
 	Grade grade;
 	Window window;
 	QVector<Effect> effects;
@@ -121,6 +132,13 @@ struct Clip {
 	qint64 end() const { return start + length(); }
 	// Media time shown at a timeline time (speed and reverse applied).
 	double sourceAt(double timelineMs) const;
+	// Picture and sound at `local` ms from the clip's start (key frames,
+	// else the start → end animation, else the fixed values).
+	Transform transformAt(double local) const;
+	double volumeAt(double local) const;
+	// Adds or replaces the key at `t` (within half a frame). Returns its index.
+	int setKey(const Keyframe &k);
+	int keyAt(qint64 t, qint64 tolerance = 20) const;
 };
 
 struct SubLine {
@@ -226,6 +244,8 @@ QVector<Named> animationIds();
 QVector<Named> titleStyles();
 QVector<Named> introTemplates();
 QString nameIn(const QVector<Named> &list, const QString &id);
+QVector<Named> easeIds();
+double ease(const QString &id, double t); // 0..1 → 0..1 along the curve
 
 // Probes a file (duration, size, fps, sound) with FFmpeg.
 bool probe(const QString &path, Media &m, QString *error = nullptr);

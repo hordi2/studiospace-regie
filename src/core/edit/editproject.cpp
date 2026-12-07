@@ -45,6 +45,103 @@ QString Grade::key() const
 	return k;
 }
 
+QVector<Named> easeIds()
+{
+	return {{"lineaire", "Linéaire"}, {"doux", "Doux (entrée et sortie)"}, {"entree", "Accélère"},
+		{"sortie", "Ralentit"}, {"rebond", "Rebond"}};
+}
+
+double ease(const QString &id, double t)
+{
+	t = std::clamp(t, 0.0, 1.0);
+	if (id == "lineaire")
+		return t;
+	if (id == "entree")
+		return t * t * t;
+	if (id == "sortie")
+		return 1 - std::pow(1 - t, 3);
+	if (id == "rebond") {
+		// Goes a little past, then settles (easeOutBack).
+		const double c1 = 1.70158, c3 = c1 + 1;
+		return 1 + c3 * std::pow(t - 1, 3) + c1 * std::pow(t - 1, 2);
+	}
+	return t < 0.5 ? 4 * t * t * t : 1 - std::pow(-2 * t + 2, 3) / 2;
+}
+
+static Transform mixXf(const Transform &a, const Transform &b, double k)
+{
+	Transform t;
+	t.x = a.x + (b.x - a.x) * k;
+	t.y = a.y + (b.y - a.y) * k;
+	t.scale = a.scale + (b.scale - a.scale) * k;
+	t.rotation = a.rotation + (b.rotation - a.rotation) * k;
+	t.opacity = std::clamp(a.opacity + (b.opacity - a.opacity) * k, 0.0, 1.0);
+	return t;
+}
+
+Transform Clip::transformAt(double local) const
+{
+	if (!keys.isEmpty()) {
+		if (local <= keys.first().t)
+			return keys.first().xf;
+		for (int i = 0; i + 1 < keys.size(); ++i)
+			if (local < keys[i + 1].t) {
+				const double span = std::max<qint64>(1, keys[i + 1].t - keys[i].t);
+				return mixXf(keys[i].xf, keys[i + 1].xf, ease(keys[i].ease, (local - keys[i].t) / span));
+			}
+		return keys.last().xf;
+	}
+	if (animated)
+		return mixXf(xf, xfEnd, ease("doux", local / std::max<double>(1, length())));
+	return xf;
+}
+
+double Clip::volumeAt(double local) const
+{
+	// Only the keys that set the sound count.
+	int prev = -1, next = -1;
+	for (int i = 0; i < keys.size(); ++i) {
+		if (keys[i].volume < 0)
+			continue;
+		if (keys[i].t <= local)
+			prev = i;
+		else if (next < 0)
+			next = i;
+	}
+	if (prev < 0 && next < 0)
+		return volume;
+	if (prev < 0)
+		return keys[next].volume;
+	if (next < 0)
+		return keys[prev].volume;
+	const double span = std::max<qint64>(1, keys[next].t - keys[prev].t);
+	return keys[prev].volume + (keys[next].volume - keys[prev].volume) * ease(keys[prev].ease, (local - keys[prev].t) / span);
+}
+
+int Clip::keyAt(qint64 t, qint64 tolerance) const
+{
+	for (int i = 0; i < keys.size(); ++i)
+		if (std::abs(keys[i].t - t) <= tolerance)
+			return i;
+	return -1;
+}
+
+int Clip::setKey(const Keyframe &k)
+{
+	int i = keyAt(k.t);
+	if (i >= 0) {
+		const double vol = keys[i].volume;
+		keys[i] = k;
+		if (k.volume < 0)
+			keys[i].volume = vol; // a picture key keeps the sound level set there
+	} else {
+		keys.push_back(k);
+		std::sort(keys.begin(), keys.end(), [](const Keyframe &a, const Keyframe &b) { return a.t < b.t; });
+		i = keyAt(k.t);
+	}
+	return i;
+}
+
 qint64 Clip::length() const
 {
 	return std::max<qint64>(1, qint64(std::llround(sourceLength() / std::max(0.01, speed))));
@@ -281,6 +378,8 @@ static bool setHead(Project &p, int i, qint64 at)
 		return false;
 	o.in += qint64((at - o.start) * o.speed);
 	o.in = std::max<qint64>(0, o.in);
+	for (Keyframe &k : o.keys) // key frames stay on the same pictures
+		k.t -= at - o.start;
 	o.start = at;
 	return true;
 }
@@ -575,6 +674,32 @@ bool Project::split(const QString &clipId, qint64 at)
 			right.xf = mid;
 			orig.xfEnd = mid;
 		}
+		if (!orig.keys.isEmpty()) { // each side keeps its keys, with one at the cut
+			const qint64 local = at - orig.start;
+			Keyframe cutKey;
+			cutKey.t = local;
+			cutKey.xf = orig.transformAt(local);
+			bool hasVol = false;
+			for (const Keyframe &k : orig.keys)
+				hasVol |= k.volume >= 0;
+			cutKey.volume = hasVol ? orig.volumeAt(local) : -1;
+			QVector<Keyframe> left, rightKeys;
+			for (const Keyframe &k : orig.keys) {
+				if (k.t < local) {
+					left.push_back(k);
+					cutKey.ease = k.ease;
+				} else if (k.t > local) {
+					Keyframe r = k;
+					r.t -= local;
+					rightKeys.push_back(r);
+				}
+			}
+			left.push_back(cutKey);
+			cutKey.t = 0;
+			rightKeys.prepend(cutKey);
+			orig.keys = left;
+			right.keys = rightKeys;
+		}
 		clips.push_back(right);
 		return right.id;
 	};
@@ -676,6 +801,14 @@ QJsonObject xfJson(const Transform &t)
 {
 	return {{"x", t.x}, {"y", t.y}, {"echelle", t.scale}, {"rotation", t.rotation}, {"opacite", t.opacity}};
 }
+QJsonArray keysJson(const QVector<Keyframe> &keys)
+{
+	QJsonArray a;
+	for (const Keyframe &k : keys)
+		a.append(QJsonObject{{"t", k.t}, {"transform", xfJson(k.xf)}, {"volume", k.volume}, {"courbe", k.ease}});
+	return a;
+}
+
 Transform xfFrom(const QJsonObject &o)
 {
 	Transform t;
@@ -715,7 +848,7 @@ QJsonObject Project::toJson() const
 		QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
 			      {"in", c.in}, {"out", c.out}, {"vitesse", c.speed}, {"inverse", c.reverse},
 			      {"ralentiFluide", c.smoothSlow}, {"lien", c.link}, {"multicam", c.multicam}, {"transform", xfJson(c.xf)},
-			      {"transformFin", xfJson(c.xfEnd)}, {"anime", c.animated}, {"transition", c.transition},
+			      {"transformFin", xfJson(c.xfEnd)}, {"anime", c.animated}, {"cles", keysJson(c.keys)}, {"transition", c.transition},
 			      {"transitionMs", c.transitionMs}, {"entree", c.animIn}, {"sortie", c.animOut},
 			      {"entreeMs", c.animInMs}, {"sortieMs", c.animOutMs}, {"volume", c.volume},
 			      {"fonduEntree", c.fadeIn}, {"fonduSortie", c.fadeOut}, {"muet", c.muted}, {"texte", c.text},
@@ -794,6 +927,15 @@ Project Project::fromJson(const QJsonObject &o)
 		c.link = j["lien"].toString();
 		c.xf = xfFrom(j["transform"].toObject());
 		c.xfEnd = xfFrom(j["transformFin"].toObject());
+		for (const QJsonValue &kv : j["cles"].toArray()) {
+			const QJsonObject ko = kv.toObject();
+			Keyframe k;
+			k.t = ko["t"].toInteger();
+			k.xf = xfFrom(ko["transform"].toObject());
+			k.volume = ko["volume"].toDouble(-1);
+			k.ease = ko["courbe"].toString("doux");
+			c.keys.push_back(k);
+		}
 		c.animated = j["anime"].toBool();
 		c.transition = j["transition"].toString();
 		c.transitionMs = j["transitionMs"].toInteger();

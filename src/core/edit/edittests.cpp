@@ -1,5 +1,6 @@
 // Checks of the editing operations, without files or window:
 // studiospace --montage-unitaire
+#include <cmath>
 #include "editproject.h"
 #include <cstdio>
 
@@ -90,6 +91,49 @@ int runEditTests()
 	{
 		Project p = twoClips();
 		check(p.snapPoint(3950, 100) == 4000 && p.snapPoint(3800, 100) == 3800, "magnétisme");
+	}
+	{
+		// Key frames: interpolation, curves, sound, cut.
+		Project p = twoClips();
+		Clip *c = const_cast<Clip *>(on(p, 0, 1000));
+		Keyframe a;
+		a.t = 0;
+		a.xf.scale = 1;
+		a.ease = "lineaire";
+		Keyframe b;
+		b.t = 2000;
+		b.xf.scale = 2;
+		b.xf.x = 0.5;
+		c->setKey(b);
+		c->setKey(a);
+		check(c->keys.size() == 2 && c->keys[0].t == 0, "clés : triées");
+		check(std::abs(c->transformAt(1000).scale - 1.5) < 1e-6 && std::abs(c->transformAt(1000).x - 0.25) < 1e-6, "clés : linéaire au milieu");
+		check(std::abs(c->transformAt(3000).scale - 2) < 1e-6, "clés : après la dernière, on garde sa valeur");
+		c->keys[0].ease = "doux";
+		check(c->transformAt(500).scale < 1.125 && std::abs(c->transformAt(1000).scale - 1.5) < 1e-6, "clés : courbe douce (lent au départ)");
+		c->keys[0].ease = "rebond";
+		check(c->transformAt(1800).scale > 2.0, "clés : le rebond dépasse un peu");
+		check(c->volumeAt(1000) == c->volume, "clés image : le son ne change pas");
+		Keyframe v1;
+		v1.t = 1000;
+		v1.volume = 1.0;
+		v1.ease = "lineaire";
+		Keyframe v2;
+		v2.t = 3000;
+		v2.volume = 0.2;
+		Clip *s = const_cast<Clip *>(on(p, 3, 1000));
+		s->setKey(v1);
+		s->setKey(v2);
+		check(std::abs(s->volumeAt(2000) - 0.6) < 1e-6 && std::abs(s->volumeAt(0) - 1.0) < 1e-6, "clés de volume");
+		c->keys[0].ease = "lineaire";
+		const QString id = c->id;
+		p.split(id, 1000);
+		const Clip *l = p.clipById(id), *r = on(p, 0, 1500);
+		check(l->keys.size() == 2 && r->keys.size() == 2 && r->keys[0].t == 0 && std::abs(r->transformAt(0).scale - 1.5) < 1e-6
+			      && std::abs(r->transformAt(1000).scale - 2) < 1e-6,
+		      "coupe : chaque côté garde ses clés");
+		Project q = Project::fromJson(p.toJson());
+		check(q.clipById(id) && q.clipById(id)->keys.size() == 2 && q.clipById(id)->keys[0].ease == "lineaire", "clés : enregistrées dans le projet");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;

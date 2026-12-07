@@ -846,15 +846,7 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 	const double len = c.length();
 	const double local = ms - c.start;
 	// Transform: start → end (eased) when animated.
-	Transform xf = c.xf;
-	if (c.animated) {
-		const double k = easeInOut(local / std::max(1.0, len));
-		xf.x += (c.xfEnd.x - c.xf.x) * k;
-		xf.y += (c.xfEnd.y - c.xf.y) * k;
-		xf.scale += (c.xfEnd.scale - c.xf.scale) * k;
-		xf.rotation += (c.xfEnd.rotation - c.xf.rotation) * k;
-		xf.opacity += (c.xfEnd.opacity - c.xf.opacity) * k;
-	}
+	Transform xf = c.transformAt(local); // key frames, or start → end
 	AnimState st;
 	if (!c.animIn.isEmpty() && local < c.animInMs)
 		animate(st, c.animIn, local / std::max<qint64>(1, c.animInMs), true);
@@ -1521,7 +1513,7 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 	const double frameMs = 1000.0 / 48000.0;
 	const double endMs = startMs + frames * frameMs;
 	for (const Clip &c : p.clips) {
-		if (!isAudioTrack(c.track) || c.muted || c.volume <= 0 || c.end() <= startMs || c.start >= endMs)
+		if (!isAudioTrack(c.track) || c.muted || (c.volume <= 0 && c.keys.isEmpty()) || c.end() <= startMs || c.start >= endMs)
 			continue;
 		const Media *m = p.mediaById(c.mediaId);
 		if (!m || m->kind == Media::Image)
@@ -1540,7 +1532,7 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 		const double len = c.length();
 		for (int i = 0; i < f1 - f0; ++i) {
 			const double local = t0 + i * frameMs - c.start;
-			double g = c.volume;
+			double g = c.keys.isEmpty() ? c.volume : c.volumeAt(local);
 			if (c.fadeIn > 0 && local < c.fadeIn)
 				g *= local / c.fadeIn;
 			if (c.fadeOut > 0 && len - local < c.fadeOut)

@@ -481,6 +481,44 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			p.setPen(QPen(QColor("#1A5BFF"), 1.2));
 			p.drawLine(tr.bottomLeft(), tr.topRight());
 		}
+		// Key frames: diamonds at the bottom of the clip; on sound, the
+		// volume line between them (as in DaVinci and Fairlight).
+		if (!c.keys.isEmpty() && r.width() > 6) {
+			p.save();
+			p.setClipPath(path);
+			if (isAudioTrack(c.track)) {
+				QPainterPath vl;
+				bool first = true;
+				const double step = std::max(2.0, r.width() / 200);
+				for (double x = r.left(); x <= r.right(); x += step) {
+					const double local = (x - xAt(c.start)) / std::max(1e-9, xAt(c.start + 1000) - xAt(c.start)) * 1000;
+					const double vy = r.bottom() - 3 - std::clamp(c.volumeAt(local) / 2.0, 0.0, 1.0) * (h - 6);
+					if (first)
+						vl.moveTo(x, vy), first = false;
+					else
+						vl.lineTo(x, vy);
+				}
+				p.setPen(QPen(QColor("#FFD60A"), 1.4));
+				p.setBrush(Qt::NoBrush);
+				p.drawPath(vl);
+			}
+			for (const Keyframe &k : c.keys) {
+				if (isAudioTrack(c.track) && k.volume < 0)
+					continue;
+				const double kx = xAt(c.start + k.t);
+				const double ky = isAudioTrack(c.track) ? r.bottom() - 3 - std::clamp(k.volume / 2.0, 0.0, 1.0) * (h - 6) : r.bottom() - 7;
+				QPainterPath d;
+				d.moveTo(kx, ky - 5);
+				d.lineTo(kx + 5, ky);
+				d.lineTo(kx, ky + 5);
+				d.lineTo(kx - 5, ky);
+				d.closeSubpath();
+				p.fillPath(d, QColor("#FFD60A"));
+				p.setPen(QPen(QColor("#0D1846"), 1));
+				p.drawPath(d);
+			}
+			p.restore();
+		}
 		if (c.id == m_o->selected()) {
 			p.setPen(QPen(QColor("#FFD60A"), 2));
 			p.setBrush(Qt::NoBrush);
