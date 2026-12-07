@@ -1,5 +1,7 @@
 #pragma once
+#include <map>
 #include "core/edit/editproject.h"
+#include "core/edit/editai.h"
 #include <QDialog>
 #include <QImage>
 #include <QThread>
@@ -20,12 +22,14 @@ class QProgressBar;
 class QPushButton;
 class QSlider;
 class QStackedWidget;
+class QTabBar;
 class QTextEdit;
 class QTimer;
 
 namespace edit {
 class Renderer;
 class AudioMix;
+class VideoReader;
 }
 
 class StudioMontage;
@@ -62,9 +66,12 @@ public:
 	void setImage(const QImage &img);
 	void setCanvas(QSize s) { m_canvas = s; update(); }
 	void setWindowEdit(edit::Window *w) { m_window = w; update(); }
+	void setPicking(bool on) { m_picking = on; setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor); }
+	QImage image() const { return m_img; }
 	QRectF pictureRect() const;
 signals:
 	void windowMoved();
+	void picked(QPointF frac); // pipette: where the user clicked on the picture (0..1)
 	void wheelTime(int frames);
 
 protected:
@@ -79,6 +86,7 @@ private:
 	QSize m_canvas{1920, 1080};
 	edit::Window *m_window = nullptr;
 	int m_drag = 0; // 1 move centre, 2 size
+	bool m_picking = false;
 	QPointF m_grab;
 };
 
@@ -89,7 +97,12 @@ class StudioTimeline : public QWidget {
 	Q_OBJECT
 public:
 	explicit StudioTimeline(StudioMontage *owner, QWidget *parent = nullptr);
-	void setBlade(bool on) { m_blade = on; setCursor(on ? Qt::IBeamCursor : Qt::ArrowCursor); }
+	void setBlade(bool on) { m_blade = on; m_trim = false; setCursor(on ? Qt::IBeamCursor : Qt::ArrowCursor); }
+	// Trim tool: edges ripple (Alt: roll the cut), bodies slip (Alt: slide).
+	void setTrim(bool on) { m_trim = on; m_blade = false; setCursor(Qt::ArrowCursor); }
+	bool trim() const { return m_trim; }
+	void setMagnet(bool on) { m_magnet = on; }
+	bool magnet() const { return m_magnet; }
 	bool blade() const { return m_blade; }
 	void zoomBy(double f);
 	void ensureVisible(qint64 ms);
@@ -108,6 +121,8 @@ protected:
 
 private:
 	int trackAtY(double y) const;    // -1 = ruler / outside
+	QVector<int> trackOrder() const; // top to bottom
+	double contentHeight() const;
 	double yOfTrack(int track) const;
 	double trackHeight(int track) const;
 	double xAt(qint64 ms) const;
@@ -118,8 +133,11 @@ private:
 	StudioMontage *m_o;
 	double m_pxPerMs = 0.06;
 	qint64 m_scroll = 0; // ms at the left edge
-	bool m_blade = false;
-	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right
+	double m_vscroll = 0; // px scrolled down through the tracks
+	bool m_vscrollUser = false;
+	bool m_blade = false, m_trim = false, m_magnet = true;
+	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right, 5 roll, 6 ripple head, 7 ripple tail, 8 slip, 9 slide
+	qint64 m_pressMs = 0;
 	QString m_dragClip;
 	qint64 m_dragOffset = 0;
 	edit::Project m_before;
@@ -139,10 +157,15 @@ public:
 	edit::Project &project() { return m_p; }
 	qint64 playhead() const { return m_ms; }
 	void setPlayhead(qint64 ms);
+	// Timeline In / Out marks (I, O) for three-point editing, -1 = none.
+	qint64 markIn() const { return m_markIn; }
+	qint64 markOut() const { return m_markOut; }
+	void threePoint(bool insert); // F9 insert, F10 overwrite: the media chosen in the bin
 	QString selected() const { return m_sel; }
 	void select(const QString &clipId);
 	void snapshot();         // undo point, before a change
 	void changed(bool structure = true); // after a change: refresh views
+	void openTimeline(const QString &id); // shows another timeline of the project
 	QImage thumbnail(const QString &mediaId);
 	void importFiles(const QStringList &files, int track = -1, qint64 at = -1);
 	// Tests: shows every page on the open project and saves a picture of each in dir.
@@ -160,10 +183,33 @@ private:
 	QWidget *buildColorPanel();
 	QWidget *buildColorNodes();
 	QWidget *buildSoundPanel();
+	void refreshMixer();       // one strip per audio track, values from the project
+	void measureFilm();        // loudness of the whole film (LUFS)
+	void tickMeters();
 	QWidget *buildExportPage();
+	QWidget *buildMulticam();
+	void refreshMulticam(bool rebuild = false);
+	// Multicam: shows camera `key` (1-9, 0 = programme). Playing (or with
+	// `cut`): cuts at the playhead; stopped: changes the shot under it.
+	void takeAngle(int key, bool cut);
+	QWidget *buildMoments();
+	void refreshMoments();
+	// The ★ moment `i` as a project of its own, saved next to this one.
+	QString makeSequence(int i, bool vertical);
+	void loadProjectFile(const QString &f);
+	void refreshTimelineTabs();
+	void timelineMenu(QWidget *anchor);
+	void tracksMenu(QWidget *anchor);
+	void nestSelection();
 	void showPage(int page);
 	void refreshBin();
 	void refreshInspector();
+	void refreshKeys();
+	// Key frames: the picture clip selected, or for sound its audio clip.
+	edit::Clip *soundClip();
+	void addKey(bool sound);
+	void jumpKey(int dir, bool sound);
+	void removeKey(bool sound);
 	void refreshColor();
 	void refreshSound();
 	void refreshLooks();
@@ -181,7 +227,11 @@ private:
 	void newProject();
 	void openProject();
 	bool saveProject(bool ask = false);
-	void startExport();
+	void startExport();          // the film now (one job)
+	void queueExport();          // adds the current timeline and settings to the queue
+	void runJobs(bool wholeQueue);
+	QString exportPath(const edit::Project &p, const QString &codec) const;
+	void refreshChapters();
 	void autoSave();
 	edit::Clip *sel();
 
@@ -189,6 +239,7 @@ private:
 	QString m_file;
 	QString m_sel;
 	qint64 m_ms = 0;
+	qint64 m_markIn = -1, m_markOut = -1;
 	bool m_playing = false;
 	qint64 m_playStartMs = 0;
 	qint64 m_playClock0 = 0;
@@ -204,7 +255,7 @@ private:
 	StudioTimeline *m_timeline = nullptr;
 	QTimer *m_timer = nullptr;
 	QLabel *m_time = nullptr, *m_title = nullptr, *m_status = nullptr;
-	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr;
+	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr, *m_refreshBtn = nullptr, *m_trimBtn = nullptr, *m_magnetBtn = nullptr;
 	QButtonGroup *m_pages = nullptr;
 	QStackedWidget *m_left = nullptr, *m_right = nullptr, *m_center = nullptr;
 	QWidget *m_timelineBox = nullptr;
@@ -214,11 +265,65 @@ private:
 	QListWidget *m_bin = nullptr, *m_binSmall = nullptr;
 	QLabel *m_mediaInfo = nullptr;
 
+	// Multicam (Montage page, first tab when the project is a live).
+	class QTabWidget *m_editTabs = nullptr;
+	QWidget *m_mcPage = nullptr;
+	class QGridLayout *m_mcGrid = nullptr;
+	QVector<class QToolButton *> m_mcBtns;
+	QStringList m_mcIds;
+	QLabel *m_mcInfo = nullptr;
+	QWidget *m_momentsPage = nullptr;
+
+	// Assistants (lot 3): silences, editing by the text, animated subtitles,
+	// search, automatic angles, 9:16.
+	QWidget *buildAiPanel();
+	void refreshAi();
+	void transcribeAll();        // speech recognition of the media on the timeline
+	void findSilencesUi();
+	void cutRanges(const QVector<edit::Range> &r, const QString &what);
+	void openTextEdit();         // the film as text: deleting words cuts it
+	void refreshTextEdit();
+	void makeAnimatedSubtitles();
+	void runSearch();
+	void autoAnglesUi();
+	void makeVerticalUi();
+	QWidget *m_aiPage = nullptr;
+	QLabel *m_aiWords = nullptr, *m_silInfo = nullptr, *m_angleInfo = nullptr, *m_vertInfo = nullptr;
+	QPushButton *m_sttBtn = nullptr, *m_silCut = nullptr, *m_angleBtn = nullptr;
+	QSlider *m_silThr = nullptr;
+	QComboBox *m_silMin = nullptr, *m_aiSubStyle = nullptr, *m_anglePace = nullptr, *m_angleWide = nullptr;
+	class QCheckBox *m_silFillers = nullptr, *m_angleRange = nullptr;
+	QListWidget *m_silList = nullptr, *m_searchList = nullptr;
+	QLineEdit *m_search = nullptr;
+	QVector<edit::Range> m_silences;
+	QDialog *m_textDlg = nullptr;
+	QTextEdit *m_textView = nullptr;
+	QLabel *m_textInfo = nullptr;
+	QVector<edit::TimelineWord> m_textWords;
+	int m_textHot = -1;
+	class Transcriber *m_stt = nullptr;
+	QString m_lastVertical;
+	QListWidget *m_momentsList = nullptr;
+	class QCheckBox *m_momentsVertical = nullptr;
+	int m_momentsCount = -1;
+	std::map<QString, std::unique_ptr<edit::VideoReader>> m_mcReaders;
+	QTimer *m_mcTimer = nullptr;
+	qint64 m_mcShownMs = -1;
+
 	// Inspector.
 	QStackedWidget *m_inspStack = nullptr;
 	QLabel *m_inspTitle = nullptr;
 	QDoubleSpinBox *m_xfSpin[5] = {};
 	QCheckBox *m_animated = nullptr;
+	QTabBar *m_tlTabs = nullptr;
+	QCheckBox *m_keyOn = nullptr, *m_stabOn = nullptr;
+	QSlider *m_keyS[3] = {}, *m_stabS[2] = {};
+	QPushButton *m_keyPick = nullptr;
+	QLabel *m_keyInfoLbl = nullptr, *m_stabInfo = nullptr;
+	int m_pickFor = 0; // what the viewer's pipette is for: 1 qualifier, 2 chroma key
+	void analyzeShake();
+	QComboBox *m_keyEase = nullptr;
+	QLabel *m_keyInfo = nullptr, *m_volKeyInfo = nullptr;
 	QDoubleSpinBox *m_speed = nullptr;
 	QCheckBox *m_reverse = nullptr, *m_smooth = nullptr;
 	QComboBox *m_animIn = nullptr, *m_animOut = nullptr, *m_trans = nullptr;
@@ -239,6 +344,16 @@ private:
 	QButtonGroup *m_shapes = nullptr;
 	QSlider *m_win[9] = {};
 	QCheckBox *m_winInvert = nullptr;
+	class CurveEditor *m_curves = nullptr;
+	class ScopeView *m_scope = nullptr;
+	QCheckBox *m_qualOn = nullptr, *m_qualInvert = nullptr;
+	QSlider *m_qual[11] = {};
+	QPushButton *m_pickBtn = nullptr;
+	QLabel *m_trackInfo = nullptr;
+	edit::Window m_winView; // the window where the tracking puts it, for the viewer
+	void syncWindowView();
+	void trackSelected(int dir);
+	void matchShotTo(const QString &refClip);
 	QComboBox *m_compare = nullptr;
 	QLabel *m_nodeInfo = nullptr;
 	edit::Grade m_gradeClipboard;
@@ -249,6 +364,14 @@ private:
 	QDoubleSpinBox *m_fadeIn = nullptr, *m_fadeOut = nullptr;
 	QCheckBox *m_mute = nullptr;
 	QLabel *m_soundInfo = nullptr;
+	QWidget *m_clipFx = nullptr;          // voice cleaning of the selected clip
+	class QVBoxLayout *m_mixerLay = nullptr;
+	QVector<QWidget *> m_strips;
+	QWidget *m_masterBox = nullptr;
+	QLabel *m_loudInfo = nullptr;
+	QTimer *m_meterTimer = nullptr;
+	double m_measuredLufs = 0;
+	bool m_metersDemo = false;            // captures: meters without a sound card
 
 	// Export page.
 	QButtonGroup *m_fmt = nullptr, *m_quality = nullptr;
@@ -256,6 +379,16 @@ private:
 	QCheckBox *m_burn = nullptr;
 	QComboBox *m_subStyle = nullptr;
 	QLineEdit *m_outName = nullptr;
+	QComboBox *m_codec = nullptr;
+	QCheckBox *m_gpu = nullptr;
+	class QPlainTextEdit *m_chapters = nullptr;
+	class QListWidget *m_queueList = nullptr;
+	struct ExportJob {
+		edit::Project project;
+		QString codec, path, label;
+		bool gpu = true;
+	};
+	QVector<ExportJob> m_queue;
 	QPushButton *m_exportBtn = nullptr, *m_cancelBtn = nullptr;
 	QProgressBar *m_progress = nullptr;
 	QLabel *m_exportInfo = nullptr;

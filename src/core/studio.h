@@ -36,10 +36,13 @@ struct TransitionKind {
 };
 
 // Moment the director flags while live, used later for clips and editing.
+// Highlight = ★ moment fort, Cut = ✂ start/end of a passage to remove,
+// Chapter = start of a chapter (YouTube chapters, editing).
 struct Marker {
-	enum Kind { Highlight, Cut } kind;
+	enum Kind { Highlight, Cut, Chapter } kind;
 	qint64 msFromStart;
 	QString shot;
+	QString title; // chapters and named markers
 };
 
 // The régie model: shots, preview / program, transitions and markers.
@@ -88,6 +91,12 @@ public:
 	void autoTransition();   // preview goes on air with the current transition
 	void setTBar(double t);  // manual transition, 0..1
 	bool inTransition() const;
+	// Something that is not a shot goes on air for a moment (a slow-motion
+	// replay), with the current transition; endInsert() comes back to the
+	// shot on air. A cut or a transition also ends it.
+	void showInsert(obs_source_t *source);
+	void endInsert();
+	bool insertOnAir() const { return m_insert; }
 
 	// Transitions --------------------------------------------------------
 	static QVector<TransitionKind> transitionKinds();
@@ -102,8 +111,10 @@ public:
 	void setDurationMs(int ms) { m_durationMs = ms; emit transitionChanged(); }
 
 	// Markers --------------------------------------------------------------
-	void addMarker(Marker::Kind kind);
+	void addMarker(Marker::Kind kind, const QString &title = QString());
 	const QVector<Marker> &markers() const { return m_markers; }
+	void setMarkerTitle(int i, const QString &title);
+	void removeMarker(int i);
 	qint64 sessionMs() const { return m_session.elapsed(); }
 
 signals:
@@ -111,8 +122,13 @@ signals:
 	void layoutChanged(); // a view was re-framed (saved, no need to rebuild tiles)
 	void previewChanged(int index);
 	void programChanged(int index);
+	// A shot starts going on air: at once ("cut", 0 ms) or through a
+	// transition (its libobs id and length; "manuel" for the T-bar).
+	void programStarting(int index, const QString &transition, int durationMs);
+	void insertChanged(bool onAir);
 	void transitionChanged();
 	void markerAdded(const Marker &m);
+	void markersChanged(); // renamed or removed
 
 private:
 	int insertShot(const Shot &s);
@@ -133,6 +149,7 @@ private:
 	int m_stingerPointMs = 500;
 	bool m_manual = false;
 	int m_pendingProgram = -1;
+	bool m_insert = false;
 	QVector<Marker> m_markers;
 	QElapsedTimer m_session;
 	QTimer m_layoutTimer; // re-frames shots whose input size changed (cameras start late)

@@ -1,4 +1,6 @@
 #include "shotbar.h"
+#include <QTimer>
+#include <obs.h>
 #include "i18n.h"
 #include "core/studio.h"
 #include "sourcedisplay.h"
@@ -41,6 +43,32 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 	sub->setObjectName("muted");
 	texts->addWidget(name);
 	texts->addWidget(sub);
+	// A receiver (OBS, vMix, encoder): says whether the picture arrives.
+	if (s.input && QString(obs_source_get_id(s.input)) == "ffmpeg_source") {
+		obs_data_t *d = obs_source_get_settings(s.input);
+		const QString in = QString::fromUtf8(obs_data_get_string(d, "input"));
+		const bool receiver = QString::fromUtf8(obs_data_get_string(d, "ffmpeg_options")).contains("listen=1") ||
+				      in.contains("mode=listener");
+		obs_data_release(d);
+		if (receiver) {
+			obs_source_t *src = s.input;
+			const QString base = s.subtitle;
+			auto *timer = new QTimer(this);
+			const auto update = [sub, src, base] {
+				const uint32_t w = obs_source_get_width(src), h = obs_source_get_height(src);
+				if (w && h) {
+					sub->setText(QString("<span style='color:#22C55E'>●</span> %1 · %2×%3").arg(base).arg(w).arg(h));
+					sub->setToolTip(T("L'image arrive."));
+				} else {
+					sub->setText(QString("<span style='color:#FFB020'>●</span> %1").arg(T("En attente du signal")));
+					sub->setToolTip(T("Lancez la diffusion dans OBS, vMix ou l'encodeur (bouton « Démarrer le streaming »)."));
+				}
+			};
+			connect(timer, &QTimer::timeout, sub, update);
+			update();
+			timer->start(1000);
+		}
+	}
 	row->addLayout(texts, 1);
 	auto *num = new QLabel(QString::number(index + 1));
 	num->setObjectName("tileNumber");

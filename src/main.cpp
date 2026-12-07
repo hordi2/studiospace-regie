@@ -1,6 +1,11 @@
 #include "core/bench.h"
 #include "core/engine.h"
 #include "core/studio.h"
+#include "core/isorecorder.h"
+#include "core/replay.h"
+#include "core/edit/editbridge.h"
+namespace edit { int runEditTests(); }
+#include "core/edit/editrender.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/nettest.h"
@@ -28,11 +33,16 @@
 #include "core/sourcecatalog.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
+#include "ui/welcome.h"
 #include "ui/theme.h"
 #include "ui/i18n.h"
 #include "ui/sourcetunedialog.h"
 #include "core/platform.h"
 #include "core/gradefilter.h"
+#include <QPainter>
+#include <QThread>
+#include "ui/camerascolordialog.h"
+#include "core/livegrade.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -100,6 +110,23 @@ int main(int argc, char **argv)
 	QCommandLineOption demoFormat("montage-format", "Format de l'export de démonstration (16:9, 9:16, 1:1, 4:5).", "format", "16:9");
 	QCommandLineOption studioShots("montage-captures", "Ouvre le studio de montage sur le projet --montage-projet, enregistre une image de chaque page dans ce dossier, puis quitte (tests).", "dossier");
 	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
+	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
+	cli.addOption(bridgeOpt);
+	QCommandLineOption k11Opt("incrustation-stabilisation-test", "Teste l'incrustation fond vert et la stabilisation avec --fond tremble,fondvert,photo, écrit des images dans ce dossier et quitte (tests).", "dossier");
+	cli.addOption(k11Opt);
+	QCommandLineOption aiOpt("ia-test", "Teste les assistants du montage (silences, texte, sous-titres animés, recherche, angle auto, 9:16) avec --fond large.jpg,personne1.jpg,personne2.jpg, écrit dans ce dossier et quitte (tests).", "dossier");
+	QCommandLineOption soundOpt("son-test", "Teste le ducking, le débruitage et l'export à -14 LUFS avec --fond voix,musique, écrit dans ce dossier et quitte (tests).", "dossier");
+	cli.addOption(soundOpt);
+	cli.addOption(aiOpt);
+	QCommandLineOption exportOpt("export-test", "Exporte un petit film en H.264, H.265 et ProRes avec chapitres depuis --fond, dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOption(exportOpt);
+	QCommandLineOption camColOpt("cameras-couleur-test", "Deux images comme caméras (--fond a,b) : égalise b sur a, pose l'ambiance « culte », écrit les images et la fenêtre dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOption(camColOpt);
+	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
+	QCommandLineOption unitOpt("montage-unitaire", "Vérifie les opérations de montage (trims, 3 points…) et quitte (tests).");
+	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
+	QCommandLineOption wizardShots("assistant-captures", "Enregistre une image de chaque étape de l'assistant dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOptions({wizardOpt, wizardShots, fromRecOpt, unitOpt});
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -127,6 +154,31 @@ int main(int argc, char **argv)
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
 
+	if (cli.isSet(unitOpt))
+		return edit::runEditTests();
+	if (cli.isSet(fromRecOpt)) {
+		QString err;
+		const QString rec = cli.value(fromRecOpt);
+		edit::Project mp = edit::fromRecording(rec, &err);
+		for (const QString &a : mp.angles)
+			printf("angle %s  synchro %lld ms\n", qPrintable(mp.angleName(a)), (long long)mp.mediaById(a)->syncMs);
+		for (const edit::Clip &c : mp.clips)
+			printf("piste %d  %6lld-%6lld  %-22s in %6lld  vitesse %.2f  %s\n", c.track, (long long)c.start,
+			       (long long)c.end(), qPrintable(mp.angleName(c.mediaId)), (long long)c.in, c.speed,
+			       qPrintable(c.transition));
+		const QFileInfo fi(rec);
+		return mp.save(fi.absolutePath() + "/" + fi.completeBaseName() + ".studiomontage") ? 0 : 1;
+	}
+	if (cli.isSet(bridgeOpt))
+		return edit::runBridgeTest(cli.value(bridgeOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(exportOpt))
+		return edit::runExportTest(cli.value(exportOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(soundOpt))
+		return edit::runSoundTest(cli.value(soundOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(aiOpt))
+		return edit::runAiTest(cli.value(aiOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(k11Opt))
+		return edit::runKeyStabTest(cli.value(k11Opt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(demoOpt))
 		return edit::runDemo(cli.value(demoOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts),
 				     cli.value(demoSize).toInt(), cli.value(demoFormat));
@@ -178,7 +230,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch) || cli.isSet(camColOpt);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -447,6 +499,70 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(camColOpt)) {
+		const QString dir = cli.value(camColOpt);
+		QDir().mkpath(dir);
+		const QStringList files = cli.value(catBack).split(',', Qt::SkipEmptyParts);
+		QVector<obs_source_t *> cams;
+		for (int i = 0; i < files.size(); ++i) {
+			obs_data_t *st = obs_data_create();
+			obs_data_set_string(st, "file", files[i].toUtf8().constData());
+			cams.push_back(obs_source_create("image_source", qPrintable(QString("CAM %1").arg(i + 1)), st, nullptr));
+			obs_data_release(st);
+			obs_source_inc_active(cams.last());
+		}
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < 1500)
+			QCoreApplication::processEvents();
+		code = 1;
+		if (cams.size() >= 2) {
+			auto save = [&](const QString &name, bool amb) {
+				QImage a = livegrade::picture(&engine, cams[0], 640, amb), b = livegrade::picture(&engine, cams[1], 640, amb);
+				QImage o(1296, 360, QImage::Format_RGB32);
+				o.fill(QColor("#070B24"));
+				QPainter pa(&o);
+				pa.drawImage(0, 0, a);
+				pa.drawImage(656, 0, b);
+				pa.end();
+				o.save(dir + "/" + name);
+			};
+			save("1_avant.png", true);
+			double before = 0, after = 0;
+			const bool ok = livegrade::matchCamera(&engine, cams[0], cams[1], &before, &after);
+			printf("égaliser CAM 2 sur CAM 1 : écart %.1f %% → %.1f %%\n", before * 100, after * 100);
+			save("2_egalisees.png", true);
+			obs_data_t *amb = obs_data_create();
+			livegrade::loadAmbiance("culte", amb);
+			livegrade::applyAmbiance(cams, amb);
+			obs_data_release(amb);
+			QThread::msleep(150);
+			save("3_ambiance_culte.png", true);
+			{
+				CamerasColorDialog dlg(&engine, cams);
+				dlg.chooseAmbiance("culte");
+				dlg.show();
+				QElapsedTimer t2;
+				t2.start();
+				while (t2.elapsed() < 1500)
+					QCoreApplication::processEvents();
+				dlg.matchAll();
+				t2.restart();
+				while (t2.elapsed() < 1200)
+					QCoreApplication::processEvents();
+				QThread::msleep(150);
+				dlg.usePictures();
+				QCoreApplication::processEvents();
+				dlg.grab().save(dir + "/4_fenetre.png");
+				printf("%s\n", qPrintable(dlg.matchReport()));
+			}
+			code = ok && after < before * 0.4 ? 0 : 1;
+			printf(code ? "ÉCHEC\n" : "OK\n");
+		}
+		for (obs_source_t *c : cams) {
+			obs_source_dec_active(c);
+			obs_source_release(c);
+		}
 	} else if (cli.isSet(srcTest)) {
 		// One source of the "Ajouter une source" screen, without the screen.
 		const QString key = cli.value(srcTest).section('=', 0, 0), value = cli.value(srcTest).section('=', 1);
@@ -658,6 +774,11 @@ int main(int argc, char **argv)
 		// Checks the whole recording chain, both pictures, without a window.
 		broadcaster->setRecordFolder(cli.value(report));
 		broadcaster->setRecordVertical(true);
+		// Each camera in its own file + the programme log (multicam editing).
+		IsoRecorder iso(studio, broadcaster);
+		Replay replay(studio, broadcaster, &iso);
+		replay.setAngle(1);
+		replay.setSeconds(4);
 		QString err;
 		if (!broadcaster->startRecording(&err)) {
 			fprintf(stderr, "enregistrement impossible : %s\n", qPrintable(err));
@@ -666,8 +787,47 @@ int main(int argc, char **argv)
 			QElapsedTimer t;
 			t.start();
 			bool momentDone = false;
+			qint64 nextCut = 1500;
+			int cuts = 0;
+			bool replayDone = false, replayShot = false, growDone = false;
+			edit::Project growing;
+			qint64 replayAt = 0;
 			while (t.elapsed() < cli.value(recTest).toInt() * 1000) {
 				QCoreApplication::processEvents();
+				// At 60 %: a 4 s replay of camera 2, half speed; picture 1.5 s later.
+				if (!replayDone && t.elapsed() > cli.value(recTest).toInt() * 600) {
+					replayDone = true;
+					QString rerr;
+					if (!replay.play(&rerr))
+						fprintf(stderr, "ralenti : %s\n", qPrintable(rerr));
+					replayAt = t.elapsed();
+				}
+				if (replayDone && !replayShot && t.elapsed() > replayAt + 1500) {
+					replayShot = true;
+					engine.grabProgram(false).save(cli.value(report) + "/ralenti.png");
+					printf("ralenti à l'antenne : %s\n", studio->insertOnAir() ? "oui" : "non");
+					fflush(stdout);
+				}
+				// At 80 %: the recording opened for editing while it goes on.
+				if (!growDone && t.elapsed() > cli.value(recTest).toInt() * 800) {
+					growDone = true;
+					growing = edit::fromRecording(broadcaster->lastRecording());
+					const edit::Project &gp = growing;
+					printf("pendant l'enregistrement (%lld ms) : montage de %lld ms, %d clips, %d angles\n",
+					       (long long)broadcaster->recordMs(), (long long)gp.duration(), int(gp.clips.size()),
+					       int(gp.angles.size()));
+					edit::Renderer r;
+					r.render(gp, std::max<qint64>(0, gp.duration() - 1500), 640, 360).save(cli.value(report) + "/pendant.png");
+				}
+				// A change of shot every 1.5 s, cut and transition in turn (not during the replay).
+				if (t.elapsed() > nextCut && studio->shots().size() > 1 && !replay.playing()) {
+					nextCut += 1500;
+					studio->setPreview((studio->program() + 1) % int(studio->shots().size()));
+					if (cuts++ % 2)
+						studio->autoTransition();
+					else
+						studio->cut();
+				}
 				// Halfway: a ★, which must give one clip per picture.
 				if (!momentDone && t.elapsed() > cli.value(recTest).toInt() * 500) {
 					momentDone = true;
@@ -679,9 +839,28 @@ int main(int argc, char **argv)
 			}
 			broadcaster->stopRecording();
 			t.restart();
-			while (t.elapsed() < 2000)
+			while (t.elapsed() < 5000)
 				QCoreApplication::processEvents();
 			printf("fichier : %s\n", qPrintable(broadcaster->lastRecording()));
+			printf("caméras : %s\n", qPrintable(IsoRecorder::logFileFor(broadcaster->lastRecording())));
+			if (growDone) {
+				const qint64 before = growing.duration();
+				const qint64 added = edit::refreshFromRecording(growing);
+				printf("actualiser : %lld ms -> %lld ms (+%lld), %d clips\n", (long long)before,
+				       (long long)growing.duration(), (long long)added, int(growing.clips.size()));
+			}
+			// The editing project rebuilt from it (multicam).
+			const edit::Project mp = edit::fromRecording(broadcaster->lastRecording());
+			printf("montage : %d angles\n", int(mp.angles.size()));
+			for (const QString &a : mp.angles)
+				printf("  angle %s  synchro %lld ms\n", qPrintable(mp.angleName(a)),
+				       (long long)mp.mediaById(a)->syncMs);
+			for (const edit::Clip &c : mp.clips)
+				printf("  piste %d  %6lld-%6lld  %-22s in %6lld  %s %lld\n", c.track, (long long)c.start,
+				       (long long)c.end(), qPrintable(mp.angleName(c.mediaId)), (long long)c.in,
+				       qPrintable(c.transition), (long long)c.transitionMs);
+			const QString proj = QFileInfo(broadcaster->lastRecording()).absolutePath() + "/multicam.studiomontage";
+			mp.save(proj);
 			for (const Moment &m : moments->list())
 				printf("moment : %s | %s\n", qPrintable(m.path), qPrintable(m.vpath));
 		}
@@ -696,8 +875,20 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
+		bool addCamera = false;
+		if (cli.isSet(wizardShots)) {
+			WelcomeWizard wiz(modes, vertical, broadcaster);
+			return wiz.captureSteps(cli.value(wizardShots));
+		}
+		if ((!useDemo && WelcomeWizard::needed()) || cli.isSet(wizardOpt)) {
+			WelcomeWizard wiz(modes, vertical, broadcaster);
+			wiz.exec();
+			addCamera = wiz.addCameraNow();
+		}
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		if (addCamera)
+			QTimer::singleShot(400, &w, [&w] { w.openAddSource(); });
 		if (cli.isSet(montageOpt)) {
 			broadcaster->setRecordFolder(QFileInfo(cli.value(montageOpt)).absolutePath());
 			QTimer::singleShot(1200, &w, [&w] { w.openMontage(); });

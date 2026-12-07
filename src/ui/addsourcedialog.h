@@ -42,4 +42,10 @@ private:
 	QPushButton *m_add;
 	obs_source_t *m_candidate = nullptr; // input being previewed, not yet in the régie
 	QString m_candidateValue;
+	// OBS / vMix page.
+	QWidget *m_obsBox = nullptr;
+	class QButtonGroup *m_obsProto = nullptr, *m_obsApp = nullptr;
+	QLabel *m_obsSteps = nullptr, *m_obsSignal = nullptr;
+	QString m_obsAddress, m_obsKey;
+	void refreshObs();
 };

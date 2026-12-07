@@ -20,6 +20,8 @@ set(SOURCES
   src/core/audiomixer.cpp src/core/audiomixer.h
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
+  src/core/isorecorder.cpp src/core/isorecorder.h
+  src/core/replay.cpp src/core/replay.h
   src/core/nettest.cpp src/core/nettest.h
   src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h
@@ -29,7 +31,7 @@ set(SOURCES
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
-  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/edit/editproject.h src/core/edit/editproject.cpp src/core/edit/mediareader.h src/core/edit/mediareader.cpp src/core/edit/editrender.h src/core/edit/editrender.cpp src/core/edit/editexport.h src/core/edit/editexport.cpp src/core/edit/editdemo.h src/core/edit/editdemo.cpp src/core/cinelut.h
+  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/edit/editproject.h src/core/edit/editproject.cpp src/core/edit/mediareader.h src/core/edit/mediareader.cpp src/core/edit/editrender.h src/core/edit/editrender.cpp src/core/edit/editexport.h src/core/edit/editexport.cpp src/core/edit/editdemo.h src/core/edit/editdemo.cpp src/core/edit/editbridge.h src/core/edit/editbridge.cpp src/core/edit/edittests.cpp src/core/edit/edittrack.h src/core/edit/edittrack.cpp src/core/edit/editaudio.h src/core/edit/editaudio.cpp src/core/edit/editai.h src/core/edit/editai.cpp src/core/edit/editaidemo.cpp src/core/cinelut.h src/core/livegrade.h src/core/livegrade.cpp src/ui/camerascolordialog.h src/ui/camerascolordialog.cpp
   src/ui/montagedialog.cpp src/ui/montagedialog.h
   src/core/appsettings.h
   src/core/platform.h
@@ -54,7 +56,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h src/ui/catalogue.cpp src/ui/catalogue.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/reperesdialog.h src/ui/reperesdialog.cpp src/ui/welcome.h src/ui/welcome.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   src/ui/studiomontage.h src/ui/studiomontage.cpp src/ui/studiotimeline.cpp src/ui/colorwheel.h src/ui/colorwheel.cpp
   resources/resources.qrc)
@@ -97,6 +99,9 @@ if(STUDIOSPACE_WHISPER)
 endif()
 
 add_executable(studiospace ${SOURCES})
+# Build id (git commit on the CI), compared with the published one for « Nouvelle version ».
+set(STUDIOSPACE_BUILD "dev" CACHE STRING "Identifiant de la compilation")
+target_compile_definitions(studiospace PRIVATE STUDIOSPACE_BUILD="${STUDIOSPACE_BUILD}")
 if(STUDIOSPACE_WHISPER)
   target_link_libraries(studiospace PRIVATE whisper)
   target_compile_definitions(studiospace PRIVATE STUDIOSPACE_WHISPER=1)

@@ -400,6 +400,9 @@ void Habillage::tick()
 		// So do the verse designs whose decorations keep moving.
 		if (g.anim > 0 && g.kind == GraphicKind::Verse && hstyle::verseDesignMoves(g.style))
 			alive = true;
+		// And video banners or video backgrounds.
+		if (g.anim > 0 && ((g.kind == GraphicKind::Image && hdraw::isVideoFile(g.tag)) || g.perso.fond == "video"))
+			alive = true;
 	}
 	render();
 	if (!moving && !alive)
@@ -652,7 +655,10 @@ void Habillage::paintOne(QPainter &p, const QSize &size, const Graphic &g, float
 		break;
 	}
 	case GraphicKind::Image: {
-		const QPixmap img = logoFor(g.tag, QPixmap());
+		// A video banner plays in a loop; pictures are drawn as they are.
+		const QPixmap img = hdraw::isVideoFile(g.tag)
+					    ? QPixmap::fromImage(hdraw::videoFrame(g.tag, int(W), int(H)))
+					    : logoFor(g.tag, QPixmap());
 		if (img.isNull())
 			break;
 		const double ar = double(img.height()) / std::max(1, img.width());
@@ -777,25 +783,93 @@ void Habillage::paintVerseFull(QPainter &p, const QSize &size, const Graphic *ve
 	hstyle::paintScreen(p, size, m_screenLook, verse, verse ? double(verse->anim) : 0, m_logo, m_ribbon);
 }
 
+QJsonObject Habillage::graphicToJson(const Graphic &g)
+{
+	QJsonObject o{{"type", kindId(g.kind)}, {"titre", g.title}, {"texte", g.text}, {"etiquette", g.tag},
+		      {"place", g.place}, {"taille", g.size}, {"style", g.style}, {"entree", g.animIn},
+		      {"sortie", g.animOut}};
+	if (!g.textIn.isEmpty())
+		o["texteEntree"] = g.textIn;
+	if (!g.textOut.isEmpty())
+		o["texteSortie"] = g.textOut;
+	if (!g.perso.isEmpty())
+		o["perso"] = g.perso.toJson();
+	return o;
+}
+
+Graphic Habillage::graphicFromJson(const QJsonObject &o)
+{
+	Graphic g;
+	g.kind = kindFromId(o["type"].toString());
+	g.title = o["titre"].toString();
+	g.text = o["texte"].toString();
+	g.tag = o["etiquette"].toString();
+	g.place = o["place"].toString(g.place);
+	g.size = o["taille"].toInt(g.size);
+	g.style = o["style"].toString();
+	g.animIn = o["entree"].toString();
+	g.animOut = o["sortie"].toString();
+	g.perso = Perso::fromJson(o["perso"].toObject());
+	g.textIn = o["texteEntree"].toString();
+	g.textOut = o["texteSortie"].toString();
+	return g;
+}
+
+static QString myTemplatesFile() { return appsettings::folder() + "/mes_modeles.json"; }
+
+QVector<QPair<QString, Graphic>> Habillage::myTemplates()
+{
+	QVector<QPair<QString, Graphic>> out;
+	QFile f(myTemplatesFile());
+	if (!f.open(QIODevice::ReadOnly))
+		return out;
+	for (const QJsonValue &v : QJsonDocument::fromJson(f.readAll()).object()["modeles"].toArray()) {
+		const QJsonObject o = v.toObject();
+		out.push_back({o["nom"].toString(), graphicFromJson(o["graphique"].toObject())});
+	}
+	return out;
+}
+
+static void writeTemplates(const QVector<QPair<QString, Graphic>> &list)
+{
+	QJsonArray arr;
+	for (const auto &t : list)
+		arr.append(QJsonObject{{"nom", t.first}, {"graphique", Habillage::graphicToJson(t.second)}});
+	QFile f(myTemplatesFile());
+	if (f.open(QIODevice::WriteOnly))
+		f.write(QJsonDocument(QJsonObject{{"version", 1}, {"modeles", arr}}).toJson());
+}
+
+void Habillage::saveTemplate(const QString &name, const Graphic &g)
+{
+	auto list = myTemplates();
+	Graphic plain = g;
+	plain.onAir = false;
+	plain.anim = 0;
+	for (auto &t : list)
+		if (t.first == name) { // same name: replaced
+			t.second = plain;
+			writeTemplates(list);
+			return;
+		}
+	list.push_back({name, plain});
+	writeTemplates(list);
+}
+
+void Habillage::removeTemplate(const QString &name)
+{
+	auto list = myTemplates();
+	for (int i = int(list.size()) - 1; i >= 0; --i)
+		if (list[i].first == name)
+			list.removeAt(i);
+	writeTemplates(list);
+}
+
 bool Habillage::save(const QString &path) const
 {
 	QJsonArray list;
 	for (const Graphic &g : m_graphics) {
-		QJsonObject o{{"type", kindId(g.kind)},
-					{"titre", g.title},
-					{"texte", g.text},
-					{"etiquette", g.tag},
-					{"place", g.place},
-					{"taille", g.size},
-					{"style", g.style},
-					{"entree", g.animIn},
-					{"sortie", g.animOut}};
-		if (!g.textIn.isEmpty())
-			o["texteEntree"] = g.textIn;
-		if (!g.textOut.isEmpty())
-			o["texteSortie"] = g.textOut;
-		if (!g.perso.isEmpty())
-			o["perso"] = g.perso.toJson();
+		const QJsonObject o = graphicToJson(g);
 		list.append(o);
 	}
 	QJsonObject root{{"version", 1},
@@ -818,20 +892,7 @@ bool Habillage::load(const QString &path)
 	const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
 	m_graphics.clear();
 	for (const QJsonValue &v : root["graphiques"].toArray()) {
-		const QJsonObject o = v.toObject();
-		Graphic g;
-		g.kind = kindFromId(o["type"].toString());
-		g.title = o["titre"].toString();
-		g.text = o["texte"].toString();
-		g.tag = o["etiquette"].toString();
-		g.place = o["place"].toString(g.place);
-		g.size = o["taille"].toInt(g.size);
-		g.style = o["style"].toString();
-		g.animIn = o["entree"].toString();
-		g.animOut = o["sortie"].toString();
-		g.perso = Perso::fromJson(o["perso"].toObject());
-		g.textIn = o["texteEntree"].toString();
-		g.textOut = o["texteSortie"].toString();
+		const Graphic g = graphicFromJson(v.toObject());
 		m_graphics.append(g);
 	}
 	m_note = root["noteOrateur"].toString();

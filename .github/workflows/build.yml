@@ -117,7 +117,7 @@ jobs:
           PREFIX="$GITHUB_WORKSPACE/obs-install;$QT_ROOT_DIR"
           for d in "$GITHUB_WORKSPACE"/obs-install/deps/*; do PREFIX="$PREFIX;$d"; done
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "${EXTRA[@]}" \
-            -DCMAKE_PREFIX_PATH="$PREFIX"
+            -DSTUDIOSPACE_BUILD="${GITHUB_SHA::7}" -DCMAKE_PREFIX_PATH="$PREFIX"
           cmake --build build --config Release --parallel
 
       # ---- Downloadable app -------------------------------------------------
@@ -293,6 +293,10 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # The app compares its build with this file to show « Nouvelle version ».
+      - name: version.json
+        run: |
+          printf '{"build":"%s","date":"%s"}\n' "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%d)" > dist/version.json
       - name: Release « derniere-version »
         env:
           GH_TOKEN: ${{ github.token }}
@@ -310,7 +314,7 @@ jobs:
           else
             gh release create derniere-version --target "$GITHUB_SHA" --title "StudioSpace · dernière version" --notes "$NOTES" --prerelease
           fi
-          gh release upload derniere-version dist/*.zip --clobber
+          gh release upload derniere-version dist/*.zip dist/version.json --clobber
       # Copie publique pour la page studiospace.me/logiciel/ : le visiteur télécharge directement ces fichiers.
       - name: Publication sur studiospace-telechargements
         env:
@@ -328,5 +332,5 @@ jobs:
           else
             gh release create derniere-version --title "StudioSpace · dernière version" --notes "$NOTES"
           fi
-          gh release upload derniere-version dist/*.zip --clobber
+          gh release upload derniere-version dist/*.zip dist/version.json --clobber
           echo "Publié : https://github.com/$GH_REPO/releases/download/derniere-version/"

@@ -189,6 +189,29 @@ int writeDesigns(Habillage *h, const QString &dir, const QImage &backdrop)
 	sets[2].perso.accent2 = QColor("#FF9E40");
 	sets[2].perso.light = QColor("#FFE3C8");
 	int count = 0, frame = 0;
+	// Designs 1-20 coming in part by part: four moments of the entrance.
+	{
+		const auto first = hstyle::verseDesigns();
+		const double steps[] = {0.25, 0.5, 0.75, 1.0};
+		for (int i = 0; i < first.size(); ++i)
+			for (int k = 0; k < 4; ++k) {
+				Graphic g = v;
+				g.style = first[i].id;
+				g.animIn.clear();
+				h->setFixedClock(1.7);
+				QImage img = canvasWith(size, backdrop);
+				{
+					QPainter p(&img);
+					h->paintOne(p, size, g, float(steps[k]));
+				}
+				count += save(img.scaled(size / 3, Qt::IgnoreAspectRatio, Qt::SmoothTransformation),
+					      QString("%1/designs/entrees/%2_%3.png").arg(dir).arg(i + 1, 2, 10, QChar('0')).arg(k + 1));
+			}
+		if (qEnvironmentVariableIsSet("STUDIOSPACE_ENTREES_SEULES")) {
+			h->setFixedClock(-1);
+			return 0;
+		}
+	}
 	for (const Set &set : sets)
 		for (int i = 0; i < designs.size(); ++i) {
 			Graphic g = v;

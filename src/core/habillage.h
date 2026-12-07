@@ -77,6 +77,13 @@ public:
 	// habillage keeps working if the original file moves. Returns the copy.
 	static QString importImage(const QString &file);
 	static QStringList placeIds();
+	static QJsonObject graphicToJson(const Graphic &g);
+	static Graphic graphicFromJson(const QJsonObject &o);
+	// « Mes modèles »: graphics the team customised and saved under a name,
+	// reusable in every project (mes_modeles.json in the app's folder).
+	static QVector<QPair<QString, Graphic>> myTemplates();
+	static void saveTemplate(const QString &name, const Graphic &g);
+	static void removeTemplate(const QString &name);
 	static QString placeLabel(const QString &id);
 
 	const QVector<Graphic> &graphics() const { return m_graphics; }

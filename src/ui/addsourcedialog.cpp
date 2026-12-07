@@ -18,6 +18,9 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QButtonGroup>
+#include <QUdpSocket>
+#include <QTimer>
 #include <QListWidget>
 #include <QPushButton>
 #include <QSpinBox>
@@ -130,6 +133,65 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	m_netKey = lbl("", "code");
 	m_netKey->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	pv->addWidget(m_netKey);
+	// OBS / vMix: which protocol, which software, the steps, copy buttons, signal.
+	m_obsBox = new QWidget;
+	auto *ov = new QVBoxLayout(m_obsBox);
+	ov->setContentsMargins(0, 4, 0, 0);
+	ov->setSpacing(8);
+	const auto pills = [&](QButtonGroup *&group, const QStringList &labels) {
+		group = new QButtonGroup(this);
+		auto *row = new QHBoxLayout;
+		row->setSpacing(6);
+		for (int i = 0; i < labels.size(); ++i) {
+			auto *b = new QPushButton(labels[i]);
+			b->setObjectName("pill");
+			b->setCheckable(true);
+			b->setStyleSheet("QPushButton:checked { background: #1A5BFF; }");
+			group->addButton(b, i);
+			row->addWidget(b);
+		}
+		group->button(0)->setChecked(true);
+		row->addStretch();
+		ov->addLayout(row);
+	};
+	pills(m_obsApp, {QStringLiteral("OBS Studio"), QStringLiteral("vMix")});
+	pills(m_obsProto, {T("RTMP · le plus simple"), T("SRT · plus stable en Wi-Fi")});
+	m_obsSteps = lbl("", "muted");
+	m_obsSteps->setTextFormat(Qt::RichText);
+	ov->addWidget(m_obsSteps);
+	auto *copyRow = new QHBoxLayout;
+	auto *copyAddr = new QPushButton(T("Copier l'adresse"));
+	copyAddr->setObjectName("pill");
+	auto *copyKey = new QPushButton(T("Copier la clé"));
+	copyKey->setObjectName("pill");
+	copyRow->addWidget(copyAddr);
+	copyRow->addWidget(copyKey);
+	copyRow->addStretch();
+	ov->addLayout(copyRow);
+	m_obsSignal = lbl("", "muted");
+	ov->addWidget(m_obsSignal);
+	pv->addWidget(m_obsBox);
+	connect(copyAddr, &QPushButton::clicked, this, [this] { QGuiApplication::clipboard()->setText(m_obsAddress); });
+	connect(copyKey, &QPushButton::clicked, this, [this, copyKey] {
+		QGuiApplication::clipboard()->setText(m_obsKey);
+		Q_UNUSED(copyKey);
+	});
+	connect(m_obsApp, &QButtonGroup::idClicked, this, [this] { refreshObs(); });
+	connect(m_obsProto, &QButtonGroup::idClicked, this, [this] { refreshObs(); });
+	auto *signalTimer = new QTimer(this);
+	connect(signalTimer, &QTimer::timeout, this, [this] {
+		if (!m_obsBox->isVisible())
+			return;
+		const uint32_t w = m_candidate ? obs_source_get_width(m_candidate) : 0;
+		const uint32_t h = m_candidate ? obs_source_get_height(m_candidate) : 0;
+		m_obsSignal->setText(w && h ? QString(T("<span style='color:#22C55E'>●</span> Image reçue : %1 × %2. "
+							"Vous pouvez l'ajouter."))
+						      .arg(w)
+						      .arg(h)
+					    : T("<span style='color:#FFB020'>●</span> En attente : lancez la diffusion dans le "
+						"logiciel."));
+	});
+	signalTimer->start(700);
 	pv->addWidget(lbl(T("L'image apparaît dans l'aperçu dès que l'appareil envoie."), "muted"));
 	pv->addStretch();
 	m_middle->addWidget(phonePage);
@@ -342,7 +404,10 @@ void AddSourceDialog::selectCategory(int row)
 	case SourceCategory::Network:
 		m_devicesTitle->setText(T("ADRESSE À ENTRER DANS L'ENCODEUR"));
 		m_middle->setCurrentIndex(2);
-		if (c.key == "software") {
+		m_obsBox->setVisible(c.key == "obs");
+		if (c.key == "obs") {
+			refreshObs();
+		} else if (c.key == "software") {
 			const int port = freeRtmpPort();
 			m_netHelp->setText(T("Dans OBS, vMix, Zoom (diffusion personnalisée) ou une appli mobile, choisissez "
 					     "« Serveur personnalisé » et entrez cette adresse et cette clé. Sur un autre ordinateur, "
@@ -404,6 +469,59 @@ void AddSourceDialog::selectCategory(int row)
 		m_middle->setCurrentIndex(3);
 		break;
 	}
+}
+
+// First UDP port free for an SRT listener (several OBS / vMix at once).
+static int freeSrtPort()
+{
+	for (int p = 9101; p < 9140; ++p) {
+		QUdpSocket probe;
+		if (probe.bind(QHostAddress::Any, quint16(p)))
+			return p;
+	}
+	return 9101;
+}
+
+void AddSourceDialog::refreshObs()
+{
+	const bool srt = m_obsProto->checkedId() == 1, vmix = m_obsApp->checkedId() == 1;
+	// Keep the port while only the software changes.
+	int port = m_candidateValue.section(':', 1, 1).toInt();
+	if (!m_candidateValue.startsWith(srt ? "srt:" : "rtmp:") || port <= 0)
+		port = srt ? freeSrtPort() : freeRtmpPort();
+	if (srt) {
+		m_obsAddress = catalog::phoneUrl(port) + "?mode=caller&latency=200000";
+		m_obsKey.clear();
+	} else {
+		m_obsAddress = catalog::localUrl("rtmp", port, "/live");
+		m_obsKey = "studiospace";
+	}
+	QString steps;
+	if (!vmix && !srt)
+		steps = T("1. Dans OBS : <b>Paramètres › Diffusion</b>.<br>2. Service : <b>Personnalisé…</b><br>"
+			  "3. Serveur : l'adresse ci-dessous. Clé de stream : <b>studiospace</b>.<br>"
+			  "4. <b>OK</b>, puis <b>Démarrer le streaming</b>.");
+	else if (!vmix)
+		steps = T("1. Dans OBS : <b>Paramètres › Diffusion</b>.<br>2. Service : <b>Personnalisé…</b><br>"
+			  "3. Serveur : l'adresse SRT ci-dessous, clé de stream vide.<br>"
+			  "4. <b>OK</b>, puis <b>Démarrer le streaming</b>.");
+	else if (!srt)
+		steps = T("1. Dans vMix : roue dentée à côté de <b>Stream</b>.<br>2. Destination : <b>Custom RTMP Server</b>.<br>"
+			  "3. URL : l'adresse ci-dessous. Stream Name or Key : <b>studiospace</b>.<br>"
+			  "4. Cliquez <b>Start</b>.");
+	else
+		steps = T("1. Dans vMix : roue dentée à côté de <b>Stream</b>.<br>2. Destination : <b>SRT</b>, type "
+			  "<b>Caller</b>.<br>3. Hostname et port : ceux de l'adresse ci-dessous, latence 200 ms.<br>"
+			  "4. Cliquez <b>Start</b>.");
+	steps += T("<br><br>Sur un autre ordinateur, il doit être sur le même réseau. Plusieurs OBS ou vMix à la fois : "
+		   "ajoutez cette source une fois par ordinateur, chacun reçoit sa propre adresse.");
+	m_obsSteps->setText(steps);
+	m_netHelp->setText(T("Recevez le programme d'OBS ou de vMix comme un plan de la régie : leurs scènes, leurs "
+			     "jeux, leurs habillages arrivent ici, et la régie garde la main sur l'antenne."));
+	m_phoneUrl->setText(m_obsAddress);
+	m_netKey->setText(T("Clé : ") + m_obsKey);
+	m_netKey->setVisible(!srt);
+	selectDevice(QString("%1:%2").arg(srt ? "srt" : "rtmp").arg(port), vmix ? QStringLiteral("vMix") : QStringLiteral("OBS"));
 }
 
 void AddSourceDialog::refreshDevices()

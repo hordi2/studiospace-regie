@@ -548,6 +548,18 @@ std::vector<rtc::IceServer> GuestHub::iceServers() const
 	return out;
 }
 
+bool GuestHub::hasTurn() const
+{
+	for (const QJsonValue &v : m_ice.value("iceServers").toArray()) {
+		const QJsonValue u = v.toObject().value("urls");
+		const QJsonArray urls = u.isString() ? QJsonArray{u} : u.toArray();
+		for (const QJsonValue &x : urls)
+			if (x.toString().startsWith("turn"))
+				return true;
+	}
+	return false;
+}
+
 void GuestHub::fetchIce()
 {
 	m_iceFetchedMs = QDateTime::currentMSecsSinceEpoch();

@@ -59,6 +59,10 @@ QColor pick(Role role, const QColor &def);
 // gradient, picture or nothing (transparent). Accent shapes keep their brush
 // unless the team chose an accent colour.
 void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool accent = false);
+// A looping video as pictures (imported banners, video backgrounds): the
+// frame at the habillage clock, scaled to fit w×h. Null when not a video.
+bool isVideoFile(const QString &file);
+QImage videoFrame(const QString &file, int w, int h);
 // Sets the perso for the lifetime of the object.
 struct PersoScope {
 	explicit PersoScope(const Perso *p);

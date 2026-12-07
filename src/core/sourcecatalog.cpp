@@ -54,6 +54,13 @@ QVector<SourceCategory> categories()
 	srt.missing = T("Le module de lecture réseau manque.");
 	list << srt;
 
+	// OBS Studio or vMix sends its programme to the régie, as a shot.
+	SourceCategory obs{"obs", T("OBS Studio ou vMix"), T("Leur image arrive ici comme un plan, en RTMP ou en SRT")};
+	obs.kind = SourceCategory::Network;
+	obs.sourceId = firstAvailable({"ffmpeg_source"});
+	obs.missing = T("Le module de lecture réseau manque.");
+	list << obs;
+
 	// Any other software on this computer or the network (OBS, vMix, Zoom,
 	// Ecamm, an app) sends to the régie as if it were YouTube.
 	SourceCategory soft{"software", T("Autre logiciel (RTMP)"), T("OBS, vMix, Zoom, appli mobile : il envoie ici comme vers YouTube")};
@@ -231,6 +238,22 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 		obs_data_set_bool(d, "hw_decode", kHwDecode);
 		obs_data_set_bool(d, "clear_on_media_end", false);
 		obs_data_set_int(d, "reconnect_delay_sec", 2);
+	} else if (c.key == "obs") {
+		// value = "rtmp:1936" or "srt:9101": the régie listens, OBS / vMix sends.
+		const QString proto = value.section(':', 0, 0), port = value.section(':', 1, 1);
+		obs_data_set_bool(d, "is_local_file", false);
+		if (proto == "srt") {
+			const QString url = QString("srt://0.0.0.0:%1?mode=listener&latency=200000").arg(port);
+			obs_data_set_string(d, "input", url.toUtf8().constData());
+			obs_data_set_string(d, "input_format", "mpegts");
+		} else {
+			obs_data_set_string(d, "input", QString("rtmp://0.0.0.0:%1/live/studiospace").arg(port).toUtf8().constData());
+			obs_data_set_string(d, "input_format", "flv");
+			obs_data_set_string(d, "ffmpeg_options", "listen=1");
+		}
+		obs_data_set_bool(d, "hw_decode", kHwDecode);
+		obs_data_set_bool(d, "clear_on_media_end", false);
+		obs_data_set_int(d, "reconnect_delay_sec", 1);
 	} else if (c.key == "software") {
 		// The régie listens like a small RTMP server; the key is the last part.
 		obs_data_set_bool(d, "is_local_file", false);

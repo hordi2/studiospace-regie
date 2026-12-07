@@ -59,6 +59,8 @@ Transcriber::~Transcriber()
 #ifdef STUDIOSPACE_WHISPER
 	if (m_ctx)
 		whisper_free(static_cast<whisper_context *>(m_ctx));
+	if (m_wordCtx)
+		whisper_free(static_cast<whisper_context *>(m_wordCtx));
 #endif
 }
 
@@ -322,6 +324,55 @@ void Transcriber::setSrtFile(const QString &path)
 	m_srt = path;
 	m_srtStartMs = QDateTime::currentMSecsSinceEpoch();
 	m_srtIndex = 0;
+}
+
+QVector<Transcriber::TimedWord> Transcriber::recogniseWords(const float *pcm, size_t n)
+{
+	QVector<TimedWord> out;
+#ifdef STUDIOSPACE_WHISPER
+	std::lock_guard<std::mutex> g(m_wordLock);
+	if (!modelReady() || n < 1600)
+		return out;
+	if (!m_wordCtx) {
+		whisper_context_params cp = whisper_context_default_params();
+		m_wordCtx = whisper_init_from_file_with_params(modelPath().toUtf8().constData(), cp);
+		if (!m_wordCtx)
+			return out;
+	}
+	auto *ctx = static_cast<whisper_context *>(m_wordCtx);
+	whisper_full_params p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+	const QByteArray lang = m_lang.toUtf8();
+	p.language = lang.constData();
+	p.translate = m_translate;
+	p.no_context = true;
+	const QByteArray prompt = m_vocab.simplified().toUtf8();
+	if (!prompt.isEmpty())
+		p.initial_prompt = prompt.constData();
+	// One word per segment, with its own times.
+	p.token_timestamps = true;
+	p.max_len = 1;
+	p.split_on_word = true;
+	p.print_progress = false;
+	p.print_realtime = false;
+	p.print_timestamps = false;
+	p.print_special = false;
+	p.suppress_blank = true;
+	p.n_threads = std::max(2, std::min(8, int(std::thread::hardware_concurrency()) - 1));
+	if (whisper_full(ctx, p, pcm, int(n)) != 0)
+		return out;
+	static const QRegularExpression labels(R"(^\[.*\]$|^\(.*\)$|^\*.*\*$)");
+	for (int i = 0; i < whisper_full_n_segments(ctx); ++i) {
+		const QString w = fixSpelling(QString::fromUtf8(whisper_full_get_segment_text(ctx, i)).trimmed());
+		if (w.isEmpty() || labels.match(w).hasMatch())
+			continue;
+		// Times in hundredths of a second.
+		out.push_back({whisper_full_get_segment_t0(ctx, i) * 10, whisper_full_get_segment_t1(ctx, i) * 10, w});
+	}
+#else
+	Q_UNUSED(pcm);
+	Q_UNUSED(n);
+#endif
+	return out;
 }
 
 QString Transcriber::transcribeFile(const QString &wavPath)

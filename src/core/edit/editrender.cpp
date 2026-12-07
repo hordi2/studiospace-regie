@@ -1,4 +1,5 @@
 #include "editrender.h"
+#include "editai.h"
 #include "mediareader.h"
 #include "core/cinelut.h"
 #include <QColor>
@@ -133,6 +134,7 @@ QSharedPointer<GradeLut> lutFor(const Grade &g)
 	}
 	auto lut = QSharedPointer<GradeLut>::create();
 	const int N = GradeLut::N;
+	const bool curvesOn = g.hasCurves();
 	lut->d.resize(N * N * N * 3);
 	parallelRows(N, [&](int b0, int b1) {
 		for (int bi = b0; bi < b1; ++bi)
@@ -150,6 +152,15 @@ QSharedPointer<GradeLut> lutFor(const Grade &g)
 						r += (lr - r) * a;
 						gg += (lg - gg) * a;
 						b += (lb - b) * a;
+					}
+					// Shot match, then custom curves (display space).
+					r = r * g.matchGain[0] + g.matchLift[0];
+					gg = gg * g.matchGain[1] + g.matchLift[1];
+					b = b * g.matchGain[2] + g.matchLift[2];
+					if (curvesOn) {
+						r = curveAt(g.curves[1], curveAt(g.curves[0], r));
+						gg = curveAt(g.curves[2], curveAt(g.curves[0], gg));
+						b = curveAt(g.curves[3], curveAt(g.curves[0], b));
 					}
 					float *o = &lut->d[((bi * N + gi) * N + ri) * 3];
 					o[0] = float(clamp01(r));
@@ -457,6 +468,32 @@ void Renderer::applyGrade(QImage &img, const Grade &g)
 	gradePass(img, lut.data(), fin ? &f : nullptr);
 }
 
+Renderer::Stats Renderer::stats(const QImage &src)
+{
+	Stats st;
+	if (src.isNull())
+		return st;
+	const QImage img = src.scaled(std::min(src.width(), 320), std::min(src.height(), 180), Qt::IgnoreAspectRatio, Qt::FastTransformation)
+				   .convertToFormat(QImage::Format_RGB32);
+	double s1[3] = {0, 0, 0}, s2[3] = {0, 0, 0};
+	const int n = img.width() * img.height();
+	for (int y = 0; y < img.height(); ++y) {
+		const QRgb *l = reinterpret_cast<const QRgb *>(img.constScanLine(y));
+		for (int x = 0; x < img.width(); ++x) {
+			const double v[3] = {qRed(l[x]) / 255.0, qGreen(l[x]) / 255.0, qBlue(l[x]) / 255.0};
+			for (int c = 0; c < 3; ++c) {
+				s1[c] += v[c];
+				s2[c] += v[c] * v[c];
+			}
+		}
+	}
+	for (int c = 0; c < 3; ++c) {
+		st.mean[c] = s1[c] / std::max(1, n);
+		st.sd[c] = std::sqrt(std::max(0.0, s2[c] / std::max(1, n) - st.mean[c] * st.mean[c]));
+	}
+	return st;
+}
+
 QImage Renderer::blurred(const QImage &img, double radius)
 {
 	if (radius < 0.8)
@@ -467,6 +504,140 @@ QImage Renderer::blurred(const QImage &img, double radius)
 	QImage s = img.scaled(small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 	s = s.scaled(std::max(1, small.width() / 2) * 2 > 1 ? small : small, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 	return s.scaled(img.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation).convertToFormat(img.format());
+}
+
+static void rgbToHsl(float r, float g, float b, float &h, float &s, float &l)
+{
+	const float mx = std::max({r, g, b}), mn = std::min({r, g, b});
+	l = (mx + mn) / 2;
+	const float d = mx - mn;
+	if (d < 1e-5f) {
+		h = 0;
+		s = 0;
+		return;
+	}
+	s = l > 0.5f ? d / (2 - mx - mn) : d / (mx + mn);
+	if (mx == r)
+		h = (g - b) / d + (g < b ? 6 : 0);
+	else if (mx == g)
+		h = (b - r) / d + 2;
+	else
+		h = (r - g) / d + 4;
+	h *= 60;
+}
+
+QImage Renderer::keyMatte(QImage &img, const ChromaKey &k)
+{
+	if (img.format() != QImage::Format_RGB32)
+		img = img.convertToFormat(QImage::Format_RGB32);
+	const QColor kc(k.color);
+	auto cbcr = [](double r, double g, double b, double &cb, double &cr) {
+		cb = -0.1146 * r - 0.3854 * g + 0.5 * b;
+		cr = 0.5 * r - 0.4542 * g - 0.0458 * b;
+	};
+	double kcb, kcr;
+	cbcr(kc.redF(), kc.greenF(), kc.blueF(), kcb, kcr);
+	const bool greenScreen = kc.green() >= kc.blue();
+	QImage a(img.size(), QImage::Format_Grayscale8);
+	(void)img.bits();
+	parallelRows(img.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *l = reinterpret_cast<QRgb *>(img.scanLine(y));
+			uchar *al = a.scanLine(y);
+			for (int x = 0; x < img.width(); ++x) {
+				double r = qRed(l[x]) / 255.0, g = qGreen(l[x]) / 255.0, b = qBlue(l[x]) / 255.0;
+				double cb, cr;
+				cbcr(r, g, b, cb, cr);
+				const double av = k.alphaAt(cb, cr, kcb, kcr);
+				al[x] = uchar(std::lround(av * 255));
+				// Spill: the screen's colour reflected on the person is brought back.
+				if (k.spill > 0) {
+					if (greenScreen) {
+						const double lim = std::max(r, b);
+						if (g > lim)
+							g -= (g - lim) * k.spill;
+					} else {
+						const double lim = std::max(r, g);
+						if (b > lim)
+							b -= (b - lim) * k.spill;
+					}
+					l[x] = qRgb(int(r * 255 + 0.5), int(g * 255 + 0.5), int(b * 255 + 0.5));
+				}
+			}
+		}
+	});
+	return a;
+}
+
+QImage Renderer::withAlpha(const QImage &src, const QImage &alpha)
+{
+	QImage out = src.convertToFormat(QImage::Format_ARGB32);
+	const QImage a = alpha.size() == out.size() ? alpha : alpha.scaled(out.size());
+	parallelRows(out.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *l = reinterpret_cast<QRgb *>(out.scanLine(y));
+			const uchar *al = a.constScanLine(y);
+			for (int x = 0; x < out.width(); ++x)
+				l[x] = qRgba(qRed(l[x]), qGreen(l[x]), qBlue(l[x]), al[x]);
+		}
+	});
+	return out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
+void Renderer::applyQualifier(QImage &img, const Qualifier &q, bool showMask)
+{
+	if (!q.on)
+		return;
+	if (img.format() != QImage::Format_RGB32 && img.format() != QImage::Format_ARGB32_Premultiplied)
+		img = img.convertToFormat(QImage::Format_RGB32);
+	const float gain = float(std::pow(2.0, q.exposure * 1.2));
+	const float sat = float(1 + q.saturation);
+	const float warm = float(q.warmth * 0.10);
+	const float shift = float(q.hueShift * 60);
+	const float ch = std::cos(qDegreesToRadians(shift)), sh = std::sin(qDegreesToRadians(shift));
+	// Hue rotation as a matrix (keeps luma), worked out once.
+	const float k = 1.f / 3, sq = std::sqrt(k);
+	const float m[3][3] = {{ch + (1 - ch) * k, k * (1 - ch) - sq * sh, k * (1 - ch) + sq * sh},
+			       {k * (1 - ch) + sq * sh, ch + k * (1 - ch), k * (1 - ch) - sq * sh},
+			       {k * (1 - ch) - sq * sh, k * (1 - ch) + sq * sh, ch + k * (1 - ch)}};
+	(void)img.bits();
+	parallelRows(img.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *line = reinterpret_cast<QRgb *>(img.scanLine(y));
+			for (int x = 0; x < img.width(); ++x) {
+				QRgb &p = line[x];
+				const float r = qRed(p) / 255.f, g = qGreen(p) / 255.f, b = qBlue(p) / 255.f;
+				float h, s, l;
+				rgbToHsl(r, g, b, h, s, l);
+				const float a = float(q.maskAt(h, s, l));
+				if (showMask) {
+					// DaVinci's highlight: the picked colours stay, the rest goes grey.
+					const float yv = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+					const float gy = 0.25f + yv * 0.35f;
+					p = qRgba(int((gy + (r - gy) * a) * 255), int((gy + (g - gy) * a) * 255), int((gy + (b - gy) * a) * 255), qAlpha(p));
+					continue;
+				}
+				if (a <= 0.002f)
+					continue;
+				float o[3] = {r * gain, g * gain, b * gain};
+				if (std::abs(shift) > 0.01f) {
+					const float t[3] = {o[0], o[1], o[2]};
+					for (int i = 0; i < 3; ++i)
+						o[i] = m[i][0] * t[0] + m[i][1] * t[1] + m[i][2] * t[2];
+				}
+				const float yv = 0.2126f * o[0] + 0.7152f * o[1] + 0.0722f * o[2];
+				for (float &v : o)
+					v = yv + (v - yv) * sat;
+				o[0] += warm;
+				o[2] -= warm;
+				const float in[3] = {r, g, b};
+				int out[3];
+				for (int i = 0; i < 3; ++i)
+					out[i] = int(std::clamp(in[i] + (o[i] - in[i]) * a, 0.f, 1.f) * 255 + 0.5f);
+				p = qRgba(out[0], out[1], out[2], qAlpha(p));
+			}
+		}
+	});
 }
 
 void Renderer::applyWindow(QImage &img, const Window &w, bool showMask)
@@ -805,7 +976,7 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 	}
 	if (img.isNull())
 		return img;
-	Window win = c.window;
+	Window win = c.window.at(ms - c.start);
 	if (!alreadyCut)
 		crop &= img.rect();
 	else
@@ -821,14 +992,49 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 			img = img.copy(crop);
 	}
 	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
+	QImage alpha;
+	if (c.key.on)
+		alpha = keyMatte(img, c.key); // on the camera's own colours, spill removed
 	applyGrade(img, c.grade);
+	applyQualifier(img, c.qualifier);
 	applyWindow(img, win);
+	applyEffects(img, c.effects, qint64(ms));
+	if (!alpha.isNull())
+		img = withAlpha(img, alpha);
+	return img;
+}
+
+QImage Renderer::nestedPicture(const Project &p, const Clip &c, double ms, int w, int h)
+{
+	if (m_depth > 6) // a loop that slipped through
+		return {};
+	const Project inner = p.withTimeline(c.sequence);
+	if (inner.timelineId != c.sequence)
+		return {};
+	++m_depth;
+	const double src = std::clamp(c.sourceAt(ms), 0.0, double(std::max<qint64>(0, inner.duration() - 1)));
+	QImage img = render(inner, qint64(src), w, h);
+	--m_depth;
+	// The nested clip is graded like any other (a grade on the whole sequence).
+	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
+	applyGrade(img, c.grade);
+	applyQualifier(img, c.qualifier);
+	applyWindow(img, c.window.at(ms - c.start));
 	applyEffects(img, c.effects, qint64(ms));
 	return img;
 }
 
 QImage Renderer::clipFrame(const Project &p, const Clip &c, qint64 ms, int w, int h, bool graded)
 {
+	if (c.kind == "sequence") {
+		if (graded)
+			return nestedPicture(p, c, ms, w, h);
+		Clip raw = c;
+		raw.grade = Grade();
+		raw.window = Window();
+		raw.effects.clear();
+		return nestedPicture(p, raw, ms, w, h);
+	}
 	if (c.kind != "media")
 		return generated(p, c, ms, w, h);
 	if (graded)
@@ -846,20 +1052,22 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 	const double len = c.length();
 	const double local = ms - c.start;
 	// Transform: start → end (eased) when animated.
-	Transform xf = c.xf;
-	if (c.animated) {
-		const double k = easeInOut(local / std::max(1.0, len));
-		xf.x += (c.xfEnd.x - c.xf.x) * k;
-		xf.y += (c.xfEnd.y - c.xf.y) * k;
-		xf.scale += (c.xfEnd.scale - c.xf.scale) * k;
-		xf.rotation += (c.xfEnd.rotation - c.xf.rotation) * k;
-		xf.opacity += (c.xfEnd.opacity - c.xf.opacity) * k;
-	}
+	Transform xf = c.transformAt(local); // key frames, or start → end
 	AnimState st;
 	if (!c.animIn.isEmpty() && local < c.animInMs)
 		animate(st, c.animIn, local / std::max<qint64>(1, c.animInMs), true);
 	if (!c.animOut.isEmpty() && len - local < c.animOutMs)
 		animate(st, c.animOut, (len - local) / std::max<qint64>(1, c.animOutMs), false);
+	if (c.stab.on && !c.stab.path.isEmpty()) {
+		// The measured shake, cancelled; the zoom hides the borders that move.
+		// The shake is enlarged by the zoom too, so is its correction.
+		const Stabilize::Point sp = c.stab.at(local);
+		const double z = std::clamp(c.stab.zoom, 1.0, 1.4);
+		st.dx += sp.dx * z;
+		st.dy += sp.dy * z;
+		st.rot += sp.rot;
+		st.scale *= z;
+	}
 	for (const Effect &e : c.effects)
 		if (e.id == "tremblement" && e.amount > 0) {
 			const double t = ms / 1000.0;
@@ -896,6 +1104,10 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 				crop = vis;
 		}
 		pic = sourcePicture(p, c, ms, ipw, iph, crop);
+	} else if (c.kind == "sequence") {
+		pw = w * scale;
+		ph = h * scale;
+		pic = nestedPicture(p, c, ms, std::max(2, int(std::lround(pw))), std::max(2, int(std::lround(ph))));
 	} else {
 		pic = generated(p, c, ms, w, h);
 		pw = w * scale;
@@ -962,12 +1174,118 @@ Renderer::Layer Renderer::trackLayer(const Project &p, int track, double ms, int
 	return {};
 }
 
+// Animated subtitles (word timings): "karaoke" lights the words as they are
+// said, "surligne" moves a pill under the word said, "pop" shows 2-3 big
+// words at a time, the word said growing in the charte's light blue.
+static void drawAnimatedSubtitle(QPainter &pa, const SubLine &s, qint64 ms, int w, int h, const QString &style)
+{
+	const bool tall = h > w;
+	const double base = std::min(w, h);
+	const bool pop = style == "pop";
+	// The word being said (the last one started), -1 before the first.
+	int cur = -1;
+	for (int i = 0; i < s.words.size(); ++i)
+		if (s.words[i].a <= ms)
+			cur = i;
+	int from = 0, to = int(s.words.size()) - 1;
+	if (pop) { // groups of three
+		const int g = std::max(0, cur) / 3;
+		from = g * 3;
+		to = std::min(to, from + 2);
+	}
+	const QFont f = font(defaultFamily(), base * (pop ? (tall ? 0.085 : 0.07) : (tall ? 0.058 : 0.046)),
+			     pop ? QFont::Black : QFont::Bold);
+	const QFontMetricsF fm(f);
+	const double space = fm.horizontalAdvance(' ') * (pop ? 1.1 : 1.0);
+	const double maxW = w * (tall ? 0.84 : 0.78);
+	// Lay the words out on lines.
+	struct Item {
+		QString text;
+		double x, y, wd;
+		int index;
+	};
+	QVector<Item> items;
+	double x = 0, y = 0, lineW = 0;
+	QVector<double> lineWidths;
+	QVector<int> lineStart = {0};
+	for (int i = from; i <= to; ++i) {
+		const QString t = pop ? s.words[i].text.toUpper() : s.words[i].text;
+		const double ink = fm.horizontalAdvance(t);
+		const double wd = pop ? ink * 1.3 : ink; // room for the word to grow without touching its neighbours
+		if (x > 0 && x + wd > maxW) {
+			lineWidths << lineW;
+			lineStart << int(items.size());
+			x = 0;
+			y += fm.height() * 1.08;
+		}
+		items.push_back({t, x + (wd - ink) / 2, y, ink, i});
+		x += wd + space;
+		lineW = x - space;
+	}
+	lineWidths << lineW;
+	const double blockH = y + fm.height();
+	const double bottom = h * (tall ? (pop ? 0.70 : 0.78) : 0.90);
+	const double top = bottom - blockH;
+	// Centre each line.
+	for (int l = 0; l < lineStart.size(); ++l) {
+		const int end = l + 1 < lineStart.size() ? lineStart[l + 1] : int(items.size());
+		const double off = (w - lineWidths[l]) / 2;
+		for (int k = lineStart[l]; k < end; ++k)
+			items[k].x += off;
+	}
+	// The group arrives: a short rise and fade.
+	double enter = 1;
+	if (pop && from < s.words.size())
+		enter = std::clamp((ms - s.words[from].a) / 140.0, 0.0, 1.0);
+	pa.save();
+	pa.setOpacity(0.25 + 0.75 * enter);
+	pa.translate(0, (1 - enter) * base * 0.02);
+	const QColor accent(126, 166, 255);
+	for (const Item &it : std::as_const(items)) {
+		const bool said = it.index <= cur;
+		const bool now = it.index == cur;
+		const double baseline = top + it.y + fm.ascent();
+		if (style == "surligne" && now) {
+			QPainterPath pill;
+			pill.addRoundedRect(QRectF(it.x - base * 0.012, top + it.y - base * 0.004, it.wd + base * 0.024,
+						   fm.height() + base * 0.008),
+					    base * 0.014, base * 0.014);
+			pa.fillPath(pill, QColor(42, 91, 215));
+		}
+		double sc = 1;
+		if (pop && now)
+			sc = 1.0 + 0.22 * (1 - std::clamp((ms - s.words[it.index].a) / 180.0, 0.0, 1.0)) + 0.06;
+		QPainterPath tp;
+		tp.addText(0, 0, f, it.text);
+		QTransform tr;
+		tr.translate(it.x + it.wd / 2, baseline - fm.ascent() / 2.6);
+		tr.scale(sc, sc);
+		tr.translate(-it.wd / 2, fm.ascent() / 2.6);
+		tp = tr.map(tp);
+		pa.setPen(QPen(QColor(0, 0, 0, 210), base * (pop ? 0.011 : 0.007), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		pa.setBrush(Qt::NoBrush);
+		if (style != "surligne" || !now)
+			pa.drawPath(tp);
+		QColor fill = Qt::white;
+		if (style == "karaoke")
+			fill = said ? QColor(Qt::white) : QColor(255, 255, 255, 120);
+		else if (pop && now)
+			fill = accent;
+		pa.fillPath(tp, fill);
+	}
+	pa.restore();
+}
+
 QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 {
 	QImage canvas(w, h, QImage::Format_RGB32);
 	canvas.fill(Qt::black);
 	bool first = true;
-	for (int t = 0; t < kVideoTracks; ++t) {
+	int tracks = p.videoTracks;
+	for (const Clip &c : p.clips)
+		if (isVideoTrack(c.track))
+			tracks = std::max(tracks, c.track + 1);
+	for (int t = 0; t < tracks; ++t) {
 		Layer l = trackLayer(p, t, double(ms), w, h);
 		if (l.img.isNull())
 			continue;
@@ -981,8 +1299,8 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 		}
 		first = false;
 	}
-	// Burned subtitles.
-	if (p.burnSubtitles) {
+	// Burned subtitles (once, on the outer timeline).
+	if (p.burnSubtitles && m_depth == 0) {
 		for (const SubLine &s : p.subtitles) {
 			if (ms < s.a || ms >= s.b || s.text.trimmed().isEmpty())
 				continue;
@@ -990,8 +1308,15 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 			QPainter pa(&canvas);
 			pa.setRenderHint(QPainter::Antialiasing);
 			pa.setRenderHint(QPainter::TextAntialiasing);
+			if (animatedSubtitleStyle(p.subtitleStyle)) {
+				SubLine line = s;
+				if (line.words.isEmpty()) // lines without timings: share the line out
+					line.words = wordsFromLines({SubLine{s.a, s.b, s.text, {}}});
+				drawAnimatedSubtitle(pa, line, ms, w, h, p.subtitleStyle);
+				continue;
+			}
 			const double base = std::min(w, h);
-			const QFont f = font(defaultFamily(), base * 0.045, QFont::DemiBold);
+			const QFont f = font(defaultFamily(), base * (h > w ? 0.055 : 0.045), QFont::DemiBold);
 			pa.setFont(f);
 			const QRectF box(w * 0.08, 0, w * 0.84, h);
 			QRectF br = pa.boundingRect(box, Qt::AlignHCenter | Qt::TextWordWrap, s.text);
@@ -1514,20 +1839,30 @@ AudioReader *AudioMix::reader(const QString &clipId, const QString &path)
 	return p;
 }
 
+float AudioMix::trackPeak(int track) const
+{
+	const int i = track - kA1;
+	return i >= 0 && i < int(m_peak.size()) ? m_peak[i].load(std::memory_order_relaxed) : 0.f;
+}
+
 void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 {
 	std::fill(out, out + frames * 2, 0.f);
 	std::vector<float> tmp(frames * 2);
 	const double frameMs = 1000.0 / 48000.0;
 	const double endMs = startMs + frames * frameMs;
+	// A jump (seek, new play) starts the filters afresh.
+	if (std::abs(startMs - m_nextMs) > 30) {
+		for (auto &f : m_clipFx)
+			f.second->reset();
+		for (auto &f : m_trackFx)
+			f.second->reset();
+		m_voiceEnv = 0, m_duck = 1;
+	}
+	m_nextMs = qint64(std::llround(endMs));
+	std::map<int, std::vector<float>> bus;
 	for (const Clip &c : p.clips) {
-		if (!isAudioTrack(c.track) || c.muted || c.volume <= 0 || c.end() <= startMs || c.start >= endMs)
-			continue;
-		const Media *m = p.mediaById(c.mediaId);
-		if (!m || m->kind == Media::Image)
-			continue;
-		AudioReader *r = reader(c.id, m->path);
-		if (!r)
+		if (!isAudioTrack(c.track) || c.muted || (c.volume <= 0 && c.keys.isEmpty()) || c.end() <= startMs || c.start >= endMs)
 			continue;
 		// Part of this block the clip covers.
 		const int f0 = std::max(0, int(std::ceil((c.start - startMs) / frameMs)));
@@ -1536,24 +1871,130 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 			continue;
 		const double t0 = startMs + f0 * frameMs;
 		const double src = c.sourceAt(t0);
-		r->read(src, f1 - f0, c.speed, c.reverse, tmp.data());
+		if (c.kind == "sequence") {
+			// A nested timeline: its own mix, at its own time.
+			if (m_depth > 6)
+				continue;
+			const Project inner = p.withTimeline(c.sequence);
+			if (inner.timelineId != c.sequence)
+				continue;
+			auto &mx = m_nested[c.id];
+			if (!mx)
+				mx = std::make_unique<AudioMix>();
+			mx->m_depth = m_depth + 1;
+			mx->mix(inner, qint64(std::llround(src)), f1 - f0, tmp.data());
+		} else {
+			const Media *m = p.mediaById(c.mediaId);
+			if (!m || m->kind == Media::Image)
+				continue;
+			AudioReader *r = reader(c.id, m->path);
+			if (!r)
+				continue;
+			r->read(src, f1 - f0, c.speed, c.reverse, tmp.data());
+		}
+		if (!c.fx.isNeutral()) {
+			auto &fx = m_clipFx[c.id];
+			if (!fx)
+				fx = std::make_unique<FxChain>();
+			fx->process(c.fx, tmp.data(), f1 - f0);
+		}
+		std::vector<float> &b = bus[c.track];
+		if (b.empty())
+			b.assign(frames * 2, 0.f);
 		const double len = c.length();
 		for (int i = 0; i < f1 - f0; ++i) {
 			const double local = t0 + i * frameMs - c.start;
-			double g = c.volume;
+			double g = c.keys.isEmpty() ? c.volume : c.volumeAt(local);
 			if (c.fadeIn > 0 && local < c.fadeIn)
 				g *= local / c.fadeIn;
 			if (c.fadeOut > 0 && len - local < c.fadeOut)
 				g *= std::max(0.0, (len - local) / c.fadeOut);
-			out[(f0 + i) * 2] += float(tmp[i * 2] * g);
-			out[(f0 + i) * 2 + 1] += float(tmp[i * 2 + 1] * g);
+			b[(f0 + i) * 2] += float(tmp[i * 2] * g);
+			b[(f0 + i) * 2 + 1] += float(tmp[i * 2 + 1] * g);
 		}
 	}
-	// Soft limiter: no harsh clipping when tracks add up.
-	for (int i = 0; i < frames * 2; ++i) {
-		const float v = out[i];
-		out[i] = std::abs(v) < 0.9f ? v : std::copysign(0.9f + 0.1f * std::tanh((std::abs(v) - 0.9f) / 0.1f), v);
+	if (m_depth > 0) {
+		// Inside a nested timeline: the plain sum; the outer mixer does the rest.
+		for (const auto &kv : bus)
+			for (int i = 0; i < frames * 2; ++i)
+				out[i] += kv.second[i];
+		return;
 	}
+	// Tracks: voice cleaning, fader, pan, mute and solo.
+	bool anySolo = false;
+	for (auto it = p.mixer.cbegin(); it != p.mixer.cend(); ++it)
+		anySolo |= it.value().solo;
+	for (auto &pk : m_peak)
+		pk.store(0.f, std::memory_order_relaxed);
+	std::vector<float> voice(frames, 0.f);
+	bool hasMusic = false;
+	for (auto &kv : bus) {
+		const int t = kv.first;
+		std::vector<float> &b = kv.second;
+		const TrackMix tm = p.trackMix(t);
+		if (tm.mute || (anySolo && !tm.solo)) {
+			std::fill(b.begin(), b.end(), 0.f);
+			continue;
+		}
+		if (!tm.fx.isNeutral()) {
+			auto &fx = m_trackFx[t];
+			if (!fx)
+				fx = std::make_unique<FxChain>();
+			fx->process(tm.fx, b.data(), frames);
+		}
+		const double g = dbToGain(std::clamp(tm.gainDb, -60.0, 12.0)) * (tm.gainDb <= -60 ? 0 : 1);
+		const double a = (std::clamp(tm.pan, -1.0, 1.0) + 1) * M_PI / 4;
+		const float gl = float(g * std::cos(a) * M_SQRT2), gr = float(g * std::sin(a) * M_SQRT2);
+		float pk = 0;
+		const bool isVoice = p.trackRole(t) == "voix";
+		hasMusic |= p.trackRole(t) == "musique";
+		for (int i = 0; i < frames; ++i) {
+			b[i * 2] *= gl;
+			b[i * 2 + 1] *= gr;
+			const float m = std::max(std::abs(b[i * 2]), std::abs(b[i * 2 + 1]));
+			pk = std::max(pk, m);
+			if (isVoice)
+				voice[i] = std::max(voice[i], m);
+		}
+		const int idx = t - kA1;
+		if (idx >= 0 && idx < int(m_peak.size()))
+			m_peak[idx].store(pk, std::memory_order_relaxed);
+	}
+	// Ducking: the music bows down while someone speaks.
+	const bool duck = p.master.duck && hasMusic;
+	const double duckTo = dbToGain(std::clamp(p.master.duckDb, -30.0, 0.0));
+	const double vA = std::exp(-1.0 / (48.0 * 5)), vR = std::exp(-1.0 / (48.0 * 120));
+	const double dDown = std::exp(-1.0 / (48.0 * 120)), dUp = std::exp(-1.0 / (48.0 * 400));
+	std::vector<float> duckG(frames, 1.f);
+	if (duck)
+		for (int i = 0; i < frames; ++i) {
+			const double v = voice[i];
+			m_voiceEnv = v > m_voiceEnv ? vA * m_voiceEnv + (1 - vA) * v : vR * m_voiceEnv + (1 - vR) * v;
+			const double want = m_voiceEnv > 0.02 ? duckTo : 1.0;
+			m_duck = want < m_duck ? dDown * m_duck + (1 - dDown) * want : dUp * m_duck + (1 - dUp) * want;
+			duckG[i] = float(m_duck);
+		}
+	m_duckOut.store(float(m_duck), std::memory_order_relaxed);
+	for (auto &kv : bus) {
+		const bool music = duck && p.trackRole(kv.first) == "musique";
+		for (int i = 0; i < frames; ++i) {
+			const float g = music ? duckG[i] : 1.f;
+			out[i * 2] += kv.second[i * 2] * g;
+			out[i * 2 + 1] += kv.second[i * 2 + 1] * g;
+		}
+	}
+	// Master: loudness gain, then a soft limiter (no harsh clipping).
+	const float mg = float(dbToGain(std::clamp(p.master.gainDb, -30.0, 30.0)));
+	float mp[2] = {0, 0};
+	for (int i = 0; i < frames * 2; ++i) {
+		float v = out[i] * mg;
+		if (m_limiter && std::abs(v) >= 0.9f)
+			v = std::copysign(0.9f + 0.1f * std::tanh((std::abs(v) - 0.9f) / 0.1f), v);
+		out[i] = v;
+		mp[i & 1] = std::max(mp[i & 1], std::abs(v));
+	}
+	m_masterPeak[0].store(mp[0], std::memory_order_relaxed);
+	m_masterPeak[1].store(mp[1], std::memory_order_relaxed);
 }
 
 } // namespace edit

@@ -71,7 +71,7 @@ void ViewerWorker::work()
 		}
 		QImage img;
 		const Clip *c = clip.isEmpty() ? nullptr : p.clipById(clip);
-		if (mode == 0 || !c || c->kind != "media") {
+		if (mode == 0 || !c || (c->kind != "media" && c->kind != "sequence")) {
 			img = m_renderer->render(p, ms, size.width(), size.height());
 		} else {
 			const Media *m = p.mediaById(c->mediaId);
@@ -83,10 +83,16 @@ void ViewerWorker::work()
 				img = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), false);
 			} else if (mode == 3) {
 				Clip shown = *c;
-				const Window w = shown.window;
+				const Window w = shown.window.at(at - c->start);
 				shown.window = Window();
 				img = m_renderer->clipFrame(p, shown, at, s.width(), s.height(), true);
 				Renderer::applyWindow(img, w, true);
+			} else if (mode == 5) { // qualifier: the picked colours only
+				Clip shown = *c;
+				const Qualifier q = shown.qualifier;
+				shown.qualifier = Qualifier();
+				img = m_renderer->clipFrame(p, shown, at, s.width(), s.height(), true);
+				Renderer::applyQualifier(img, q, true);
 			} else if (mode == 4) { // split: before | after
 				QImage a = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), false);
 				QImage b = m_renderer->clipFrame(p, *c, at, s.width(), s.height(), true);
@@ -164,6 +170,12 @@ void StudioViewer::paintEvent(QPaintEvent *)
 
 void StudioViewer::mousePressEvent(QMouseEvent *e)
 {
+	if (m_picking) {
+		const QRectF r = pictureRect();
+		if (r.contains(e->position()))
+			emit picked(QPointF((e->position().x() - r.left()) / r.width(), (e->position().y() - r.top()) / r.height()));
+		return;
+	}
 	if (!m_window || !m_window->active())
 		return;
 	const QRectF r = pictureRect();
@@ -217,32 +229,55 @@ StudioTimeline::StudioTimeline(StudioMontage *owner, QWidget *parent) : QWidget(
 {
 	setAcceptDrops(true);
 	setMouseTracking(true);
-	setMinimumHeight(220);
+	setMinimumHeight(90); // the page gives it what is left; tracks scroll when it is short
 	setFocusPolicy(Qt::ClickFocus);
+}
+
+QVector<int> StudioTimeline::trackOrder() const
+{
+	// V3, V2, V1 from the top, then A1, A2, A3 (as many as the project has).
+	const Project &pr = m_o->project();
+	QVector<int> order;
+	for (int t = pr.videoTracks - 1; t >= 0; --t)
+		order << t;
+	for (int t = 0; t < pr.audioTracks; ++t)
+		order << kA1 + t;
+	return order;
 }
 
 double StudioTimeline::trackHeight(int track) const
 {
-	const double avail = std::max(180.0, height() - kRuler - 8);
-	return isVideoTrack(track) ? avail * 0.6 / double(kVideoTracks) : avail * 0.4 / double(kAudioTracks);
+	const Project &pr = m_o->project();
+	const double avail = std::max(120.0, height() - kRuler - 8);
+	// Room shared like before (60 % pictures, 40 % sound), never thinner than 24 px.
+	return isVideoTrack(track) ? std::max(24.0, avail * 0.6 / std::max(3, pr.videoTracks))
+				   : std::max(22.0, avail * 0.4 / std::max(3, pr.audioTracks));
+}
+
+double StudioTimeline::contentHeight() const
+{
+	double h = 8;
+	for (int t : trackOrder())
+		h += trackHeight(t);
+	return h;
 }
 
 double StudioTimeline::yOfTrack(int track) const
 {
-	// V3, V2, V1 from the top, then A1, A2, A3.
-	double y = kRuler + 2;
-	const int order[kTracks] = {2, 1, 0, 3, 4, 5};
-	for (int i = 0; i < kTracks; ++i) {
-		if (order[i] == track)
-			return y + (i >= kVideoTracks ? 6 : 0);
-		y += trackHeight(order[i]);
+	double y = kRuler + 2 - m_vscroll;
+	for (int t : trackOrder()) {
+		if (t == track)
+			return y + (isAudioTrack(t) ? 6 : 0);
+		y += trackHeight(t);
 	}
 	return y;
 }
 
 int StudioTimeline::trackAtY(double y) const
 {
-	for (int t = 0; t < kTracks; ++t)
+	if (y < kRuler)
+		return -1;
+	for (int t : trackOrder())
 		if (y >= yOfTrack(t) && y < yOfTrack(t) + trackHeight(t))
 			return t;
 	return -1;
@@ -278,6 +313,8 @@ void StudioTimeline::ensureVisible(qint64 ms)
 
 qint64 StudioTimeline::snap(qint64 ms, const QString &ignoreLink) const
 {
+	if (!m_magnet)
+		return ms;
 	const double tol = 8 / m_pxPerMs;
 	qint64 best = ms;
 	double bestD = tol;
@@ -290,6 +327,12 @@ qint64 StudioTimeline::snap(qint64 ms, const QString &ignoreLink) const
 	};
 	consider(0);
 	consider(m_o->playhead());
+	for (const Repere &r : m_o->project().reperes)
+		consider(r.ms);
+	if (m_o->markIn() >= 0)
+		consider(m_o->markIn());
+	if (m_o->markOut() >= 0)
+		consider(m_o->markOut());
 	for (const Clip &c : m_o->project().clips) {
 		if (!ignoreLink.isEmpty() && (c.id == ignoreLink || c.link == ignoreLink))
 			continue;
@@ -346,15 +389,60 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		p.setPen(QColor("#8A95C9"));
 		p.drawText(QPointF(x + 3, 14), tc(s * 1000, pr.fps).left(5));
 	}
-	// Tracks.
-	for (int t = 0; t < kTracks; ++t) {
+	// Markers of the live: ★ moment (gold), ✂ cut (red, the passage between two ✂ shaded), chapter (blue).
+	{
+		QVector<qint64> cuts;
+		for (const Repere &r : pr.reperes)
+			if (r.kind == "couper")
+				cuts << r.ms;
+		std::sort(cuts.begin(), cuts.end());
+		for (int i = 0; i + 1 < cuts.size(); i += 2) {
+			const double x0 = std::max<double>(kHead, xAt(cuts[i])), x1 = xAt(cuts[i + 1]);
+			if (x1 > kHead && x0 < width())
+				p.fillRect(QRectF(x0, kRuler, x1 - x0, height() - kRuler), QColor(255, 61, 87, 34));
+		}
+		p.setFont(QFont("DM Sans", 8, QFont::DemiBold));
+		for (const Repere &r : pr.reperes) {
+			const double x = xAt(r.ms);
+			if (x < kHead || x > width())
+				continue;
+			const QColor col = r.kind == "moment" ? QColor("#FFC24B") : r.kind == "couper" ? QColor("#FF3D57")
+												 : QColor("#7EA6FF");
+			p.setPen(QPen(col, 1, Qt::DashLine));
+			p.drawLine(QPointF(x, kRuler), QPointF(x, height()));
+			QPainterPath flag;
+			flag.moveTo(x, 2);
+			flag.lineTo(x + 9, 2);
+			flag.lineTo(x + 9, 12);
+			flag.lineTo(x, 16);
+			flag.closeSubpath();
+			p.fillPath(flag, col);
+			const QString label = r.kind == "moment" ? QStringLiteral("★") : r.kind == "couper" ? QStringLiteral("✂")
+													  : r.title;
+			if (!label.isEmpty()) {
+				p.setPen(col);
+				p.drawText(QPointF(x + 12, kRuler - 4), label.left(28));
+			}
+		}
+	}
+	// Tracks (they scroll under the ruler when there are many).
+	if (!m_vscrollUser) {
+		// Until the user scrolls, V1 and A1 (where most of the work is) stay in view.
+		const double v1Bottom = yOfTrack(0) + m_vscroll + trackHeight(0);
+		const double a1Bottom = yOfTrack(kA1) + m_vscroll + trackHeight(kA1);
+		m_vscroll = std::max(0.0, std::min(v1Bottom - kRuler - 10, a1Bottom - height() + 4));
+	}
+	m_vscroll = std::clamp(m_vscroll, 0.0, std::max(0.0, contentHeight() - (height() - kRuler)));
+	p.save();
+	p.setClipRect(QRectF(0, kRuler, width(), height() - kRuler));
+	for (int t : trackOrder()) {
 		const double y = yOfTrack(t), h = trackHeight(t);
 		p.fillRect(QRectF(kHead, y, width() - kHead, h - 2), t % 2 ? QColor("#0a1030") : QColor("#0c1338"));
 		p.fillRect(QRectF(0, y, kHead - 2, h - 2), QColor("#111a45"));
 		p.setPen(isVideoTrack(t) ? QColor("#7EA6FF") : QColor("#22C55E"));
 		p.setFont(QFont("Sora", 10, QFont::DemiBold));
 		p.drawText(QRectF(0, y, kHead - 2, h - 2), Qt::AlignCenter,
-			   isVideoTrack(t) ? QString("V%1").arg(t + 1) : QString("A%1").arg(t - kVideoTracks + 1));
+			   trackName(t));
 	}
 	// Clips.
 	p.setFont(QFont("DM Sans", 8, QFont::DemiBold));
@@ -374,6 +462,8 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			a = QColor("#7a4b00"), b = QColor("#d48a00");
 		else if (c.kind == "couleur")
 			a = QColor("#334155"), b = QColor("#64748b");
+		else if (c.kind == "sequence")
+			a = QColor("#0b5c63"), b = QColor("#14a3a8");
 		else
 			a = QColor("#0f2f8a"), b = QColor("#1A5BFF");
 		QLinearGradient g(r.topLeft(), r.bottomLeft());
@@ -410,7 +500,11 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		}
 		// Label.
 		QString label;
-		if (c.kind == "media") {
+		if (c.kind == "sequence") {
+			label = QStringLiteral("⧉ ") + pr.timelineNameOf(c.sequence);
+		} else if (c.kind == "media" && c.multicam) {
+			label = QStringLiteral("▣ ") + (c.mediaId == pr.programMedia ? T("Programme") : pr.angleName(c.mediaId));
+		} else if (c.kind == "media") {
 			const Media *m = pr.mediaById(c.mediaId);
 			label = m ? m->name() : QString();
 		} else {
@@ -435,16 +529,68 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 			p.setPen(QPen(QColor("#1A5BFF"), 1.2));
 			p.drawLine(tr.bottomLeft(), tr.topRight());
 		}
+		// Key frames: diamonds at the bottom of the clip; on sound, the
+		// volume line between them (as in DaVinci and Fairlight).
+		if (!c.keys.isEmpty() && r.width() > 6) {
+			p.save();
+			p.setClipPath(path);
+			if (isAudioTrack(c.track)) {
+				QPainterPath vl;
+				bool first = true;
+				const double step = std::max(2.0, r.width() / 200);
+				for (double x = r.left(); x <= r.right(); x += step) {
+					const double local = (x - xAt(c.start)) / std::max(1e-9, xAt(c.start + 1000) - xAt(c.start)) * 1000;
+					const double vy = r.bottom() - 3 - std::clamp(c.volumeAt(local) / 2.0, 0.0, 1.0) * (h - 6);
+					if (first)
+						vl.moveTo(x, vy), first = false;
+					else
+						vl.lineTo(x, vy);
+				}
+				p.setPen(QPen(QColor("#FFD60A"), 1.4));
+				p.setBrush(Qt::NoBrush);
+				p.drawPath(vl);
+			}
+			for (const Keyframe &k : c.keys) {
+				if (isAudioTrack(c.track) && k.volume < 0)
+					continue;
+				const double kx = xAt(c.start + k.t);
+				const double ky = isAudioTrack(c.track) ? r.bottom() - 3 - std::clamp(k.volume / 2.0, 0.0, 1.0) * (h - 6) : r.bottom() - 7;
+				QPainterPath d;
+				d.moveTo(kx, ky - 5);
+				d.lineTo(kx + 5, ky);
+				d.lineTo(kx, ky + 5);
+				d.lineTo(kx - 5, ky);
+				d.closeSubpath();
+				p.fillPath(d, QColor("#FFD60A"));
+				p.setPen(QPen(QColor("#0D1846"), 1));
+				p.drawPath(d);
+			}
+			p.restore();
+		}
 		if (c.id == m_o->selected()) {
 			p.setPen(QPen(QColor("#FFD60A"), 2));
 			p.setBrush(Qt::NoBrush);
 			p.drawRoundedRect(r.adjusted(1, 1, -1, -1), 5, 5);
 		}
 	}
+	p.restore();
 	// Drop indicator.
 	if (m_dropTrack >= 0 && m_dropMs >= 0) {
 		const double x = xAt(m_dropMs);
 		p.fillRect(QRectF(x - 1, yOfTrack(m_dropTrack), 3, trackHeight(m_dropTrack)), QColor("#FFD60A"));
+	}
+	// In / Out marks (three-point editing): a light band on the ruler.
+	if (m_o->markIn() >= 0 || m_o->markOut() >= 0) {
+		const qint64 a = m_o->markIn() >= 0 ? m_o->markIn() : 0;
+		const qint64 b = m_o->markOut() >= 0 ? m_o->markOut() : std::max(a, m_o->project().duration());
+		const double xa = std::max(kHead, xAt(a)), xb = xAt(b);
+		if (xb > xa)
+			p.fillRect(QRectF(xa, 0, xb - xa, kRuler), QColor(255, 214, 10, 60));
+		p.setPen(QPen(QColor("#FFD60A"), 2));
+		if (m_o->markIn() >= 0 && xAt(a) >= kHead)
+			p.drawLine(QPointF(xAt(a), 0), QPointF(xAt(a), kRuler));
+		if (m_o->markOut() >= 0 && xb >= kHead)
+			p.drawLine(QPointF(xb, 0), QPointF(xb, kRuler));
 	}
 	// Playhead.
 	const double px = xAt(m_o->playhead());
@@ -489,6 +635,27 @@ void StudioTimeline::mousePressEvent(QMouseEvent *e)
 	m_dragClip = c.id;
 	m_dragMode = edge < 0 ? 3 : edge > 0 ? 4 : 2;
 	m_dragOffset = msAt(pos.x()) - c.start;
+	m_pressMs = msAt(pos.x());
+	if (m_trim) {
+		const bool alt = e->modifiers() & Qt::AltModifier;
+		if (edge != 0 && alt) {
+			// Roll the cut: always handled from the clip after the cut.
+			m_dragMode = 5;
+			if (edge > 0) {
+				const int n = m_o->project().nextOnTrack(i);
+				if (n < 0)
+					m_dragMode = 7;
+				else
+					m_dragClip = m_o->project().clips[n].id;
+			} else if (m_o->project().previousOnTrack(i) < 0) {
+				m_dragMode = 6;
+			}
+		} else if (edge != 0) {
+			m_dragMode = edge < 0 ? 6 : 7;
+		} else {
+			m_dragMode = alt ? 9 : 8;
+		}
+	}
 }
 
 void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
@@ -497,7 +664,9 @@ void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
 	if (!(e->buttons() & Qt::LeftButton)) {
 		int edge = 0;
 		const int i = m_blade ? -1 : clipAt(pos, &edge);
-		setCursor(m_blade ? Qt::IBeamCursor : (i >= 0 && edge != 0) ? Qt::SizeHorCursor : Qt::ArrowCursor);
+		setCursor(m_blade ? Qt::IBeamCursor
+				  : (i >= 0 && edge != 0) ? (m_trim ? Qt::SplitHCursor : Qt::SizeHorCursor)
+				  : (m_trim && i >= 0) ? Qt::SizeAllCursor : Qt::ArrowCursor);
 		return;
 	}
 	if (m_dragMode == 1) {
@@ -512,6 +681,26 @@ void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
 	if (!c)
 		return;
 	const QString link = c->link.isEmpty() ? c->id : c->link;
+	if (m_dragMode >= 5) {
+		const qint64 at = snap(msAt(pos.x()), link);
+		const qint64 d = msAt(pos.x()) - m_pressMs;
+		if (m_dragMode == 5)
+			pr.roll(m_dragClip, at);
+		else if (m_dragMode == 6)
+			pr.ripple(m_dragClip, true, at);
+		else if (m_dragMode == 7)
+			pr.ripple(m_dragClip, false, at);
+		else if (m_dragMode == 8)
+			pr.slip(m_dragClip, -qint64(d * c->speed)); // drag right: earlier part of the media
+		else
+			pr.slide(m_dragClip, d);
+		if (m_dragMode == 8)
+			if (const Clip *k = pr.clipById(m_dragClip))
+				m_o->setPlayhead(k->start); // shows the new first frame
+		m_o->changed(false);
+		update();
+		return;
+	}
 	if (m_dragMode == 2) {
 		qint64 ns = std::max<qint64>(0, msAt(pos.x()) - m_dragOffset);
 		const qint64 len = c->length();
@@ -571,6 +760,10 @@ void StudioTimeline::mouseReleaseEvent(QMouseEvent *)
 void StudioTimeline::mouseDoubleClickEvent(QMouseEvent *e)
 {
 	const int i = clipAt(e->position());
+	if (i >= 0 && m_o->project().clips[i].kind == "sequence") {
+		m_o->openTimeline(m_o->project().clips[i].sequence); // inside the nested timeline
+		return;
+	}
 	if (i >= 0)
 		m_o->setPlayhead(m_o->project().clips[i].start);
 }
@@ -580,6 +773,13 @@ void StudioTimeline::wheelEvent(QWheelEvent *e)
 	const int d = e->angleDelta().y() != 0 ? e->angleDelta().y() : e->angleDelta().x();
 	if (e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)) {
 		zoomBy(d > 0 ? 1.25 : 0.8);
+		return;
+	}
+	// Over the track names, or with Shift: up and down through the tracks.
+	if ((e->position().x() < kHead || (e->modifiers() & Qt::ShiftModifier)) && contentHeight() > height() - kRuler) {
+		m_vscroll = std::clamp(m_vscroll - d * 0.5, 0.0, contentHeight() - (height() - kRuler));
+		m_vscrollUser = true;
+		update();
 		return;
 	}
 	m_scroll = std::max<qint64>(0, m_scroll - qint64(d / m_pxPerMs * 0.6));

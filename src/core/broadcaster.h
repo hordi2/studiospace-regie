@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <obs.h>
 #include <QElapsedTimer>
 #include <QMap>
@@ -105,6 +106,11 @@ public:
 	void setRecordTracks(uint32_t mask) { m_recordTracks = mask | 1u; }
 	uint32_t recordTracks() const { return m_recordTracks; }
 	void setRecordVertical(bool on) { m_recordVertical = on; }
+	// For the per-camera files (IsoRecorder): the recording's sound encoder,
+	// and an H.264 encoder at recording quality on any picture.
+	obs_encoder_t *recordAudioEncoder() const { return m_recAenc; }
+	obs_encoder_t *recordVideoEncoder() const { return m_recVenc; }
+	obs_encoder_t *createRecordVideoEncoder(const QString &name, video_t *video, int kbps) const;
 
 	// Moments forts ----------------------------------------------------------
 	// While live or recording, the last seconds are kept in memory; saveMoment()
@@ -114,6 +120,9 @@ public:
 	bool saveMoment();
 	int momentSeconds() const { return m_momentSec; }
 	void setMomentSeconds(int s) { m_momentSec = s; }
+	// Seconds kept after the ★ too (the clip is written that much later).
+	int momentAfter() const { return m_momentAfter; }
+	void setMomentAfter(int s) { m_momentAfter = std::clamp(s, 0, 30); }
 	QString momentsFolder() const;
 
 	bool save(const QString &path) const;
@@ -164,6 +173,7 @@ private:
 	obs_encoder_t *m_trackAenc[6] = {};
 	obs_output_t *m_replay = nullptr, *m_replayV = nullptr;
 	int m_momentSec = 30;
+	int m_momentAfter = 0;
 	QString m_videoEncoderId; // HEVC 10-bit when the programme is HDR
 	QString m_avcId;          // H.264: vertical, WebRTC and SDR copies
 	bool m_hdr = false;

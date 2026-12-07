@@ -1,5 +1,10 @@
 #include "habillagestyles.h"
 #include "ui/i18n.h"
+#include "edit/mediareader.h"
+#include "edit/editproject.h"
+#include <QFileInfo>
+#include <QMutex>
+#include <memory>
 #include <QFontMetricsF>
 #include <QHash>
 #include <QJsonObject>
@@ -440,6 +445,42 @@ QImage persoImage(const QString &file)
 }
 } // namespace
 
+bool isVideoFile(const QString &file)
+{
+	static const QStringList ext = {"mp4", "mov", "m4v", "webm", "mkv", "avi"};
+	return ext.contains(QFileInfo(file).suffix().toLower());
+}
+
+QImage videoFrame(const QString &file, int w, int h)
+{
+	if (!isVideoFile(file) || w < 2 || h < 2)
+		return QImage();
+	struct Loop {
+		edit::VideoReader reader;
+		qint64 durationMs = 0;
+		QSize size;
+	};
+	static QMutex mx;
+	static QHash<QString, std::shared_ptr<Loop>> loops;
+	QMutexLocker lock(&mx);
+	std::shared_ptr<Loop> &l = loops[file];
+	if (!l) {
+		l = std::make_shared<Loop>();
+		edit::Media m;
+		if (!edit::probe(file, m) || !l->reader.open(file))
+			return QImage();
+		l->durationMs = std::max<qint64>(500, m.durationMs);
+		l->size = QSize(m.width, m.height);
+	}
+	if (!l->reader.isOpen() || l->size.isEmpty())
+		return QImage();
+	// Fit inside w×h keeping its shape, no bigger than the file.
+	const double k = std::min({double(w) / l->size.width(), double(h) / l->size.height(), 1.0});
+	const int fw = std::max(2, int(l->size.width() * k)) & ~1, fh = std::max(2, int(l->size.height() * k)) & ~1;
+	const double ms = std::fmod(std::max(0.0, g_clock) * 1000.0, double(l->durationMs - 40));
+	return l->reader.frameAt(ms, fw, fh);
+}
+
 void setClock(double seconds) { g_clock = seconds; }
 double clock() { return g_clock; }
 void setPhase(double a) { g_phase = std::clamp(a, 0.0, 1.0); }
@@ -486,8 +527,10 @@ void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool ac
 		g.setColorAt(1, pick(Role::Fill2, kBlue));
 		p.setBrush(g);
 		p.drawPath(path);
-	} else if (fond == "image") {
-		const QImage img = persoImage(g_perso->image);
+	} else if (fond == "image" || fond == "video") {
+		const QRectF br = path.boundingRect();
+		const QImage img = fond == "video" ? videoFrame(g_perso->image, int(br.width() * 1.6), int(br.height() * 1.6))
+						   : persoImage(g_perso->image);
 		const QRectF r = path.boundingRect();
 		p.setClipPath(path, Qt::IntersectClip);
 		if (img.isNull()) {
@@ -498,7 +541,7 @@ void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool ac
 			const QSizeF sz(img.width() * k, img.height() * k);
 			p.setRenderHint(QPainter::SmoothPixmapTransform);
 			p.drawImage(QRectF(r.center() - QPointF(sz.width() / 2, sz.height() / 2), sz), img);
-			p.fillRect(r, QColor(0, 0, 0, 90)); // keeps the text readable
+			p.fillRect(r, QColor(0, 0, 0, fond == "video" ? 140 : 90)); // keeps the text readable (more on moving pictures)
 		}
 	} else {
 		p.setBrush(def);
@@ -1167,6 +1210,14 @@ QVector<Choice> nameStyles()
 QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, double H, double s, double inset,
 		 const QPixmap &ribbon)
 {
+	// The team's colours (Personnaliser) replace the charter's, colour by colour.
+	using hdraw::Role;
+	const QColor kNight = hdraw::pick(Role::Fill, hdraw::kNight);
+	const QColor kNightLight = hdraw::pick(Role::Fill2, hdraw::kNightLight);
+	const QColor kBlue = hdraw::pick(Role::Accent, hdraw::kBlue);
+	const QColor kRed = hdraw::pick(Role::Accent2, hdraw::kRed);
+	const QColor kSky = hdraw::pick(Role::Light, hdraw::kSky);
+	const QColor kTextW = hdraw::pick(Role::Text, QColor(Qt::white));
 	const QString name = g.title.isEmpty() ? QString("Nom") : g.title;
 	const double base = H - 140 * s - inset; // bottom of the graphic
 	if (style == "carte") {
@@ -1183,14 +1234,14 @@ QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, 
 		p->drawRoundedRect(box, 22 * s, 22 * s);
 		p->setBrush(kBlue);
 		p->drawRoundedRect(QRectF(box.left() + 22 * s, box.top() + 26 * s, 8 * s, h - 52 * s), 4 * s, 4 * s);
-		p->setPen(Qt::white);
+		p->setPen(kTextW);
 		p->setFont(nf);
 		p->drawText(QRectF(box.left() + 54 * s, box.top() + 26 * s, w, QFontMetricsF(nf).height()), Qt::AlignLeft | Qt::AlignVCenter, name);
 		p->setPen(kSky);
 		p->setFont(rf);
 		p->drawText(QRectF(box.left() + 54 * s, box.top() + 30 * s + QFontMetricsF(nf).height(), w, QFontMetricsF(rf).height()),
 			    Qt::AlignLeft | Qt::AlignVCenter, g.text);
-		sticker(*p, QPointF(box.right() - 30 * s, box.top() - 4 * s), g.tag, kRed, Qt::white, s, -5);
+		sticker(*p, QPointF(box.right() - 30 * s, box.top() - 4 * s), g.tag, kRed, kTextW, s, -5);
 		return box;
 	}
 	if (style == "bande") {
@@ -1213,15 +1264,15 @@ QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, 
 		p->drawPath(path);
 		p->setBrush(kRed);
 		p->drawRect(QRectF(0, box.top(), 18 * s, h));
-		p->setPen(Qt::white);
+		p->setPen(kTextW);
 		p->setFont(nf);
 		const double nh = QFontMetricsF(nf).height();
 		const double top = box.top() + (h - nh - (g.text.isEmpty() ? 0 : QFontMetricsF(rf).height())) / 2;
 		p->drawText(QRectF(70 * s, top, nw + 20 * s, nh), Qt::AlignLeft | Qt::AlignVCenter, name);
-		p->setPen(withAlpha(Qt::white, 0.85));
+		p->setPen(withAlpha(kTextW, 0.85));
 		p->setFont(rf);
 		p->drawText(QRectF(70 * s, top + nh, nw + 20 * s, QFontMetricsF(rf).height()), Qt::AlignLeft | Qt::AlignVCenter, g.text);
-		sticker(*p, QPointF(w - 40 * s, box.top() - 4 * s), g.tag, Qt::white, kBlue, s, -5);
+		sticker(*p, QPointF(w - 40 * s, box.top() - 4 * s), g.tag, kTextW, kBlue, s, -5);
 		return box;
 	}
 	if (style == "centre") {
@@ -1246,7 +1297,7 @@ QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, 
 		}
 		p->setBrush(kBlue);
 		p->drawRoundedRect(pill, pillH / 2, pillH / 2);
-		p->setPen(Qt::white);
+		p->setPen(kTextW);
 		p->setFont(nf);
 		p->drawText(pill, Qt::AlignCenter, name);
 		sticker(*p, QPointF(pill.right() - 20 * s, pill.top() - 4 * s), g.tag, kSky, kNight, s, -5);
@@ -1273,7 +1324,7 @@ QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, 
 		p->setFont(nf);
 		p->setPen(QColor(0, 0, 0, 170));
 		p->drawText(QRectF(box.left() + 3 * s, box.top() + 4 * s, nw + 10 * s, nh), Qt::AlignLeft | Qt::AlignVCenter, name);
-		p->setPen(Qt::white);
+		p->setPen(kTextW);
 		p->drawText(QRectF(box.left(), box.top(), nw + 10 * s, nh), Qt::AlignLeft | Qt::AlignVCenter, name);
 		p->setPen(Qt::NoPen);
 		p->setBrush(kBlue);
@@ -1313,11 +1364,11 @@ QRectF paintName(QPainter *p, const QString &style, const Graphic &g, double W, 
 	p->setBrush(kBlue);
 	p->drawRoundedRect(pill, pillH / 2, pillH / 2);
 	const QRectF circle(pill.left() + pad, pill.top() + pad, icon, icon);
-	p->setBrush(Qt::white);
+	p->setBrush(kTextW);
 	p->drawEllipse(circle);
 	if (!ribbon.isNull())
 		p->drawPixmap(circle.adjusted(12 * s, 12 * s, -12 * s, -12 * s).toRect(), ribbon);
-	p->setPen(Qt::white);
+	p->setPen(kTextW);
 	p->setFont(nameF);
 	p->drawText(QRectF(circle.right() + 22 * s, pill.top(), nw + 10 * s, pillH), Qt::AlignLeft | Qt::AlignVCenter, name);
 	sticker(*p, QPointF(pill.right() - 36 * s, pill.top() - 4 * s), g.tag, kSky, kNight, s, -5);
@@ -1443,13 +1494,20 @@ double tickerHeight(const QString &style, double s) { return tickerLook(style).h
 
 void paintTicker(QPainter &p, const QString &style, const Graphic &g, double W, double H, double s, double e, double t)
 {
-	const TickerLook &L = tickerLook(style);
+	TickerLook L = tickerLook(style);
+	L.band = hdraw::pick(hdraw::Role::Fill, L.band);
+	L.text = hdraw::pick(hdraw::Role::Text, L.text);
+	L.chipBg = hdraw::pick(hdraw::Role::Accent, L.chipBg);
+	L.chipFg = hdraw::pick(hdraw::Role::Light, L.chipFg);
 	p.setOpacity(1);
 	const double bh = L.h * s;
 	const QRectF band = L.top ? QRectF(0, -bh * (1 - e), W, bh) : QRectF(0, H - bh * e, W, bh);
 	p.setPen(Qt::NoPen);
-	p.setBrush(L.band);
-	p.drawRect(band);
+	{
+		QPainterPath bandPath;
+		bandPath.addRect(band);
+		hdraw::fillShape(p, bandPath, L.band);
+	}
 	const QString label = (g.title.isEmpty() ? QString("Info") : g.title).toUpper();
 	const double fs = L.h >= 80 ? 1.2 : L.h < 50 ? 0.85 : 1.0;
 	const QFont lf = font("Sora", 22 * s * fs, QFont::Bold, 2 * s);

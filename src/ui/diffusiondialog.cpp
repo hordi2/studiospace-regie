@@ -1,4 +1,5 @@
 #include "diffusiondialog.h"
+#include "core/appsettings.h"
 #include "i18n.h"
 #include "core/broadcaster.h"
 #include "core/nettest.h"
@@ -246,6 +247,13 @@ QLabel#error { color: #FF3D57; }
 		recV->setChecked(m_b->recordVertical());
 	});
 	rv->addWidget(recV);
+	// Each camera in its own file too, for the editing studio (multicam).
+	auto *recIso = new QCheckBox(T("Enregistrer aussi chaque caméra séparément (montage multicam)"));
+	recIso->setToolTip(T("Un fichier par caméra, plus le journal des plans passés à l'antenne : le studio de montage refait le direct et vous pouvez changer d'angle après."));
+	recIso->setChecked(appsettings::get("montage/iso", true).toBool());
+	connect(recIso, &QCheckBox::toggled, this, [](bool c) { appsettings::set("montage/iso", c); });
+	connect(m_b, &Broadcaster::stateChanged, recIso, [this, recIso] { recIso->setEnabled(!m_b->recording()); });
+	rv->addWidget(recIso);
 
 	rv->addStretch();
 	m_summary = lbl("", "muted");
