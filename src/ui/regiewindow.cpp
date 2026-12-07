@@ -1,4 +1,7 @@
 #include "regiewindow.h"
+#include "reperesdialog.h"
+#include "core/edit/editbridge.h"
+#include <functional>
 #include <QFile>
 #include <QJsonObject>
 #include <QJsonDocument>
@@ -22,6 +25,7 @@
 #include "core/autodirector.h"
 #include "core/transcriber.h"
 #include "core/moments.h"
+#include "core/appsettings.h"
 #include "habillagedialog.h"
 #include "modesdialog.h"
 #include "multiview.h"
@@ -155,7 +159,10 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	connect(studio, &Studio::markerAdded, this, [this](const Marker &m) {
 		const QString t = QTime(0, 0).addMSecs(int(m.msFromStart)).toString("hh:mm:ss");
 		m_markerInfo->setText(QString(T("%1 à %2 · %3 repère(s)"))
-					      .arg(m.kind == Marker::Highlight ? "Moment fort" : "À couper", t)
+					      .arg(m.kind == Marker::Highlight ? T("Moment fort")
+						   : m.kind == Marker::Cut     ? T("À couper")
+									       : m.title,
+						   t)
 					      .arg(m_studio->markers().size()));
 	});
 	const auto countMoments = [this] {
@@ -165,6 +172,8 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	connect(m_moments, &Moments::changed, this, countMoments);
 	countMoments();
 	connect(m_broadcaster, &Broadcaster::momentFileSaved, this, [this](const QString &, bool vertical) {
+		if (!vertical)
+			collectLines();
 		if (!vertical && !m_moments->list().isEmpty())
 			m_markerInfo->setText(QString(T("★ « %1 » est prêt à poster (touche E)."))
 						      .arg(m_moments->list().first().title));
@@ -177,6 +186,11 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	connect(m_transcriber, &Transcriber::partial, this, [this](const QString &t) { showSubtitle(t, false); });
 	connect(m_transcriber, &Transcriber::line, this, [this](const QString &t) {
 		showSubtitle(t, true);
+		// Kept a few minutes, for the subtitles of the clips.
+		const qint64 now = m_studio->sessionMs();
+		m_spoken.push_back({now, t.simplified()});
+		while (!m_spoken.isEmpty() && now - m_spoken.first().first > 240000)
+			m_spoken.removeFirst();
 		if (m_transcriber->captions())
 			m_broadcaster->sendCaption(t); // CC on the platforms
 	});
@@ -205,7 +219,14 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		if (!m_recFile.isEmpty())
 			writeMarkers();
 	});
+	connect(studio, &Studio::markersChanged, this, [this] {
+		if (!m_recFile.isEmpty())
+			writeMarkers();
+	});
 	refreshTitles();
+	auto *applause = new QTimer(this);
+	connect(applause, &QTimer::timeout, this, &RegieWindow::detectApplause);
+	applause->start(100);
 
 	connect(studio, &Studio::transitionChanged, this, [this] {
 		for (const auto &kb : m_kindButtons)
@@ -578,8 +599,19 @@ QWidget *RegieWindow::buildDirectorPanel()
 	cutm->setToolTip(T("Raccourci : X. Marque un passage à retirer au montage."));
 	connect(hi, &QPushButton::clicked, this, &RegieWindow::highlight);
 	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
+	auto *chap = new QPushButton(T("▣  Chapitre"));
+	chap->setObjectName("markerAlt");
+	chap->setToolTip(T("Raccourci : N. Début d'un chapitre (chapitres YouTube, montage)."));
+	connect(chap, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Chapter); });
+	auto *list = new QPushButton(T("Repères"));
+	list->setObjectName("markerAlt");
+	list->setCursor(Qt::PointingHandCursor);
+	list->setToolTip(T("Tous les repères du direct, à nommer (touche G)."));
+	connect(list, &QPushButton::clicked, this, &RegieWindow::openReperes);
 	row->addWidget(hi);
 	row->addWidget(cutm);
+	row->addWidget(chap);
+	row->addWidget(list);
 	m_momentsButton = new QPushButton(T("Extraits"));
 	m_momentsButton->setObjectName("markerAlt");
 	m_momentsButton->setCursor(Qt::PointingHandCursor);
@@ -955,17 +987,81 @@ void RegieWindow::openVertical()
 	dlg.exec();
 }
 
-void RegieWindow::highlight()
+void RegieWindow::highlight(bool automatic)
 {
-	m_studio->addMarker(Marker::Highlight);
+	m_studio->addMarker(Marker::Highlight, automatic ? T("Applaudissements") : QString());
+	const qint64 now = m_studio->sessionMs();
+	m_lastMomentMs = now;
 	if (m_broadcaster->momentsReady()) {
+		const int before = m_broadcaster->momentSeconds(), after = m_broadcaster->momentAfter();
 		m_moments->begin(m_engine->grabProgram(false).scaled(480, 270, Qt::KeepAspectRatio, Qt::SmoothTransformation),
-				 m_broadcaster->momentsFolder(), m_broadcaster->momentSeconds());
-		m_broadcaster->saveMoment();
-		m_markerInfo->setText(QString(T("★ Extrait des %1 dernières secondes en cours d'écriture…"))
-					      .arg(m_broadcaster->momentSeconds()));
+				 m_broadcaster->momentsFolder(), before + after, automatic);
+		m_moments->setSpan(0, now - before * 1000, now + after * 1000);
+		if (after > 0) {
+			// The memory keeps running: write the clip once the seconds after the ★ are in.
+			QTimer::singleShot(after * 1000, this, [this] {
+				if (m_broadcaster->momentsReady())
+					m_broadcaster->saveMoment();
+			});
+			m_markerInfo->setText(QString(T("★ Extrait : %1 s avant et %2 s après, écrit dans %2 s…")).arg(before).arg(after));
+		} else {
+			m_broadcaster->saveMoment();
+			m_markerInfo->setText(QString(T("★ Extrait des %1 dernières secondes en cours d'écriture…")).arg(before));
+		}
 	} else {
 		m_markerInfo->setText(T("Repère posé. Pour un extrait vidéo, lancez le direct ou l'enregistrement."));
+	}
+}
+
+void RegieWindow::detectApplause()
+{
+	// Two averages of the programme sound: a short one (half a second) and a
+	// long one (the room, about twenty seconds). Applause, cheers or a choir
+	// that rises make the short one jump well above the long one.
+	const double db = std::clamp(double(m_mixer->masterPeakDb()), -60.0, 0.0);
+	m_shortDb += (db - m_shortDb) * 0.2;
+	m_longDb += (db - m_longDb) * 0.006;
+	if (!appsettings::get("moments/auto", false).toBool() || !m_broadcaster->momentsReady()) {
+		m_loudSince = -1;
+		return;
+	}
+	const qint64 now = m_studio->sessionMs();
+	const bool loud = m_shortDb > -22 && m_shortDb > m_longDb + 7;
+	if (!loud) {
+		m_loudSince = -1;
+		return;
+	}
+	if (m_loudSince < 0)
+		m_loudSince = now;
+	// 1.5 s of burst, and not twice for the same applause (45 s apart).
+	if (now - m_loudSince >= 1500 && now - m_lastMomentMs > 45000) {
+		m_loudSince = -1;
+		highlight(true);
+	}
+}
+
+void RegieWindow::collectLines()
+{
+	const auto &list = m_moments->list();
+	for (int i = 0; i < list.size(); ++i) {
+		const Moment &m = list[i];
+		if (m.sessionFrom < 0 || !m.lines.isEmpty() || m.path.isEmpty())
+			continue;
+		QVector<Moment::Line> lines;
+		qint64 prevEnd = m.sessionFrom;
+		for (const auto &sp : std::as_const(m_spoken)) {
+			// Each line arrives when spoken: about 0.4 s a word before it.
+			const int words = int(sp.second.split(' ', Qt::SkipEmptyParts).size());
+			const qint64 end = sp.first, start = std::max(prevEnd, end - 400 - words * 380);
+			prevEnd = end;
+			if (end <= m.sessionFrom || start >= m.sessionTo)
+				continue;
+			lines.push_back({std::max<qint64>(0, start - m.sessionFrom), std::min(end, m.sessionTo) - m.sessionFrom,
+					 sp.second});
+		}
+		if (!lines.isEmpty())
+			m_moments->setLines(i, lines);
+		break; // the newest clip only
 	}
 }
 
@@ -1011,14 +1107,28 @@ void RegieWindow::showSubtitle(const QString &text, bool final)
 void RegieWindow::writeMarkers()
 {
 	QJsonArray arr;
+	QVector<edit::Repere> chapters;
 	for (const Marker &m : m_studio->markers())
-		if (m.msFromStart >= m_recStartMs)
-			arr.append(QJsonObject{{"kind", m.kind == Marker::Highlight ? "moment" : "couper"},
+		if (m.msFromStart >= m_recStartMs) {
+			const QString kind = m.kind == Marker::Highlight ? "moment" : m.kind == Marker::Cut ? "couper" : "chapitre";
+			arr.append(QJsonObject{{"kind", kind},
 					       {"ms", double(m.msFromStart - m_recStartMs)},
-					       {"shot", m.shot}});
-	QFile f(QString(m_recFile).replace(".mkv", ".reperes.json"));
+					       {"shot", m.shot},
+					       {"titre", m.title}});
+			if (m.kind == Marker::Chapter)
+				chapters.push_back({m.msFromStart - m_recStartMs, kind, m.title});
+		}
+	const QFileInfo fi(m_recFile);
+	const QString base = fi.absolutePath() + "/" + fi.completeBaseName();
+	QFile f(base + ".reperes.json");
 	if (f.open(QIODevice::WriteOnly))
 		f.write(QJsonDocument(QJsonObject{{"reperes", arr}}).toJson());
+	// YouTube chapters, ready to paste in the description.
+	if (!chapters.isEmpty()) {
+		QFile c(base + T(".chapitres.txt"));
+		if (c.open(QIODevice::WriteOnly | QIODevice::Text))
+			c.write(edit::youtubeChapters(chapters).toUtf8() + "\n");
+	}
 }
 
 void RegieWindow::openGuests()
@@ -1143,7 +1253,58 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 
 void RegieWindow::openMontage()
 {
+	// A finished recording since the app started: offer to edit it.
+	const QString rec = m_broadcaster->recording() ? QString() : m_broadcaster->lastRecording();
+	if (!rec.isEmpty() && QFileInfo::exists(rec)) {
+		QMessageBox box(this);
+		box.setWindowTitle(T("Studio de montage"));
+		box.setText(QString(T("Ouvrir l'enregistrement « %1 » avec ses repères et ses sous-titres ?"))
+				    .arg(QFileInfo(rec).fileName()));
+		QPushButton *yes = box.addButton(T("Ouvrir l'enregistrement"), QMessageBox::AcceptRole);
+		box.addButton(T("Mon dernier projet"), QMessageBox::RejectRole);
+		box.exec();
+		if (box.clickedButton() == yes) {
+			openRecordingInMontage(rec);
+			return;
+		}
+	}
 	StudioMontage dlg(this);
+	dlg.exec();
+}
+
+void RegieWindow::openRecordingInMontage(const QString &rec)
+{
+	const QFileInfo fi(rec);
+	const QString project = fi.absolutePath() + "/" + fi.completeBaseName() + ".studiomontage";
+	if (!QFileInfo::exists(project)) {
+		QString err;
+		const edit::Project p = edit::fromRecording(rec, &err);
+		if (p.clips.isEmpty() || !p.save(project)) {
+			QMessageBox::warning(this, T("Studio de montage"),
+					     QString(T("L'enregistrement ne peut pas être ouvert : %1")).arg(err));
+			return;
+		}
+	} else {
+		// Already edited: keep the work, refresh the markers written since.
+		bool ok = false;
+		edit::Project p = edit::Project::load(project, &ok);
+		const edit::Project fresh = edit::fromRecording(rec);
+		if (ok && !fresh.reperes.isEmpty() && p.reperes.isEmpty()) {
+			p.reperes = fresh.reperes;
+			p.save(project);
+		}
+	}
+	StudioMontage dlg(this, project);
+	dlg.exec();
+}
+
+void RegieWindow::openReperes()
+{
+	const QString rec = m_broadcaster->recording() ? QString() : m_broadcaster->lastRecording();
+	std::function<void()> open;
+	if (!rec.isEmpty() && QFileInfo::exists(rec))
+		open = [this, rec] { openRecordingInMontage(rec); };
+	ReperesDialog dlg(m_studio, m_recFile.isEmpty() && rec.isEmpty() ? 0 : m_recStartMs, open, this);
 	dlg.exec();
 }
 
@@ -1215,6 +1376,10 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		dlg.exec();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
+	} else if (k == Qt::Key_N) {
+		m_studio->addMarker(Marker::Chapter);
+	} else if (k == Qt::Key_G) {
+		openReperes();
 	} else if (k == Qt::Key_A) {
 		openAddSource();
 	} else if (k == Qt::Key_C) {

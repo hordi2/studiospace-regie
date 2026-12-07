@@ -206,3 +206,92 @@ int runDemo(const QString &dir, const QStringList &files, int shortSide, const Q
 }
 
 } // namespace edit
+
+// --- Tests of the régie ↔ editor bridge -----------------------------------------------------
+#include "editbridge.h"
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+namespace edit {
+
+int runBridgeTest(const QString &dir, const QStringList &files)
+{
+	QDir().mkpath(dir);
+	if (files.isEmpty()) {
+		printf("--fond clip.mp4[,enregistrement.mkv]\n");
+		return 1;
+	}
+	// 1. A moment fort made ready to post, in the four formats.
+	PostOptions o;
+	o.title = "Le chœur se lève";
+	o.lines = {{300, 2600, "Levez-vous, on chante ensemble !"},
+		   {2700, 5200, "Que toute la salle se joigne à nous."},
+		   {5300, 8000, "Merci Seigneur pour ce moment."}};
+	for (const QString &fmt : {QStringLiteral("9:16"), QStringLiteral("1:1"), QStringLiteral("4:5"), QStringLiteral("16:9")}) {
+		o.format = fmt;
+		QString err;
+		const Project p = forPost(files[0], o, &err);
+		if (p.clips.isEmpty()) {
+			printf("forPost %s : %s\n", qPrintable(fmt), qPrintable(err));
+			return 1;
+		}
+		Renderer r;
+		const QString tag = QString(fmt).replace(':', '-');
+		for (qint64 ms : {1500LL, 3400LL, 6000LL})
+			r.render(p, ms, p.width, p.height).save(QString("%1/poster_%2_%3.jpg").arg(dir, tag).arg(ms), "JPG", 90);
+		printf("poster %s : %d x %d, %lld ms, %d clips\n", qPrintable(fmt), p.width, p.height, p.duration(),
+		       int(p.clips.size()));
+		if (fmt == "9:16") {
+			ExportSettings s;
+			s.path = dir + "/poster_9-16.mp4";
+			const ExportResult res = exportProject(p, s);
+			printf("export 9:16 %s en %.1f s (%.2fx temps réel, %s) %s\n", res.ok ? "ok" : "ÉCHEC", res.seconds,
+			       res.realtime, qPrintable(res.encoder), qPrintable(res.error));
+		}
+	}
+	// 2. A recording with its markers and subtitles.
+	const QString rec = files.size() > 1 ? files[1] : files[0];
+	const QFileInfo fi(rec);
+	const QString base = fi.absolutePath() + "/" + fi.completeBaseName();
+	QJsonArray marks;
+	marks.append(QJsonObject{{"kind", "chapitre"}, {"ms", 2000}, {"titre", "Accueil"}});
+	marks.append(QJsonObject{{"kind", "couper"}, {"ms", 4000}});
+	marks.append(QJsonObject{{"kind", "couper"}, {"ms", 6000}});
+	marks.append(QJsonObject{{"kind", "moment"}, {"ms", 7000}});
+	marks.append(QJsonObject{{"kind", "chapitre"}, {"ms", 15000}, {"titre", "Louange"}});
+	QFile f(base + ".reperes.json");
+	if (f.open(QIODevice::WriteOnly))
+		f.write(QJsonDocument(QJsonObject{{"reperes", marks}}).toJson());
+	f.close();
+	QFile srt(base + ".srt");
+	if (srt.open(QIODevice::WriteOnly))
+		srt.write("1\n00:00:01,000 --> 00:00:03,500\nBienvenue à tous\n\n2\n00:00:04,500 --> 00:00:05,500\nPassage raté\n\n"
+			  "3\n00:00:08,000 --> 00:00:10,000\nOn continue\n\n");
+	srt.close();
+	QString err;
+	Project p = fromRecording(rec, &err);
+	if (p.clips.isEmpty()) {
+		printf("fromRecording : %s\n", qPrintable(err));
+		return 1;
+	}
+	const qint64 before = p.duration();
+	printf("enregistrement : %d x %d, %lld ms, %d repères, %d sous-titres\n", p.width, p.height, before,
+	       int(p.reperes.size()), int(p.subtitles.size()));
+	printf("chapitres YouTube :\n%s\n", qPrintable(youtubeChapters(p.reperes, p.duration())));
+	const int n = removeCutPassages(p);
+	printf("passages retirés : %d, durée %lld -> %lld ms (attendu -2000)\n", n, before, p.duration());
+	for (const Clip &c : p.clips)
+		printf("  clip %s piste %d début %lld durée %lld\n", qPrintable(c.id), c.track, c.start, c.length());
+	for (const Repere &r : p.reperes)
+		printf("  repère %s %lld %s\n", qPrintable(r.kind), r.ms, qPrintable(r.title));
+	for (const SubLine &s : p.subtitles)
+		printf("  sous-titre %lld-%lld %s\n", s.a, s.b, qPrintable(s.text));
+	p.save(dir + "/enregistrement.studiomontage");
+	QFile::remove(base + ".reperes.json");
+	QFile::remove(base + ".srt");
+	return (n == 1 && before - p.duration() == 2000) ? 0 : 2;
+}
+
+} // namespace edit

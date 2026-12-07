@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <obs.h>
 #include <QElapsedTimer>
 #include <QMap>
@@ -114,6 +115,9 @@ public:
 	bool saveMoment();
 	int momentSeconds() const { return m_momentSec; }
 	void setMomentSeconds(int s) { m_momentSec = s; }
+	// Seconds kept after the ★ too (the clip is written that much later).
+	int momentAfter() const { return m_momentAfter; }
+	void setMomentAfter(int s) { m_momentAfter = std::clamp(s, 0, 30); }
 	QString momentsFolder() const;
 
 	bool save(const QString &path) const;
@@ -164,6 +168,7 @@ private:
 	obs_encoder_t *m_trackAenc[6] = {};
 	obs_output_t *m_replay = nullptr, *m_replayV = nullptr;
 	int m_momentSec = 30;
+	int m_momentAfter = 0;
 	QString m_videoEncoderId; // HEVC 10-bit when the programme is HDR
 	QString m_avcId;          // H.264: vertical, WebRTC and SDR copies
 	bool m_hdr = false;

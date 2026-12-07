@@ -346,6 +346,42 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		p.setPen(QColor("#8A95C9"));
 		p.drawText(QPointF(x + 3, 14), tc(s * 1000, pr.fps).left(5));
 	}
+	// Markers of the live: ★ moment (gold), ✂ cut (red, the passage between two ✂ shaded), chapter (blue).
+	{
+		QVector<qint64> cuts;
+		for (const Repere &r : pr.reperes)
+			if (r.kind == "couper")
+				cuts << r.ms;
+		std::sort(cuts.begin(), cuts.end());
+		for (int i = 0; i + 1 < cuts.size(); i += 2) {
+			const double x0 = std::max<double>(kHead, xAt(cuts[i])), x1 = xAt(cuts[i + 1]);
+			if (x1 > kHead && x0 < width())
+				p.fillRect(QRectF(x0, kRuler, x1 - x0, height() - kRuler), QColor(255, 61, 87, 34));
+		}
+		p.setFont(QFont("DM Sans", 8, QFont::DemiBold));
+		for (const Repere &r : pr.reperes) {
+			const double x = xAt(r.ms);
+			if (x < kHead || x > width())
+				continue;
+			const QColor col = r.kind == "moment" ? QColor("#FFC24B") : r.kind == "couper" ? QColor("#FF3D57")
+												 : QColor("#7EA6FF");
+			p.setPen(QPen(col, 1, Qt::DashLine));
+			p.drawLine(QPointF(x, kRuler), QPointF(x, height()));
+			QPainterPath flag;
+			flag.moveTo(x, 2);
+			flag.lineTo(x + 9, 2);
+			flag.lineTo(x + 9, 12);
+			flag.lineTo(x, 16);
+			flag.closeSubpath();
+			p.fillPath(flag, col);
+			const QString label = r.kind == "moment" ? QStringLiteral("★") : r.kind == "couper" ? QStringLiteral("✂")
+													  : r.title;
+			if (!label.isEmpty()) {
+				p.setPen(col);
+				p.drawText(QPointF(x + 12, kRuler - 4), label.left(28));
+			}
+		}
+	}
 	// Tracks.
 	for (int t = 0; t < kTracks; ++t) {
 		const double y = yOfTrack(t), h = trackHeight(t);

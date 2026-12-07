@@ -1,0 +1,41 @@
+#pragma once
+#include "editproject.h"
+
+// Bridges between the régie and the editing studio: a recording opens with
+// its markers and subtitles, a "moment fort" becomes a clip ready to post.
+namespace edit {
+
+// A recording of the régie (.mkv) as a project: the file on V1 + A1, the
+// markers of <rec>.reperes.json on the ruler, the subtitles of <rec>.srt.
+Project fromRecording(const QString &recording, QString *error = nullptr);
+
+// What a "prêt à poster" clip carries.
+struct PostOptions {
+	QString format = "9:16";   // "9:16", "1:1", "4:5", "16:9"
+	int shortSide = 1080;
+	QString title;             // shown on the first seconds ("" = none)
+	QString titleStyle = "pastille";
+	bool logo = true;          // StudioSpace logo in a corner
+	QString logoPath;          // "" = the app's logo
+	QVector<SubLine> lines;    // what was said, in ms of the clip
+	bool burnSubtitles = true;
+	QString look;              // cinelut id, "" = none
+};
+// A clip (MP4 of a moment fort) arranged for a social network.
+Project forPost(const QString &clip, const PostOptions &o, QString *error = nullptr);
+
+// Removes the passages framed by two ✂ markers on every track and closes the
+// gaps. Returns the number of passages removed.
+int removeCutPassages(Project &p);
+
+// "0:00 Début\n2:31 Chapitre 2…" for a YouTube description, from the chapter
+// markers (a "Début" chapter at 0:00 is added when missing, as YouTube asks).
+QString youtubeChapters(const QVector<Repere> &reperes, qint64 durationMs = 0);
+
+// Subtitles from an .srt file.
+QVector<SubLine> readSrt(const QString &path);
+
+// The app's logo as a file the editor can read (written once).
+QString logoFile();
+
+} // namespace edit

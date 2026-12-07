@@ -124,6 +124,14 @@ struct SubLine {
 	QString text;
 };
 
+// A marker set in the régie during the live (★ moment, ✂ cut, chapter), in
+// timeline ms. Two ✂ in a row frame a passage to remove.
+struct Repere {
+	qint64 ms = 0;
+	QString kind;  // "moment", "couper", "chapitre"
+	QString title;
+};
+
 struct Project {
 	QString name;
 	int width = 1920, height = 1080; // canvas = export picture
@@ -132,6 +140,7 @@ struct Project {
 	QVector<Media> media;
 	QVector<Clip> clips;
 	QVector<SubLine> subtitles;
+	QVector<Repere> reperes;
 	bool burnSubtitles = false;
 	QString subtitleStyle = "bandeau";
 

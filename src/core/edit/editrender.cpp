@@ -991,7 +991,7 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 			pa.setRenderHint(QPainter::Antialiasing);
 			pa.setRenderHint(QPainter::TextAntialiasing);
 			const double base = std::min(w, h);
-			const QFont f = font(defaultFamily(), base * 0.045, QFont::DemiBold);
+			const QFont f = font(defaultFamily(), base * (h > w ? 0.055 : 0.045), QFont::DemiBold);
 			pa.setFont(f);
 			const QRectF box(w * 0.08, 0, w * 0.84, h);
 			QRectF br = pa.boundingRect(box, Qt::AlignHCenter | Qt::TextWordWrap, s.text);

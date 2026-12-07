@@ -234,12 +234,33 @@ void Studio::setStinger(const QString &file, int cutPointMs)
 	setTransition(kStinger);
 }
 
-void Studio::addMarker(Marker::Kind kind)
+void Studio::addMarker(Marker::Kind kind, const QString &title)
 {
-	Marker m{kind, m_session.elapsed(),
-		 m_program >= 0 ? m_shots[m_program].name : QString()};
+	Marker m{kind, m_session.elapsed(), m_program >= 0 ? m_shots[m_program].name : QString(), title};
+	if (kind == Marker::Chapter && title.isEmpty()) {
+		int n = 1;
+		for (const Marker &o : m_markers)
+			n += o.kind == Marker::Chapter;
+		m.title = QString(T("Chapitre %1")).arg(n);
+	}
 	m_markers.push_back(m);
 	emit markerAdded(m);
+}
+
+void Studio::setMarkerTitle(int i, const QString &title)
+{
+	if (i < 0 || i >= m_markers.size())
+		return;
+	m_markers[i].title = title;
+	emit markersChanged();
+}
+
+void Studio::removeMarker(int i)
+{
+	if (i < 0 || i >= m_markers.size())
+		return;
+	m_markers.removeAt(i);
+	emit markersChanged();
 }
 
 void Studio::removeShot(int i)

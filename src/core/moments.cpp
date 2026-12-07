@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-void Moments::begin(const QImage &thumb, const QString &folder, int seconds)
+void Moments::begin(const QImage &thumb, const QString &folder, int seconds, bool automatic)
 {
 	Moment m;
 	m.when = QDateTime::currentDateTime();
@@ -15,7 +15,8 @@ void Moments::begin(const QImage &thumb, const QString &folder, int seconds)
 	for (const Moment &o : m_list)
 		if (o.when.date() == m.when.date())
 			++n;
-	m.title = QString(T("Moment fort %1")).arg(n);
+	m.title = automatic ? QString(T("Applaudissements %1")).arg(n) : QString(T("Moment fort %1")).arg(n);
+	m.automatic = automatic;
 	m.seconds = seconds;
 	if (!thumb.isNull()) {
 		QDir().mkpath(folder + "/.vignettes");
@@ -56,6 +57,22 @@ void Moments::setTitle(int i, const QString &title)
 	emit changed();
 }
 
+void Moments::setSpan(int i, qint64 from, qint64 to)
+{
+	if (i < 0 || i >= m_list.size())
+		return;
+	m_list[i].sessionFrom = from;
+	m_list[i].sessionTo = to;
+}
+
+void Moments::setLines(int i, const QVector<Moment::Line> &lines)
+{
+	if (i < 0 || i >= m_list.size())
+		return;
+	m_list[i].lines = lines;
+	emit changed();
+}
+
 void Moments::remove(int i)
 {
 	if (i < 0 || i >= m_list.size())
@@ -67,13 +84,19 @@ void Moments::remove(int i)
 bool Moments::save(const QString &path) const
 {
 	QJsonArray arr;
-	for (const Moment &m : m_list)
+	for (const Moment &m : m_list) {
+		QJsonArray said;
+		for (const Moment::Line &l : m.lines)
+			said.append(QJsonObject{{"a", l.a}, {"b", l.b}, {"texte", l.text}});
 		arr.append(QJsonObject{{"titre", m.title},
 				       {"quand", m.when.toString(Qt::ISODate)},
 				       {"fichier", m.path},
 				       {"vertical", m.vpath},
 				       {"vignette", m.thumb},
-				       {"secondes", m.seconds}});
+				       {"secondes", m.seconds},
+				       {"auto", m.automatic},
+				       {"paroles", said}});
+	}
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	QFile f(path);
 	if (!f.open(QIODevice::WriteOnly))
@@ -97,6 +120,11 @@ bool Moments::load(const QString &path)
 		m.vpath = o["vertical"].toString();
 		m.thumb = o["vignette"].toString();
 		m.seconds = o["secondes"].toInt(30);
+		m.automatic = o["auto"].toBool();
+		for (const QJsonValue &l : o["paroles"].toArray()) {
+			const QJsonObject j = l.toObject();
+			m.lines.push_back({j["a"].toInteger(), j["b"].toInteger(), j["texte"].toString()});
+		}
 		// A clip whose files were moved or deleted leaves the list.
 		if ((!m.path.isEmpty() && QFile::exists(m.path)) || (!m.vpath.isEmpty() && QFile::exists(m.vpath)))
 			m_list.push_back(m);

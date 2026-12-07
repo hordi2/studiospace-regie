@@ -426,6 +426,10 @@ QJsonObject Project::toJson() const
 	for (const SubLine &s : subtitles)
 		ss.append(QJsonObject{{"a", s.a}, {"b", s.b}, {"texte", s.text}});
 	o["sousTitres"] = ss;
+	QJsonArray rs;
+	for (const Repere &r : reperes)
+		rs.append(QJsonObject{{"ms", r.ms}, {"genre", r.kind}, {"titre", r.title}});
+	o["reperes"] = rs;
 	return o;
 }
 
@@ -517,6 +521,10 @@ Project Project::fromJson(const QJsonObject &o)
 	for (const QJsonValue &v : o["sousTitres"].toArray()) {
 		const QJsonObject j = v.toObject();
 		p.subtitles.push_back({j["a"].toInteger(), j["b"].toInteger(), j["texte"].toString()});
+	}
+	for (const QJsonValue &v : o["reperes"].toArray()) {
+		const QJsonObject j = v.toObject();
+		p.reperes.push_back({j["ms"].toInteger(), j["genre"].toString(), j["titre"].toString()});
 	}
 	return p;
 }

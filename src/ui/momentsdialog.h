@@ -17,6 +17,7 @@ protected:
 
 private:
 	void rebuild();
+	void openInEditor(int i);
 	Moments *m_moments;
 	Broadcaster *m_broadcaster;
 	QGridLayout *m_grid = nullptr;

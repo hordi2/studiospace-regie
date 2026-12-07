@@ -1,4 +1,8 @@
 #include "studiomontage.h"
+#include "core/edit/editbridge.h"
+#include <QClipboard>
+#include <QGuiApplication>
+#include <QMenu>
 #include "colorwheel.h"
 #include "i18n.h"
 #include "theme.h"
@@ -131,26 +135,6 @@ QString projectsFolder()
 	const QString d = appsettings::folder() + "/montages";
 	QDir().mkpath(d);
 	return d;
-}
-
-QVector<SubLine> readSrt(const QString &path)
-{
-	QVector<SubLine> out;
-	QFile f(path);
-	if (!f.open(QIODevice::ReadOnly | QIODevice::Text))
-		return out;
-	const QString all = QString::fromUtf8(f.readAll());
-	static const QRegularExpression block(R"((\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)\s*\n([\s\S]*?)(?:\n\s*\n|$))");
-	auto it = block.globalMatch(all);
-	while (it.hasNext()) {
-		const auto m = it.next();
-		auto ms = [&](int i) {
-			return m.captured(i).toLongLong() * 3600000 + m.captured(i + 1).toLongLong() * 60000 +
-			       m.captured(i + 2).toLongLong() * 1000 + m.captured(i + 3).leftJustified(3, '0').left(3).toLongLong();
-		};
-		out.push_back({ms(1), ms(5), m.captured(9).trimmed()});
-	}
-	return out;
 }
 
 } // namespace
@@ -328,8 +312,48 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	auto *zout = pill(QStringLiteral("－"));
 	m_status = new QLabel;
 	m_status->setStyleSheet("color: #8A95C9;");
-	for (QPushButton *b : {selectBtn, m_bladeBtn, cutHere, del, ripple, undoBtn, redoBtn})
+	auto *marks = pill(T("Repères ▾"));
+	marks->setToolTip(T("Les repères posés pendant le direct : moments forts, passages à couper, chapitres."));
+	for (QPushButton *b : {selectBtn, m_bladeBtn, cutHere, del, ripple, undoBtn, redoBtn, marks})
 		tools->addWidget(b);
+	connect(marks, &QPushButton::clicked, this, [this, marks] {
+		QMenu menu(this);
+		int cuts = 0, chapters = 0;
+		for (const Repere &r : std::as_const(m_p.reperes)) {
+			cuts += r.kind == "couper";
+			chapters += r.kind == "chapitre";
+		}
+		QAction *next = menu.addAction(T("Aller au repère suivant"));
+		next->setEnabled(!m_p.reperes.isEmpty());
+		QAction *rm = menu.addAction(QString(T("Retirer les passages à couper (%1)")).arg((cuts + 1) / 2));
+		rm->setEnabled(cuts > 0);
+		QAction *yt = menu.addAction(QString(T("Copier les chapitres YouTube (%1)")).arg(chapters));
+		QAction *addCh = menu.addAction(T("Poser un chapitre au curseur"));
+		QAction *got = menu.exec(marks->mapToGlobal(QPoint(0, marks->height())));
+		if (got == next) {
+			for (const Repere &r : std::as_const(m_p.reperes))
+				if (r.ms > m_ms + 40) {
+					setPlayhead(r.ms);
+					m_timeline->ensureVisible(r.ms);
+					return;
+				}
+			setPlayhead(m_p.reperes.first().ms);
+		} else if (got == rm) {
+			snapshot();
+			const int n = edit::removeCutPassages(m_p);
+			changed();
+			m_status->setText(QString(T("%1 passage(s) retiré(s), le film est raccordé.")).arg(n));
+		} else if (got == yt) {
+			QGuiApplication::clipboard()->setText(edit::youtubeChapters(m_p.reperes, m_p.duration()));
+			m_status->setText(T("Chapitres copiés : collez-les dans la description YouTube."));
+		} else if (got == addCh) {
+			snapshot();
+			m_p.reperes.push_back({m_ms, "chapitre", QString(T("Chapitre %1")).arg(chapters + 1)});
+			std::sort(m_p.reperes.begin(), m_p.reperes.end(),
+				  [](const Repere &a, const Repere &b) { return a.ms < b.ms; });
+			changed(false);
+		}
+	});
 	tools->addStretch();
 	tools->addWidget(m_status);
 	tools->addSpacing(10);

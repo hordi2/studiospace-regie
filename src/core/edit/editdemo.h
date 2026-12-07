@@ -6,5 +6,6 @@ namespace edit {
 // transitions, a slow motion, a title, a photo overlay, a window), writes
 // still frames of the key moments, the project file, and exports it.
 // --montage-demo dir --fond a.mp4,b.mp4,photo.jpg [--montage-taille 2160] [--montage-format 9:16]
+int runBridgeTest(const QString &dir, const QStringList &files);
 int runDemo(const QString &dir, const QStringList &media, int shortSide, const QString &format);
 }

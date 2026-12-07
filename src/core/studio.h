@@ -36,10 +36,13 @@ struct TransitionKind {
 };
 
 // Moment the director flags while live, used later for clips and editing.
+// Highlight = ★ moment fort, Cut = ✂ start/end of a passage to remove,
+// Chapter = start of a chapter (YouTube chapters, editing).
 struct Marker {
-	enum Kind { Highlight, Cut } kind;
+	enum Kind { Highlight, Cut, Chapter } kind;
 	qint64 msFromStart;
 	QString shot;
+	QString title; // chapters and named markers
 };
 
 // The régie model: shots, preview / program, transitions and markers.
@@ -102,8 +105,10 @@ public:
 	void setDurationMs(int ms) { m_durationMs = ms; emit transitionChanged(); }
 
 	// Markers --------------------------------------------------------------
-	void addMarker(Marker::Kind kind);
+	void addMarker(Marker::Kind kind, const QString &title = QString());
 	const QVector<Marker> &markers() const { return m_markers; }
+	void setMarkerTitle(int i, const QString &title);
+	void removeMarker(int i);
 	qint64 sessionMs() const { return m_session.elapsed(); }
 
 signals:
@@ -113,6 +118,7 @@ signals:
 	void programChanged(int index);
 	void transitionChanged();
 	void markerAdded(const Marker &m);
+	void markersChanged(); // renamed or removed
 
 private:
 	int insertShot(const Shot &s);

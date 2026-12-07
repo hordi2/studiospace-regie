@@ -872,6 +872,7 @@ bool Broadcaster::save(const QString &path) const
 	obs_data_set_string(root, "record_folder", m_recordFolder.toUtf8().constData());
 	obs_data_set_bool(root, "record_vertical", m_recordVertical);
 	obs_data_set_int(root, "moments_sec", m_momentSec);
+	obs_data_set_int(root, "moments_apres", m_momentAfter);
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	const bool ok = obs_data_save_json_safe(root, path.toUtf8().constData(), "tmp", "bak");
 	obs_data_release(root);
@@ -905,6 +906,7 @@ bool Broadcaster::load(const QString &path)
 	m_recordVertical = obs_data_get_bool(root, "record_vertical");
 	if (const int ms = int(obs_data_get_int(root, "moments_sec")))
 		m_momentSec = ms;
+	m_momentAfter = std::clamp(int(obs_data_get_int(root, "moments_apres")), 0, 30);
 	if (const int k = int(obs_data_get_int(root, "video_kbps")))
 		m_videoKbps = k;
 	const QString folder = QString::fromUtf8(obs_data_get_string(root, "record_folder"));
@@ -964,12 +966,13 @@ void Broadcaster::startMoments()
 	const QString folder = momentsFolder();
 	QDir().mkpath(folder);
 	m_replay = createReplay("StudioSpace moments forts", folder, "Moment fort %CCYY-%MM-%DD %hh-%mm-%ss",
-				m_momentSec, venc, aenc);
+				m_momentSec + m_momentAfter, venc, aenc);
 	if (m_replay)
 		signal_handler_connect(obs_output_get_signal_handler(m_replay), "saved", &Broadcaster::onReplaySaved, this);
 	if (m_replay && vvenc && m_vertical && m_vertical->enabled()) {
 		m_replayV = createReplay("StudioSpace moments forts vertical", folder,
-					 "Moment fort %CCYY-%MM-%DD %hh-%mm-%ss vertical", m_momentSec, vvenc, aenc);
+					 "Moment fort %CCYY-%MM-%DD %hh-%mm-%ss vertical", m_momentSec + m_momentAfter,
+					 vvenc, aenc);
 		if (m_replayV)
 			signal_handler_connect(obs_output_get_signal_handler(m_replayV), "saved",
 					       &Broadcaster::onReplaySavedV, this);

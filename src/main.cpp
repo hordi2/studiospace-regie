@@ -100,6 +100,8 @@ int main(int argc, char **argv)
 	QCommandLineOption demoFormat("montage-format", "Format de l'export de démonstration (16:9, 9:16, 1:1, 4:5).", "format", "16:9");
 	QCommandLineOption studioShots("montage-captures", "Ouvre le studio de montage sur le projet --montage-projet, enregistre une image de chaque page dans ce dossier, puis quitte (tests).", "dossier");
 	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
+	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
+	cli.addOption(bridgeOpt);
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -127,6 +129,8 @@ int main(int argc, char **argv)
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
 
+	if (cli.isSet(bridgeOpt))
+		return edit::runBridgeTest(cli.value(bridgeOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(demoOpt))
 		return edit::runDemo(cli.value(demoOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts),
 				     cli.value(demoSize).toInt(), cli.value(demoFormat));

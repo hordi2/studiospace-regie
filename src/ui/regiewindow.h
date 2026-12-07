@@ -26,6 +26,8 @@ public:
 		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
 		    class Transcriber *transcriber, class AutoDirector *director, QWidget *parent = nullptr);
 	void openMontage(); // studio de montage (touche F)
+	void openRecordingInMontage(const QString &recording);
+	void openReperes(); // liste des repères (touche G)
 
 protected:
 	void keyPressEvent(class QKeyEvent *e) override;
@@ -68,7 +70,12 @@ private:
 	qint64 m_recStartMs = 0;
 	void openSubtitles();
 	void showSubtitle(const QString &text, bool final);
-	void highlight();
+	void highlight(bool automatic = false);
+	void detectApplause(); // every 100 ms: loud burst over the room = automatic moment
+	void collectLines();   // lines said during the newest clip
+	QVector<QPair<qint64, QString>> m_spoken; // (end, sentence) in régie time, last minutes
+	double m_shortDb = -60, m_longDb = -60;
+	qint64 m_loudSince = -1, m_lastMomentMs = -100000;
 	void toggleMultiview();
 	void applyScreens();
 	void refreshMode();
