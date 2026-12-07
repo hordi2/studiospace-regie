@@ -1,6 +1,7 @@
 #pragma once
 #include <map>
 #include "core/edit/editproject.h"
+#include "core/edit/editai.h"
 #include <QDialog>
 #include <QImage>
 #include <QThread>
@@ -272,6 +273,36 @@ private:
 	QStringList m_mcIds;
 	QLabel *m_mcInfo = nullptr;
 	QWidget *m_momentsPage = nullptr;
+
+	// Assistants (lot 3): silences, editing by the text, animated subtitles,
+	// search, automatic angles, 9:16.
+	QWidget *buildAiPanel();
+	void refreshAi();
+	void transcribeAll();        // speech recognition of the media on the timeline
+	void findSilencesUi();
+	void cutRanges(const QVector<edit::Range> &r, const QString &what);
+	void openTextEdit();         // the film as text: deleting words cuts it
+	void refreshTextEdit();
+	void makeAnimatedSubtitles();
+	void runSearch();
+	void autoAnglesUi();
+	void makeVerticalUi();
+	QWidget *m_aiPage = nullptr;
+	QLabel *m_aiWords = nullptr, *m_silInfo = nullptr, *m_angleInfo = nullptr, *m_vertInfo = nullptr;
+	QPushButton *m_sttBtn = nullptr, *m_silCut = nullptr, *m_angleBtn = nullptr;
+	QSlider *m_silThr = nullptr;
+	QComboBox *m_silMin = nullptr, *m_aiSubStyle = nullptr, *m_anglePace = nullptr, *m_angleWide = nullptr;
+	class QCheckBox *m_silFillers = nullptr, *m_angleRange = nullptr;
+	QListWidget *m_silList = nullptr, *m_searchList = nullptr;
+	QLineEdit *m_search = nullptr;
+	QVector<edit::Range> m_silences;
+	QDialog *m_textDlg = nullptr;
+	QTextEdit *m_textView = nullptr;
+	QLabel *m_textInfo = nullptr;
+	QVector<edit::TimelineWord> m_textWords;
+	int m_textHot = -1;
+	class Transcriber *m_stt = nullptr;
+	QString m_lastVertical;
 	QListWidget *m_momentsList = nullptr;
 	class QCheckBox *m_momentsVertical = nullptr;
 	int m_momentsCount = -1;

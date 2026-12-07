@@ -1052,6 +1052,42 @@ QString Project::trackRole(int track) const
 	return track == kA1 + 1 ? QStringLiteral("musique") : QStringLiteral("voix");
 }
 
+// Words as compact triples [a, b, "text"].
+static QJsonArray wordsJson(const QVector<Word> &ws)
+{
+	QJsonArray a;
+	for (const Word &w : ws)
+		a.append(QJsonArray{w.a, w.b, w.text});
+	return a;
+}
+
+static QVector<Word> wordsFrom(const QJsonArray &a)
+{
+	QVector<Word> ws;
+	ws.reserve(a.size());
+	for (const QJsonValue &v : a) {
+		const QJsonArray t = v.toArray();
+		if (t.size() >= 3)
+			ws.push_back({t[0].toInteger(), t[1].toInteger(), t[2].toString()});
+	}
+	return ws;
+}
+
+static QJsonObject subJson(const SubLine &s)
+{
+	QJsonObject o{{"a", s.a}, {"b", s.b}, {"texte", s.text}};
+	if (!s.words.isEmpty())
+		o["mots"] = wordsJson(s.words);
+	return o;
+}
+
+static SubLine subFrom(const QJsonObject &j)
+{
+	SubLine s{j["a"].toInteger(), j["b"].toInteger(), j["texte"].toString(), {}};
+	s.words = wordsFrom(j["mots"].toArray());
+	return s;
+}
+
 static QJsonObject clipJson(const Clip &c)
 {
 	QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
@@ -1277,8 +1313,15 @@ QJsonObject Project::toJson() const
 	o["clips"] = cs;
 	QJsonArray ss;
 	for (const SubLine &s : subtitles)
-		ss.append(QJsonObject{{"a", s.a}, {"b", s.b}, {"texte", s.text}});
+		ss.append(subJson(s));
 	o["sousTitres"] = ss;
+	if (!transcripts.isEmpty()) {
+		QJsonObject tr;
+		for (auto it = transcripts.begin(); it != transcripts.end(); ++it)
+			if (!it.value().isEmpty())
+				tr[it.key()] = wordsJson(it.value());
+		o["transcriptions"] = tr;
+	}
 	QJsonArray rs;
 	for (const Repere &r : reperes)
 		rs.append(QJsonObject{{"ms", r.ms}, {"genre", r.kind}, {"titre", r.title}});
@@ -1291,7 +1334,7 @@ QJsonObject Project::toJson() const
 		for (const Clip &c : t.clips)
 			tc.append(clipJson(c));
 		for (const SubLine &x : t.subtitles)
-			ts.append(QJsonObject{{"a", x.a}, {"b", x.b}, {"texte", x.text}});
+			ts.append(subJson(x));
 		for (const Repere &r : t.reperes)
 			tr.append(QJsonObject{{"ms", r.ms}, {"genre", r.kind}, {"titre", r.title}});
 		tls.append(QJsonObject{{"id", t.id}, {"nom", t.name}, {"clips", tc}, {"sousTitres", ts}, {"reperes", tr},
@@ -1342,10 +1385,11 @@ Project Project::fromJson(const QJsonObject &o)
 		p.angles.push_back(v.toString());
 	for (const QJsonValue &v : o["clips"].toArray())
 		p.clips.push_back(clipFrom(v.toObject()));
-	for (const QJsonValue &v : o["sousTitres"].toArray()) {
-		const QJsonObject j = v.toObject();
-		p.subtitles.push_back({j["a"].toInteger(), j["b"].toInteger(), j["texte"].toString()});
-	}
+	for (const QJsonValue &v : o["sousTitres"].toArray())
+		p.subtitles.push_back(subFrom(v.toObject()));
+	const QJsonObject tr = o["transcriptions"].toObject();
+	for (auto it = tr.begin(); it != tr.end(); ++it)
+		p.transcripts[it.key()] = wordsFrom(it.value().toArray());
 	for (const QJsonValue &v : o["reperes"].toArray()) {
 		const QJsonObject j = v.toObject();
 		p.reperes.push_back({j["ms"].toInteger(), j["genre"].toString(), j["titre"].toString()});
@@ -1373,7 +1417,7 @@ Project Project::fromJson(const QJsonObject &o)
 		for (const QJsonValue &c : j["clips"].toArray())
 			t.clips.push_back(clipFrom(c.toObject()));
 		for (const QJsonValue &x : j["sousTitres"].toArray())
-			t.subtitles.push_back({x["a"].toInteger(), x["b"].toInteger(), x["texte"].toString()});
+			t.subtitles.push_back(subFrom(x.toObject()));
 		for (const QJsonValue &r : j["reperes"].toArray())
 			t.reperes.push_back({r["ms"].toInteger(), r["genre"].toString(), r["titre"].toString()});
 		const QJsonObject tp = j["pistes"].toObject();

@@ -1,4 +1,5 @@
 #include "editrender.h"
+#include "editai.h"
 #include "mediareader.h"
 #include "core/cinelut.h"
 #include <QColor>
@@ -1173,6 +1174,108 @@ Renderer::Layer Renderer::trackLayer(const Project &p, int track, double ms, int
 	return {};
 }
 
+// Animated subtitles (word timings): "karaoke" lights the words as they are
+// said, "surligne" moves a pill under the word said, "pop" shows 2-3 big
+// words at a time, the word said growing in the charte's light blue.
+static void drawAnimatedSubtitle(QPainter &pa, const SubLine &s, qint64 ms, int w, int h, const QString &style)
+{
+	const bool tall = h > w;
+	const double base = std::min(w, h);
+	const bool pop = style == "pop";
+	// The word being said (the last one started), -1 before the first.
+	int cur = -1;
+	for (int i = 0; i < s.words.size(); ++i)
+		if (s.words[i].a <= ms)
+			cur = i;
+	int from = 0, to = int(s.words.size()) - 1;
+	if (pop) { // groups of three
+		const int g = std::max(0, cur) / 3;
+		from = g * 3;
+		to = std::min(to, from + 2);
+	}
+	const QFont f = font(defaultFamily(), base * (pop ? (tall ? 0.085 : 0.07) : (tall ? 0.058 : 0.046)),
+			     pop ? QFont::Black : QFont::Bold);
+	const QFontMetricsF fm(f);
+	const double space = fm.horizontalAdvance(' ') * (pop ? 1.1 : 1.0);
+	const double maxW = w * (tall ? 0.84 : 0.78);
+	// Lay the words out on lines.
+	struct Item {
+		QString text;
+		double x, y, wd;
+		int index;
+	};
+	QVector<Item> items;
+	double x = 0, y = 0, lineW = 0;
+	QVector<double> lineWidths;
+	QVector<int> lineStart = {0};
+	for (int i = from; i <= to; ++i) {
+		const QString t = pop ? s.words[i].text.toUpper() : s.words[i].text;
+		const double ink = fm.horizontalAdvance(t);
+		const double wd = pop ? ink * 1.3 : ink; // room for the word to grow without touching its neighbours
+		if (x > 0 && x + wd > maxW) {
+			lineWidths << lineW;
+			lineStart << int(items.size());
+			x = 0;
+			y += fm.height() * 1.08;
+		}
+		items.push_back({t, x + (wd - ink) / 2, y, ink, i});
+		x += wd + space;
+		lineW = x - space;
+	}
+	lineWidths << lineW;
+	const double blockH = y + fm.height();
+	const double bottom = h * (tall ? (pop ? 0.70 : 0.78) : 0.90);
+	const double top = bottom - blockH;
+	// Centre each line.
+	for (int l = 0; l < lineStart.size(); ++l) {
+		const int end = l + 1 < lineStart.size() ? lineStart[l + 1] : int(items.size());
+		const double off = (w - lineWidths[l]) / 2;
+		for (int k = lineStart[l]; k < end; ++k)
+			items[k].x += off;
+	}
+	// The group arrives: a short rise and fade.
+	double enter = 1;
+	if (pop && from < s.words.size())
+		enter = std::clamp((ms - s.words[from].a) / 140.0, 0.0, 1.0);
+	pa.save();
+	pa.setOpacity(0.25 + 0.75 * enter);
+	pa.translate(0, (1 - enter) * base * 0.02);
+	const QColor accent(126, 166, 255);
+	for (const Item &it : std::as_const(items)) {
+		const bool said = it.index <= cur;
+		const bool now = it.index == cur;
+		const double baseline = top + it.y + fm.ascent();
+		if (style == "surligne" && now) {
+			QPainterPath pill;
+			pill.addRoundedRect(QRectF(it.x - base * 0.012, top + it.y - base * 0.004, it.wd + base * 0.024,
+						   fm.height() + base * 0.008),
+					    base * 0.014, base * 0.014);
+			pa.fillPath(pill, QColor(42, 91, 215));
+		}
+		double sc = 1;
+		if (pop && now)
+			sc = 1.0 + 0.22 * (1 - std::clamp((ms - s.words[it.index].a) / 180.0, 0.0, 1.0)) + 0.06;
+		QPainterPath tp;
+		tp.addText(0, 0, f, it.text);
+		QTransform tr;
+		tr.translate(it.x + it.wd / 2, baseline - fm.ascent() / 2.6);
+		tr.scale(sc, sc);
+		tr.translate(-it.wd / 2, fm.ascent() / 2.6);
+		tp = tr.map(tp);
+		pa.setPen(QPen(QColor(0, 0, 0, 210), base * (pop ? 0.011 : 0.007), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+		pa.setBrush(Qt::NoBrush);
+		if (style != "surligne" || !now)
+			pa.drawPath(tp);
+		QColor fill = Qt::white;
+		if (style == "karaoke")
+			fill = said ? QColor(Qt::white) : QColor(255, 255, 255, 120);
+		else if (pop && now)
+			fill = accent;
+		pa.fillPath(tp, fill);
+	}
+	pa.restore();
+}
+
 QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 {
 	QImage canvas(w, h, QImage::Format_RGB32);
@@ -1205,6 +1308,13 @@ QImage Renderer::render(const Project &p, qint64 ms, int w, int h)
 			QPainter pa(&canvas);
 			pa.setRenderHint(QPainter::Antialiasing);
 			pa.setRenderHint(QPainter::TextAntialiasing);
+			if (animatedSubtitleStyle(p.subtitleStyle)) {
+				SubLine line = s;
+				if (line.words.isEmpty()) // lines without timings: share the line out
+					line.words = wordsFromLines({SubLine{s.a, s.b, s.text, {}}});
+				drawAnimatedSubtitle(pa, line, ms, w, h, p.subtitleStyle);
+				continue;
+			}
 			const double base = std::min(w, h);
 			const QFont f = font(defaultFamily(), base * (h > w ? 0.055 : 0.045), QFont::DemiBold);
 			pa.setFont(f);

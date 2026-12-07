@@ -13,5 +13,7 @@ int runKeyStabTest(const QString &dir, const QStringList &files);
 int runSoundTest(const QString &dir, const QStringList &files);
 // Export check: H.264, H.265 and ProRes of a short film with chapters.
 int runExportTest(const QString &dir, const QStringList &files);
+// Lot 3 check: silences, text editing, animated subtitles, search, angles, 9:16 (files: wide.jpg, person1.jpg, person2.jpg).
+int runAiTest(const QString &dir, const QStringList &files);
 int runDemo(const QString &dir, const QStringList &media, int shortSide, const QString &format);
 }

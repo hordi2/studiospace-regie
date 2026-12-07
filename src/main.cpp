@@ -114,8 +114,10 @@ int main(int argc, char **argv)
 	cli.addOption(bridgeOpt);
 	QCommandLineOption k11Opt("incrustation-stabilisation-test", "Teste l'incrustation fond vert et la stabilisation avec --fond tremble,fondvert,photo, écrit des images dans ce dossier et quitte (tests).", "dossier");
 	cli.addOption(k11Opt);
+	QCommandLineOption aiOpt("ia-test", "Teste les assistants du montage (silences, texte, sous-titres animés, recherche, angle auto, 9:16) avec --fond large.jpg,personne1.jpg,personne2.jpg, écrit dans ce dossier et quitte (tests).", "dossier");
 	QCommandLineOption soundOpt("son-test", "Teste le ducking, le débruitage et l'export à -14 LUFS avec --fond voix,musique, écrit dans ce dossier et quitte (tests).", "dossier");
 	cli.addOption(soundOpt);
+	cli.addOption(aiOpt);
 	QCommandLineOption exportOpt("export-test", "Exporte un petit film en H.264, H.265 et ProRes avec chapitres depuis --fond, dans ce dossier, puis quitte (tests).", "dossier");
 	cli.addOption(exportOpt);
 	QCommandLineOption camColOpt("cameras-couleur-test", "Deux images comme caméras (--fond a,b) : égalise b sur a, pose l'ambiance « culte », écrit les images et la fenêtre dans ce dossier, puis quitte (tests).", "dossier");
@@ -173,6 +175,8 @@ int main(int argc, char **argv)
 		return edit::runExportTest(cli.value(exportOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(soundOpt))
 		return edit::runSoundTest(cli.value(soundOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(aiOpt))
+		return edit::runAiTest(cli.value(aiOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(k11Opt))
 		return edit::runKeyStabTest(cli.value(k11Opt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(demoOpt))

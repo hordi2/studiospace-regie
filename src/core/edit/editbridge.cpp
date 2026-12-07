@@ -1,4 +1,5 @@
 #include "editbridge.h"
+#include "editai.h"
 #include "mediareader.h"
 #include "core/appsettings.h"
 #include "ui/i18n.h"
@@ -321,6 +322,10 @@ Project fromRecording(const QString &recording, QString *error)
 		}
 	std::sort(p.reperes.begin(), p.reperes.end(), [](const Repere &a, const Repere &b) { return a.ms < b.ms; });
 	p.subtitles = readSrt(sibling(recording, ".srt"));
+	// The live's subtitles are also what is said in the programme: text-based
+	// editing and search work at once, before any new transcription.
+	if (!p.subtitles.isEmpty())
+		setTranscriptFromLines(p, id, p.subtitles);
 	p.recording = recording;
 	return p;
 }
@@ -444,6 +449,11 @@ qint64 refreshFromRecording(Project &p, QString *error)
 		p.reperes = fresh.reperes;
 	if (fresh.subtitles.size() > p.subtitles.size())
 		p.subtitles = fresh.subtitles;
+	for (auto it = fresh.transcripts.begin(); it != fresh.transcripts.end(); ++it) {
+		const QString id = idOf.value(it.key(), it.key());
+		if (it.value().size() > p.transcripts.value(id).size())
+			p.transcripts[id] = it.value();
+	}
 	return added;
 }
 

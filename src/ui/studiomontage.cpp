@@ -15,6 +15,10 @@
 #include "core/cinelut.h"
 #include "core/montage.h"
 #include "core/edit/editexport.h"
+#include "core/transcriber.h"
+#include <QTextBlock>
+#include <QTextCursor>
+#include <QTextEdit>
 #include "core/edit/editrender.h"
 #include "core/edit/mediareader.h"
 #include <QToolButton>
@@ -942,6 +946,8 @@ void StudioMontage::importFiles(const QStringList &files, int track, qint64 at)
 			last = m_p.addToTimeline(id, track, at);
 			// Subtitles of a StudioSpace recording come along.
 			const QString srt = QFileInfo(f).path() + "/" + QFileInfo(f).completeBaseName() + ".srt";
+			if (QFileInfo::exists(srt) && !m_p.transcripts.contains(id))
+				setTranscriptFromLines(m_p, id, readSrt(srt)); // what is said, for the text and the search
 			if (QFileInfo::exists(srt))
 				if (const Clip *c = m_p.clipById(last))
 					for (const SubLine &s : readSrt(srt))
@@ -1100,6 +1106,8 @@ QWidget *StudioMontage::buildEditPanel()
 	tabs->addTab(m_mcPage, T("Multicam"));
 	m_momentsPage = buildMoments();
 	tabs->addTab(m_momentsPage, T("★ Moments"));
+	m_aiPage = buildAiPanel();
+	tabs->addTab(m_aiPage, T("✦ IA"));
 	return tabs;
 }
 
@@ -2467,6 +2475,35 @@ void StudioMontage::setPlayhead(qint64 ms)
 		if (const Clip *a = soundClip(); a && !a->keys.isEmpty())
 			refreshSound();
 	}
+	if (m_textDlg && m_textDlg->isVisible() && m_textView) {
+		// The word being said is lit in the text.
+		int hot = -1;
+		for (int i = 0; i < m_textWords.size() && m_textWords[i].a <= m_ms; ++i)
+			hot = i;
+		if (hot != m_textHot) {
+			m_textHot = hot;
+			QList<QTextEdit::ExtraSelection> xs;
+			if (hot >= 0) {
+				QTextCursor c(m_textView->document());
+				for (QTextBlock b = m_textView->document()->begin(); b.isValid(); b = b.next())
+					for (auto it = b.begin(); !it.atEnd(); ++it) {
+						const QTextFragment fr = it.fragment();
+						if (fr.charFormat().property(QTextFormat::UserProperty).toInt() == hot + 1) {
+							c.setPosition(fr.position());
+							c.setPosition(fr.position() + fr.length(), QTextCursor::KeepAnchor);
+						}
+					}
+				QTextEdit::ExtraSelection x;
+				x.cursor = c;
+				x.format.setBackground(QColor(42, 91, 215));
+				x.format.setForeground(Qt::white);
+				xs << x;
+				if (m_playing)
+					m_textView->setTextCursor(QTextCursor(c.block()));
+			}
+			m_textView->setExtraSelections(xs);
+		}
+	}
 	requestFrame();
 }
 
@@ -2582,6 +2619,7 @@ void StudioMontage::changed(bool structure)
 	if (m_page == 3 && !m_syncing)
 		refreshMixer();
 	refreshMoments();
+	refreshAi();
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
 	requestFrame();
@@ -3852,8 +3890,10 @@ QString StudioMontage::makeSequence(int i, bool vertical)
 		return {};
 	const QString base = m_p.name.isEmpty() ? T("Montage") : m_p.name;
 	Project q = excerpt(m_p, a, b, QString("%1 ★ %2").arg(base).arg(n) + (rp.title.isEmpty() ? QString() : " " + rp.title));
-	if (vertical)
+	if (vertical) {
 		q.setFormat("9:16", 1080);
+		autoReframe(q); // the person stays in the vertical frame
+	}
 	const QFileInfo fi(m_file);
 	const QString dir = m_file.isEmpty() ? projectsFolder() : fi.absolutePath();
 	QString f = QString("%1/%2 ★ %3%4.studiomontage").arg(dir, m_file.isEmpty() ? base : fi.completeBaseName()).arg(n)
@@ -3886,6 +3926,97 @@ int StudioMontage::captureTour(const QString &dir)
 				break;
 			}
 	};
+	// Assistants (lot 3): SS_CAPTURE_IA=1, the shots that fit the project.
+	if (qEnvironmentVariableIsSet("SS_CAPTURE_IA")) {
+		auto reveal = [](QWidget *w) {
+			for (QWidget *p = w; p; p = p->parentWidget())
+				if (auto *sa = qobject_cast<QScrollArea *>(p)) {
+					sa->ensureWidgetVisible(w, 0, 0);
+					const QPoint at = w->mapTo(sa->widget(), QPoint(0, 0));
+					sa->verticalScrollBar()->setValue(at.y() - 40);
+					break;
+				}
+		};
+		m_pages->button(1)->setChecked(true);
+		showPage(1);
+		m_editTabs->setCurrentWidget(m_aiPage);
+		refreshAi();
+		wait(800);
+		if (m_p.multicam()) {
+			reveal(m_angleBtn);
+			grab().save(dir + "/7e_angle_avant.png");
+			autoAnglesUi();
+			m_editTabs->setCurrentWidget(m_aiPage);
+			setPlayhead(12000);
+			reveal(m_angleBtn);
+			wait(2500);
+			grab().save(dir + "/7f_angle_auto.png");
+		} else if (m_p.height > m_p.width) {
+			for (const SubLine &sl : std::as_const(m_p.subtitles))
+				if (sl.a > 6000 && sl.words.size() >= 2) {
+					setPlayhead(sl.words[1].a + 90);
+					break;
+				}
+			wait(2500);
+			grab().save(dir + "/7h_version_9x16.png");
+		} else {
+			findSilencesUi();
+			if (!m_silences.isEmpty()) {
+				m_silList->setCurrentRow(1);
+				m_markIn = m_silences.value(1).a;
+				m_markOut = m_silences.value(1).b;
+				setPlayhead(std::max<qint64>(0, m_markIn - 600));
+			}
+			reveal(m_silThr);
+			wait(2000);
+			grab().save(dir + "/7a_silences.png");
+			openTextEdit();
+			m_textDlg->resize(1100, 640);
+			// Choose the sentence "La paix que Dieu donne, pas celle du monde."
+			int first = -1, last = -1;
+			for (int i = 0; i < m_textWords.size(); ++i) {
+				if (first < 0 && m_textWords[i].text == "La")
+					first = i;
+				if (first >= 0 && last < 0 && m_textWords[i].text == "monde.")
+					last = i;
+			}
+			if (first >= 0 && last >= 0) {
+				QTextCursor c(m_textView->document());
+				int a = -1, b = -1;
+				for (QTextBlock bl = m_textView->document()->begin(); bl.isValid(); bl = bl.next())
+					for (auto it = bl.begin(); !it.atEnd(); ++it) {
+						const int w = it.fragment().charFormat().property(QTextFormat::UserProperty).toInt() - 1;
+						if (w == first)
+							a = it.fragment().position();
+						if (w == last)
+							b = it.fragment().position() + it.fragment().length();
+					}
+				if (a >= 0 && b > a) {
+					c.setPosition(a);
+					c.setPosition(b, QTextCursor::KeepAnchor);
+					m_textView->setTextCursor(c);
+				}
+			}
+			setPlayhead(m_textWords.value(4).a + 50);
+			wait(1500);
+			m_textDlg->grab().save(dir + "/7b_texte.png");
+			m_textDlg->hide();
+			m_aiSubStyle->setCurrentIndex(std::max(0, m_aiSubStyle->findData("pop")));
+			makeAnimatedSubtitles();
+			reveal(m_aiSubStyle);
+			if (m_p.subtitles.size() > 1)
+				setPlayhead(m_p.subtitles[1].words.value(1).a + 90);
+			wait(2500);
+			grab().save(dir + "/7c_sous_titres_animes.png");
+			m_search->setText(QStringLiteral("paix"));
+			reveal(m_search);
+			if (m_searchList->count() > 0)
+				m_searchList->setCurrentRow(0);
+			wait(1500);
+			grab().save(dir + "/7d_recherche.png");
+		}
+		return 0;
+	}
 	bool special = false;
 	const QVector<Clip> clipsNow = m_p.clips; // selecting refreshes the inspector, which may write back
 	for (const Clip &c : clipsNow)
@@ -4209,4 +4340,541 @@ int StudioMontage::captureTour(const QString &dir)
 			break;
 		}
 	return 0;
+}
+
+// --- Assistants (lot 3) ------------------------------------------------------------------
+
+namespace {
+QString dur(qint64 ms)
+{
+	const qint64 s = (ms + 500) / 1000;
+	return s >= 60 ? QString("%1 min %2").arg(s / 60).arg(s % 60, 2, 10, QChar('0')) : QString("%1 s").arg(s);
+}
+} // namespace
+
+QWidget *StudioMontage::buildAiPanel()
+{
+	auto *inner = new QWidget;
+	inner->setObjectName("inner");
+	auto *l = new QVBoxLayout(inner);
+	l->setSpacing(6);
+
+	// What is said.
+	l->addWidget(section(T("Ce qui est dit")));
+	m_aiWords = hint(QString());
+	l->addWidget(m_aiWords);
+	m_sttBtn = pill(T("Transcrire le son (sur cet ordinateur)"));
+	l->addWidget(m_sttBtn);
+	auto *srtBtn = pill(T("Importer un .srt comme texte"));
+	l->addWidget(srtBtn);
+	connect(m_sttBtn, &QPushButton::clicked, this, &StudioMontage::transcribeAll);
+	connect(srtBtn, &QPushButton::clicked, this, [this] {
+		const QString f = QFileDialog::getOpenFileName(this, T("Texte du film"), QString(), "SubRip (*.srt)");
+		if (f.isEmpty())
+			return;
+		// The .srt follows the film: its lines go to the sound of each clip.
+		snapshot();
+		const QVector<SubLine> lines = readSrt(f);
+		for (const Clip &c : std::as_const(m_p.clips))
+			if (isAudioTrack(c.track) && c.kind == "media") {
+				QVector<SubLine> local;
+				for (const SubLine &s : lines)
+					if (s.b > c.start && s.a < c.end())
+						local.push_back({qint64(c.in + (s.a - c.start) * c.speed), qint64(c.in + (s.b - c.start) * c.speed), s.text, {}});
+				QVector<Word> ws = m_p.transcripts.value(c.mediaId);
+				ws += wordsFromLines(local);
+				std::sort(ws.begin(), ws.end(), [](const Word &a, const Word &b) { return a.a < b.a; });
+				m_p.transcripts[c.mediaId] = ws;
+			}
+		changed();
+	});
+
+	// Silences.
+	l->addWidget(section(T("Couper les silences")));
+	{
+		auto *f = new QFormLayout;
+		f->setVerticalSpacing(3);
+		m_silThr = new QSlider(Qt::Horizontal);
+		m_silThr->setRange(-60, -24);
+		m_silThr->setValue(-40);
+		m_silThr->setToolTip(T("Plus fort que ce niveau, c'est de la parole. Monte-le si la salle est bruyante."));
+		f->addRow(T("Seuil"), m_silThr);
+		m_silMin = new QComboBox;
+		for (int ms : {400, 700, 1000, 1500, 2500})
+			m_silMin->addItem(T("plus de %1 s").arg(ms / 1000.0, 0, 'f', 1), ms);
+		m_silMin->setCurrentIndex(1);
+		f->addRow(T("Pauses"), m_silMin);
+		l->addLayout(f);
+		m_silFillers = new QCheckBox(T("Aussi les « euh », « hum »"));
+		m_silFillers->setChecked(true);
+		l->addWidget(m_silFillers);
+		auto *row = new QHBoxLayout;
+		auto *find = pill(T("Trouver"));
+		m_silCut = pill(T("Tout couper"), "pill");
+		m_silCut->setEnabled(false);
+		row->addWidget(find);
+		row->addWidget(m_silCut);
+		l->addLayout(row);
+		m_silInfo = hint(T("Rien n'est coupé avant que tu aies vu la liste."));
+		l->addWidget(m_silInfo);
+		m_silList = new QListWidget;
+		m_silList->setMaximumHeight(110);
+		m_silList->setVisible(false);
+		l->addWidget(m_silList);
+		connect(find, &QPushButton::clicked, this, &StudioMontage::findSilencesUi);
+		connect(m_silCut, &QPushButton::clicked, this, [this] {
+			cutRanges(m_silences, T("silences"));
+			m_silences.clear();
+			m_silList->clear();
+			m_silList->setVisible(false);
+			m_silCut->setEnabled(false);
+		});
+		connect(m_silList, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
+			const int i = it->data(Qt::UserRole).toInt();
+			if (i >= 0 && i < m_silences.size()) {
+				m_markIn = m_silences[i].a;
+				m_markOut = m_silences[i].b;
+				setPlayhead(std::max<qint64>(0, m_silences[i].a - 800));
+			}
+		});
+	}
+
+	// Editing by the text.
+	l->addWidget(section(T("Monter par le texte")));
+	l->addWidget(hint(T("Le film devient un texte : efface des mots, le film se coupe au même endroit.")));
+	auto *textBtn = pill(T("Ouvrir le texte du film"), "pill");
+	l->addWidget(textBtn);
+	connect(textBtn, &QPushButton::clicked, this, &StudioMontage::openTextEdit);
+
+	// Animated subtitles.
+	l->addWidget(section(T("Sous-titres animés")));
+	m_aiSubStyle = new QComboBox;
+	for (const Named &n : subtitleStyles())
+		m_aiSubStyle->addItem(T(n.name.toUtf8().constData()), n.id);
+	m_aiSubStyle->setCurrentIndex(std::max(0, m_aiSubStyle->findData("pop")));
+	l->addWidget(m_aiSubStyle);
+	auto *subBtn = pill(T("Créer les sous-titres mot par mot"));
+	l->addWidget(subBtn);
+	connect(subBtn, &QPushButton::clicked, this, &StudioMontage::makeAnimatedSubtitles);
+	connect(m_aiSubStyle, &QComboBox::currentIndexChanged, this, [this] {
+		if (m_syncing || m_p.subtitles.isEmpty())
+			return;
+		snapshot();
+		m_p.subtitleStyle = m_aiSubStyle->currentData().toString();
+		m_p.burnSubtitles = true;
+		changed(false);
+	});
+
+	// Search.
+	l->addWidget(section(T("Rechercher")));
+	m_search = new QLineEdit;
+	m_search->setPlaceholderText(T("Un mot dit, un repère, un titre… (Ctrl+F)"));
+	m_search->setClearButtonEnabled(true);
+	l->addWidget(m_search);
+	m_searchList = new QListWidget;
+	m_searchList->setMaximumHeight(130);
+	m_searchList->setVisible(false);
+	l->addWidget(m_searchList);
+	connect(m_search, &QLineEdit::textChanged, this, &StudioMontage::runSearch);
+	connect(m_searchList, &QListWidget::itemClicked, this, [this](QListWidgetItem *it) {
+		const qint64 a = it->data(Qt::UserRole).toLongLong(), b = it->data(Qt::UserRole + 1).toLongLong();
+		m_markIn = a;
+		m_markOut = std::max(a + 200, b);
+		setPlayhead(a);
+		m_timeline->ensureVisible(a);
+	});
+
+	// Automatic angles.
+	l->addWidget(section(T("Angle auto (multicam)")));
+	{
+		auto *f = new QFormLayout;
+		f->setVerticalSpacing(3);
+		m_anglePace = new QComboBox;
+		m_anglePace->addItem(T("Calme (culte, conférence)"), "calme");
+		m_anglePace->addItem(T("Normal"), "normal");
+		m_anglePace->addItem(T("Vif (débat, podcast)"), "vif");
+		m_anglePace->setCurrentIndex(1);
+		f->addRow(T("Rythme"), m_anglePace);
+		m_angleWide = new QComboBox;
+		f->addRow(T("Plan large"), m_angleWide);
+		l->addLayout(f);
+		m_angleRange = new QCheckBox(T("Seulement entre l'entrée et la sortie (I / O)"));
+		l->addWidget(m_angleRange);
+		m_angleBtn = pill(T("Choisir les angles tout seul"), "pill");
+		l->addWidget(m_angleBtn);
+		m_angleInfo = hint(T("Le micro le plus fort donne la caméra ; quand personne ne parle, le plan large."));
+		l->addWidget(m_angleInfo);
+		connect(m_angleBtn, &QPushButton::clicked, this, &StudioMontage::autoAnglesUi);
+	}
+
+	// 9:16.
+	l->addWidget(section(T("Version 9:16 (Reels, TikTok, Shorts)")));
+	l->addWidget(hint(T("Le film entier en vertical : le cadre suit la personne qui parle, sous-titres pop.")));
+	auto *vertBtn = pill(T("Créer la version 9:16"), "pill");
+	l->addWidget(vertBtn);
+	m_vertInfo = hint(QString());
+	m_vertInfo->setVisible(false);
+	l->addWidget(m_vertInfo);
+	connect(vertBtn, &QPushButton::clicked, this, &StudioMontage::makeVerticalUi);
+	l->addStretch();
+	return scrollWrap(inner);
+}
+
+void StudioMontage::refreshAi()
+{
+	if (!m_aiWords)
+		return;
+	const QVector<TimelineWord> ws = timelineWords(m_p);
+	int fillers = 0;
+	for (const TimelineWord &w : ws)
+		fillers += isFiller(w.text);
+	if (ws.isEmpty())
+		m_aiWords->setText(Transcriber::builtIn()
+					   ? T("Pas encore de texte. Transcris le son : tout reste sur cet ordinateur.")
+					   : T("Pas encore de texte. Les sous-titres du direct (.srt) ou un .srt importé servent de texte."));
+	else
+		m_aiWords->setText(T("%1 mots dans le film, dont %2 « euh ».").arg(ws.size()).arg(fillers));
+	m_sttBtn->setVisible(Transcriber::builtIn());
+	m_angleBtn->setEnabled(m_p.multicam());
+	const QString keep = m_angleWide->currentData().toString();
+	m_syncing = true;
+	m_angleWide->clear();
+	m_angleWide->addItem(T("Trouvé tout seul"), QString());
+	for (const QString &id : std::as_const(m_p.angles))
+		m_angleWide->addItem(m_p.angleName(id), id);
+	m_angleWide->setCurrentIndex(std::max(0, m_angleWide->findData(keep)));
+	m_aiSubStyle->setCurrentIndex(std::max(0, m_aiSubStyle->findData(animatedSubtitleStyle(m_p.subtitleStyle) ? m_p.subtitleStyle : m_aiSubStyle->currentData().toString())));
+	m_syncing = false;
+}
+
+void StudioMontage::transcribeAll()
+{
+	if (!m_stt)
+		m_stt = new Transcriber(this);
+	if (!m_stt->modelReady()) {
+		QMessageBox::information(this, T("Transcrire le son"),
+					 T("Le modèle de reconnaissance se télécharge une fois (environ %1 Mo), puis tout se fait sur cet ordinateur. Relance quand il est prêt.")
+						 .arg(142));
+		m_stt->downloadModel();
+		return;
+	}
+	QStringList ids;
+	for (const Clip &c : std::as_const(m_p.clips))
+		if (c.kind == "media" && isAudioTrack(c.track) && !ids.contains(c.mediaId))
+			ids << c.mediaId;
+	QProgressDialog dlg(T("Transcription du son…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(0);
+	snapshot();
+	for (int i = 0; i < ids.size(); ++i) {
+		const Media *m = m_p.mediaById(ids[i]);
+		if (!m)
+			continue;
+		const QVector<Word> ws = transcribeMedia(*m, [this](const float *pcm, size_t n) {
+			QVector<Word> out;
+			for (const Transcriber::TimedWord &w : m_stt->recogniseWords(pcm, n))
+				out.push_back({w.a, w.b, w.text});
+			return out;
+		}, [&](double f) {
+			dlg.setValue(int((i + f) / ids.size() * 1000));
+			QCoreApplication::processEvents();
+			return !dlg.wasCanceled();
+		});
+		if (dlg.wasCanceled())
+			break;
+		if (!ws.isEmpty())
+			m_p.transcripts[ids[i]] = ws;
+	}
+	changed();
+}
+
+void StudioMontage::findSilencesUi()
+{
+	SilenceOptions o;
+	o.thresholdDb = m_silThr->value();
+	o.minMs = m_silMin->currentData().toInt();
+	o.fillers = m_silFillers->isChecked();
+	QProgressDialog dlg(T("Recherche des silences…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(400);
+	m_silences = findSilences(m_p, o, [&](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	dlg.setValue(1000);
+	m_silList->clear();
+	qint64 total = 0;
+	int sil = 0, euh = 0;
+	for (int i = 0; i < m_silences.size(); ++i) {
+		const Range &r = m_silences[i];
+		total += r.length();
+		(r.why == "euh" ? euh : sil)++;
+		auto *it = new QListWidgetItem(QString("%1  ·  %2  ·  %3")
+						       .arg(tc(r.a, m_p.fps).mid(3, 5), r.why == "euh" ? T("« euh »") : T("silence"))
+						       .arg(QString::number(r.length() / 1000.0, 'f', 1) + " s"));
+		it->setData(Qt::UserRole, i);
+		m_silList->addItem(it);
+	}
+	m_silList->setVisible(!m_silences.isEmpty());
+	m_silCut->setEnabled(!m_silences.isEmpty());
+	m_silInfo->setText(m_silences.isEmpty() ? T("Aucun silence trop long : le rythme est bon.")
+						: T("%1 silences et %2 « euh » : le film perd %3 (%4 → %5). Clique une ligne pour l'écouter.")
+							  .arg(sil)
+							  .arg(euh)
+							  .arg(dur(total), dur(m_p.duration()), dur(m_p.duration() - total)));
+}
+
+void StudioMontage::cutRanges(const QVector<Range> &r, const QString &what)
+{
+	if (r.isEmpty())
+		return;
+	snapshot();
+	const qint64 before = m_p.duration();
+	const qint64 gone = removeRanges(m_p, r);
+	m_markIn = m_markOut = -1;
+	setPlayhead(std::min(m_ms, m_p.duration()));
+	changed();
+	m_status->setText(T("%1 coupés : %2 en moins (%3 → %4). Ctrl+Z pour revenir.")
+				  .arg(what, dur(gone), dur(before), dur(m_p.duration())));
+	refreshTextEdit();
+}
+
+void StudioMontage::openTextEdit()
+{
+	if (!m_textDlg) {
+		m_textDlg = new QDialog(this);
+		m_textDlg->setWindowTitle(T("Le texte du film"));
+		m_textDlg->resize(900, 640);
+		m_textDlg->setStyleSheet(
+			"QDialog { background: #070b24; color: #e8eeff; }"
+			"QLabel#dlgTitle { font-size: 22px; font-weight: 800; color: #ffffff; }"
+			"QPushButton#pill { background: #142060; border: none; border-radius: 14px; padding: 8px 14px; color: #fff; font-weight: 600; }"
+			"QPushButton#pill:hover { background: #1A2A7A; }"
+			"QPushButton#pillPrimary { background: #1A5BFF; border: none; border-radius: 14px; padding: 8px 16px; color: #fff; font-weight: 700; }"
+			"QLineEdit { background: #0d1640; border: 1px solid rgba(126,166,255,0.35); border-radius: 12px; padding: 6px 10px; color: #fff; }");
+		auto *l = new QVBoxLayout(m_textDlg);
+		auto *top = new QHBoxLayout;
+		auto *title = new QLabel(T("Monter par le texte"));
+		title->setObjectName("dlgTitle");
+		top->addWidget(title);
+		top->addStretch();
+		auto *find = new QLineEdit;
+		find->setPlaceholderText(T("Trouver dans le texte…"));
+		find->setClearButtonEnabled(true);
+		find->setFixedWidth(240);
+		top->addWidget(find);
+		l->addLayout(top);
+		m_textInfo = hint(QString());
+		l->addWidget(m_textInfo);
+		m_textView = new QTextEdit;
+		m_textView->setReadOnly(true);
+		m_textView->setObjectName("textCut");
+		m_textView->setStyleSheet("QTextEdit#textCut { background: #0a1233; color: #e8eeff; border: 1px solid rgba(126,166,255,0.25);"
+					  " border-radius: 12px; padding: 14px; font-size: 17px; selection-background-color: #c0392b; }");
+		l->addWidget(m_textView, 1);
+		auto *row = new QHBoxLayout;
+		auto *cut = pill(T("Couper les mots choisis (Suppr)"), "pill");
+		auto *fillers = pill(T("Couper tous les « euh »"));
+		auto *play = pill(T("▶ Écouter d'ici"));
+		row->addWidget(play);
+		row->addStretch();
+		row->addWidget(fillers);
+		row->addWidget(cut);
+		l->addLayout(row);
+		auto cutSel = [this] {
+			const QTextCursor c = m_textView->textCursor();
+			if (!c.hasSelection())
+				return;
+			int first = -1, last = -1;
+			QTextCursor k(m_textView->document());
+			for (int pos = c.selectionStart(); pos < c.selectionEnd(); ++pos) {
+				k.setPosition(pos + 1);
+				const int w = k.charFormat().property(QTextFormat::UserProperty).toInt() - 1;
+				if (w >= 0) {
+					first = first < 0 ? w : std::min(first, w);
+					last = std::max(last, w);
+				}
+			}
+			if (first >= 0)
+				cutRanges(rangesForWords(m_textWords, first, last), T("Mots"));
+		};
+		connect(cut, &QPushButton::clicked, this, cutSel);
+		auto *del = new QAction(m_textDlg);
+		del->setShortcuts({QKeySequence::Delete, QKeySequence(Qt::Key_Backspace)});
+		connect(del, &QAction::triggered, this, cutSel);
+		m_textDlg->addAction(del);
+		connect(fillers, &QPushButton::clicked, this, [this] { cutRanges(findFillers(m_p), T("« euh »")); });
+		connect(play, &QPushButton::clicked, this, [this] {
+			if (!m_playing)
+				togglePlay();
+		});
+		connect(m_textView, &QTextEdit::cursorPositionChanged, this, [this] {
+			const QTextCursor c = m_textView->textCursor();
+			if (c.hasSelection())
+				return;
+			const int w = c.charFormat().property(QTextFormat::UserProperty).toInt() - 1;
+			if (w >= 0 && w < m_textWords.size() && !m_playing)
+				setPlayhead(m_textWords[w].a);
+		});
+		connect(find, &QLineEdit::returnPressed, this, [this, find] {
+			if (!m_textView->find(find->text())) {
+				m_textView->moveCursor(QTextCursor::Start);
+				m_textView->find(find->text());
+			}
+		});
+	}
+	refreshTextEdit();
+	m_textDlg->show();
+	m_textDlg->raise();
+}
+
+void StudioMontage::refreshTextEdit()
+{
+	if (!m_textDlg || !m_textView)
+		return;
+	m_textWords = timelineWords(m_p);
+	m_textHot = -2;
+	m_textView->clear();
+	QTextCursor c(m_textView->document());
+	QTextCharFormat timeFmt;
+	timeFmt.setForeground(QColor(126, 166, 255));
+	timeFmt.setFontPointSize(10);
+	QTextCharFormat pauseFmt;
+	pauseFmt.setForeground(QColor(255, 255, 255, 90));
+	for (int i = 0; i < m_textWords.size(); ++i) {
+		const TimelineWord &w = m_textWords[i];
+		const qint64 gap = i > 0 ? w.a - m_textWords[i - 1].b : w.a;
+		if (i == 0 || gap > 1500) {
+			if (i > 0)
+				c.insertBlock();
+			c.insertText(tc(w.a, m_p.fps).mid(3, 5) + "   ", timeFmt);
+		} else if (gap > 600) {
+			c.insertText(QString(" ·%1s· ").arg(gap / 1000.0, 0, 'f', 1), pauseFmt);
+		} else {
+			c.insertText(" ", QTextCharFormat());
+		}
+		QTextCharFormat f;
+		f.setProperty(QTextFormat::UserProperty, i + 1);
+		if (isFiller(w.text)) {
+			f.setForeground(QColor(255, 196, 120));
+			f.setFontStrikeOut(true);
+		}
+		c.insertText(w.text, f);
+	}
+	if (m_textWords.isEmpty())
+		c.insertText(T("Le film n'a pas encore de texte. Transcris le son ou importe un .srt (onglet ✦ IA)."), pauseFmt);
+	m_textInfo->setText(T("%1 mots · %2. Choisis des mots à la souris puis Suppr : le film se coupe là. Clique un mot pour y aller.")
+				    .arg(m_textWords.size())
+				    .arg(dur(m_p.duration())));
+	m_textView->moveCursor(QTextCursor::Start);
+	setPlayhead(m_ms);
+}
+
+void StudioMontage::makeAnimatedSubtitles()
+{
+	const QVector<TimelineWord> ws = timelineWords(m_p);
+	if (ws.isEmpty()) {
+		m_aiWords->setText(T("Il faut d'abord le texte du film (transcription ou .srt)."));
+		return;
+	}
+	snapshot();
+	const bool tall = m_p.height > m_p.width;
+	const QString style = m_aiSubStyle->currentData().toString();
+	m_p.subtitles = subtitlesFromWords(ws, style == "pop" ? 16 : (tall ? 24 : 34), style == "pop" ? 1800 : 3200);
+	m_p.subtitleStyle = style;
+	m_p.burnSubtitles = true;
+	changed();
+	m_status->setText(T("%1 sous-titres créés, animés mot par mot (%2).").arg(m_p.subtitles.size()).arg(m_aiSubStyle->currentText()));
+}
+
+void StudioMontage::runSearch()
+{
+	m_searchList->clear();
+	const QString q = m_search->text();
+	if (foldText(q).size() < 2) {
+		m_searchList->setVisible(false);
+		return;
+	}
+	static const QHash<QString, QString> icons = {{"parole", "🗣"}, {"repere", "★"}, {"titre", "T"}, {"sous-titre", "≡"}, {"media", "▣"}};
+	for (const SearchHit &h : search(m_p, q)) {
+		auto *it = new QListWidgetItem(QString("%1  %2  %3").arg(icons.value(h.kind), tc(h.ms, m_p.fps).mid(3, 5), h.text));
+		it->setData(Qt::UserRole, h.ms);
+		it->setData(Qt::UserRole + 1, h.endMs);
+		it->setToolTip(h.text);
+		m_searchList->addItem(it);
+	}
+	if (m_searchList->count() == 0)
+		m_searchList->addItem(T("Rien trouvé."));
+	m_searchList->setVisible(true);
+}
+
+void StudioMontage::autoAnglesUi()
+{
+	if (!m_p.multicam())
+		return;
+	AngleOptions o;
+	o.pace = m_anglePace->currentData().toString();
+	o.applyPace();
+	o.wideAngle = m_angleWide->currentData().toString();
+	qint64 a = 0, b = m_p.duration();
+	if (m_angleRange->isChecked() && m_markIn >= 0 && m_markOut > m_markIn) {
+		a = m_markIn;
+		b = m_markOut;
+	}
+	QProgressDialog dlg(T("Écoute des micros et choix des angles…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(400);
+	QString mode;
+	const QVector<AngleCut> plan = planAngles(m_p, a, b, o, &mode, [&](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	dlg.setValue(1000);
+	if (plan.isEmpty())
+		return;
+	snapshot();
+	const int n = applyAngles(m_p, plan, a, b);
+	changed();
+	refreshMulticam();
+	QMap<QString, int> count;
+	for (const AngleCut &c : plan)
+		count[m_p.angleName(c.mediaId)]++;
+	QStringList parts;
+	for (auto it = count.begin(); it != count.end(); ++it)
+		parts << QString("%1 ×%2").arg(it.key()).arg(it.value());
+	m_angleInfo->setText(T("%1 changements de plan, choisis %2. %3. Tout se retouche à la main, Ctrl+Z pour revenir.")
+				     .arg(n)
+				     .arg(mode == "voix" ? T("d'après les micros des caméras") : T("d'après qui bouge à l'image (les micros entendent tous la même chose)"))
+				     .arg(parts.join(", ")));
+}
+
+void StudioMontage::makeVerticalUi()
+{
+	QProgressDialog dlg(T("Recadrage 9:16 : on suit la personne…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(300);
+	Project q = verticalVersion(m_p, [&](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	dlg.setValue(1000);
+	if (dlg.wasCanceled())
+		return;
+	const QFileInfo fi(m_file);
+	const QString dir = m_file.isEmpty() ? projectsFolder() : fi.absolutePath();
+	const QString base = m_file.isEmpty() ? (m_p.name.isEmpty() ? T("Montage") : m_p.name) : fi.completeBaseName();
+	const QString f = QString("%1/%2 9x16.studiomontage").arg(dir, base);
+	if (!q.save(f))
+		return;
+	m_lastVertical = f;
+	m_vertInfo->setVisible(true);
+	m_vertInfo->setText(T("Version 9:16 enregistrée à côté du projet : « %1 ». Elle s'ouvre comme un projet normal.")
+				    .arg(QFileInfo(f).fileName()));
+	if (QMessageBox::question(this, T("Version 9:16"), T("La version 9:16 est prête. L'ouvrir maintenant ?")) == QMessageBox::Yes) {
+		saveProject();
+		loadProjectFile(f);
+	}
 }

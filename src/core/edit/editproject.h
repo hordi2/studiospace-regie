@@ -237,9 +237,17 @@ struct Clip {
 	int keyAt(qint64 t, qint64 tolerance = 20) const;
 };
 
+// A word heard, with its times (ms of the media for a transcript, of the
+// timeline for subtitles).
+struct Word {
+	qint64 a = 0, b = 0;
+	QString text;
+};
+
 struct SubLine {
 	qint64 a = 0, b = 0;
 	QString text;
+	QVector<Word> words;   // word timings (timeline ms) for animated subtitles; may be empty
 };
 
 // A marker set in the régie during the live (★ moment, ✂ cut, chapter), in
@@ -276,6 +284,9 @@ struct Project {
 	QVector<Repere> reperes;
 	bool burnSubtitles = false;
 	QString subtitleStyle = "bandeau";
+	// What is said in each media (speech recognition or the live's
+	// subtitles), by media id, in media ms: text-based editing and search.
+	QMap<QString, QVector<Word>> transcripts;
 	// Tracks shown (at least the ones used).
 	int videoTracks = kDefaultTracks, audioTracks = kDefaultTracks;
 	void fitTracks();                  // grows the counts to the tracks used

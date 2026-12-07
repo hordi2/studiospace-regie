@@ -9,6 +9,8 @@
 #include <QSet>
 #include <QJsonArray>
 #include "editproject.h"
+#include "editai.h"
+#include <QPainter>
 #include <cstdio>
 
 namespace edit {
@@ -378,6 +380,98 @@ int runEditTests()
 		check(encoderCandidates("h265", false).first() == "libx265" && encoderCandidates("prores").first() == "prores_ks" &&
 			      codecExtension("prores") == "mov",
 		      "export : encodeurs H.265 et ProRes");
+	}
+	{
+		// Lot 3, 14: cutting passages closes the gaps on every track.
+		Project p = twoClips();
+		p.subtitles = {{500, 1500, "avant", {}}, {2500, 2800, "dedans", {}}, {5000, 6000, "après", {}}};
+		p.reperes = {{7000, "moment", "Fin"}};
+		const qint64 before = p.duration();
+		const qint64 gone = removeRanges(p, {{2000, 3000, "silence"}, {6000, 6500, "silence"}});
+		bool noGap = true;
+		for (int t : {0, int(kA1)}) {
+			const QVector<int> idx = p.clipsOnTrack(t);
+			for (int i = 1; i < idx.size(); ++i)
+				noGap &= std::abs(p.clips[idx[i]].start - p.clips[idx[i - 1]].end()) <= 1;
+		}
+		check(gone == 1500 && p.duration() == before - 1500 && noGap, "silences : 1,5 s coupée, plus de trou sur V1 et A1");
+		const Clip *v = on(p, 0, 2100), *a = on(p, kA1, 2100);
+		check(v && a && v->sourceAt(2100) > 3000 && std::abs(v->sourceAt(2100) - a->sourceAt(2100)) < 2,
+		      "silences : après la coupe, image et son restent synchronisés");
+		check(p.subtitles.size() == 2 && p.subtitles[1].a == 4000 && p.reperes[0].ms == 5500,
+		      "silences : sous-titres et repères suivent la coupe");
+	}
+	{
+		// Lot 3, 15: words on the timeline, cutting words.
+		Project p = twoClips();
+		// Media m0 is heard from 1000 on the clip [0, 4000).
+		p.transcripts["m0"] = {{1200, 1500, "Bonjour"}, {1600, 1900, "euh"}, {2100, 2500, "à"}, {2600, 3100, "tous"},
+				       {9000, 9500, "hors-clip"}};
+		QVector<TimelineWord> ws = timelineWords(p);
+		check(ws.size() == 4 && ws[0].a == 200 && ws[3].text == "tous", "texte : les mots du média tombent au bon endroit de la timeline");
+		check(isFiller("Euh,") && isFiller("hum") && !isFiller("Euhpheus") && !isFiller("tous"), "texte : « euh » reconnu, les vrais mots non");
+		const QVector<Range> fr = findFillers(p);
+		check(fr.size() == 1 && fr[0].a >= 500 && fr[0].b <= 1100, "texte : le « euh » est trouvé entre ses voisins");
+		const QVector<Range> r = rangesForWords(ws, 1, 2); // "euh à"
+		const qint64 before = p.duration();
+		removeRanges(p, r);
+		ws = timelineWords(p);
+		QStringList left;
+		for (const TimelineWord &w : ws)
+			left << w.text;
+		check(left.join(' ') == "Bonjour tous" && p.duration() < before, "texte : effacer « euh à » coupe le film, il reste « Bonjour tous »");
+		const QVector<Word> lw = wordsFromLines({{0, 1000, "un deux trois", {}}});
+		check(lw.size() == 3 && lw[0].a == 0 && lw[2].b <= 1000 && lw[1].a > lw[0].b - 1, "texte : une ligne de .srt partagée en mots");
+		const Project j = Project::fromJson(p.toJson());
+		check(j.transcripts.value("m0").size() == 5, "texte : la transcription est enregistrée dans le projet");
+	}
+	{
+		// Lot 3, 16: subtitles from words, word timings kept.
+		QVector<TimelineWord> ws;
+		const QStringList t = QString("Dieu est bon. Tout le temps, et tout le temps Dieu est bon nous chantons ensemble ce matin").split(' ');
+		for (int i = 0; i < t.size(); ++i)
+			ws.push_back({qint64(i * 400), qint64(i * 400 + 320), t[i], "c", "m", i});
+		const QVector<SubLine> subs = subtitlesFromWords(ws, 24, 3000);
+		bool ok = !subs.isEmpty() && subs[0].text == "Dieu est bon.";
+		for (const SubLine &s : subs)
+			ok &= s.text.size() <= 24 && !s.words.isEmpty() && s.words.first().a == s.a && s.b > s.a;
+		check(ok, "sous-titres animés : lignes courtes, coupées à la ponctuation, timings des mots");
+		Project p;
+		p.subtitles = subs;
+		p.subtitleStyle = "pop";
+		check(Project::fromJson(p.toJson()).subtitles[0].words.size() == 3, "sous-titres animés : les mots sont enregistrés");
+	}
+	{
+		// Lot 3, 17: search without accents, several words, markers.
+		Project p = twoClips();
+		p.transcripts["m0"] = {{1200, 1500, "Bienvenue"}, {1600, 1900, "à"}, {2000, 2500, "l'Église"}, {2600, 3000, "ce"}, {3100, 3500, "matin"}};
+		p.reperes = {{5000, "moment", "Louange"}};
+		QVector<SearchHit> h = search(p, "eglise");
+		check(h.size() == 1 && h[0].kind == "parole" && h[0].ms == 1000, "recherche : « eglise » trouve « l'Église » au bon moment");
+		h = search(p, "ce matin");
+		check(h.size() == 1 && h[0].endMs == 2500, "recherche : plusieurs mots qui se suivent");
+		check(search(p, "louange").value(0).kind == "repere" && search(p, "rien du tout").isEmpty(), "recherche : repères, et rien quand rien");
+	}
+	{
+		// Lot 3, 19: the subject is found across the picture.
+		QImage img(320, 180, QImage::Format_RGB32);
+		img.fill(QColor(40, 60, 90));
+		QPainter pa(&img);
+		pa.setBrush(QColor(196, 140, 110)); // a face
+		pa.setPen(Qt::NoPen);
+		pa.drawEllipse(QPointF(240, 60), 22, 28);
+		pa.setBrush(QColor(120, 82, 60));   // a darker face elsewhere is found too
+		pa.end();
+		const double x = subjectX(img);
+		QImage dark(320, 180, QImage::Format_RGB32);
+		dark.fill(QColor(30, 30, 30));
+		QPainter pd(&dark);
+		pd.setBrush(QColor(110, 70, 50));
+		pd.setPen(Qt::NoPen);
+		pd.drawEllipse(QPointF(70, 70), 22, 28);
+		pd.end();
+		const double x2 = subjectX(dark);
+		check(std::abs(x - 0.75) < 0.05 && std::abs(x2 - 0.22) < 0.05, "9:16 : le visage est trouvé (peau claire ou foncée)");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;
