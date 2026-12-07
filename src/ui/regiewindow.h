@@ -26,6 +26,7 @@ public:
 		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
 		    class Transcriber *transcriber, class AutoDirector *director, QWidget *parent = nullptr);
 	void openMontage(); // studio de montage (touche F)
+	void openAddSource();
 	void openRecordingInMontage(const QString &recording);
 	void openReperes(); // liste des repères (touche G)
 
@@ -43,7 +44,6 @@ private:
 	QWidget *buildAudioPanel();
 	void refreshTitles();
 	void rebuildAudio();
-	void openAddSource();
 	void openAudioConsole();
 	void openCompose();
 	void openDiffusion();

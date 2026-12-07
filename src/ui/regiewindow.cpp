@@ -1,5 +1,8 @@
 #include "regiewindow.h"
 #include "reperesdialog.h"
+#include "welcome.h"
+#include <QDesktopServices>
+#include <QUrl>
 #include "core/edit/editbridge.h"
 #include <functional>
 #include <QFile>
@@ -306,6 +309,22 @@ QWidget *RegieWindow::buildTopBar()
 	mv->setToolTip(T("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W)."));
 	connect(mv, &QPushButton::clicked, this, &RegieWindow::toggleMultiview);
 	h->addWidget(mv);
+	// Shown when a newer version is published.
+	auto *update = new QPushButton(T("Nouvelle version"));
+	update->setObjectName("modeChip");
+	update->setStyleSheet("QPushButton { background: #1A5BFF; color: white; }");
+	update->setCursor(Qt::PointingHandCursor);
+	update->hide();
+	connect(update, &QPushButton::clicked, this,
+		[] { QDesktopServices::openUrl(QUrl(updates::downloadPage())); });
+	h->addWidget(update);
+	QTimer::singleShot(8000, update, [update] {
+		updates::check(update, [update](const QString &date) {
+			update->setToolTip(QString(T("Une version plus récente est disponible (%1). Cliquez pour la télécharger."))
+						   .arg(date));
+			update->show();
+		});
+	});
 	h->addStretch();
 
 	m_recChip = new QPushButton(T("●  REC  00:00:00"));

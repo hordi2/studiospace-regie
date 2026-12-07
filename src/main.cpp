@@ -28,6 +28,7 @@
 #include "core/sourcecatalog.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
+#include "ui/welcome.h"
 #include "ui/theme.h"
 #include "ui/i18n.h"
 #include "ui/sourcetunedialog.h"
@@ -102,6 +103,9 @@ int main(int argc, char **argv)
 	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
 	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
 	cli.addOption(bridgeOpt);
+	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
+	QCommandLineOption wizardShots("assistant-captures", "Enregistre une image de chaque étape de l'assistant dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOptions({wizardOpt, wizardShots});
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -700,8 +704,20 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(bench)) {
 		code = runBench(engine, *studio, cli.value(bench).toInt(), cli.value(report));
 	} else {
+		bool addCamera = false;
+		if (cli.isSet(wizardShots)) {
+			WelcomeWizard wiz(modes, vertical, broadcaster);
+			return wiz.captureSteps(cli.value(wizardShots));
+		}
+		if ((!useDemo && WelcomeWizard::needed()) || cli.isSet(wizardOpt)) {
+			WelcomeWizard wiz(modes, vertical, broadcaster);
+			wiz.exec();
+			addCamera = wiz.addCameraNow();
+		}
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		if (addCamera)
+			QTimer::singleShot(400, &w, [&w] { w.openAddSource(); });
 		if (cli.isSet(montageOpt)) {
 			broadcaster->setRecordFolder(QFileInfo(cli.value(montageOpt)).absolutePath());
 			QTimer::singleShot(1200, &w, [&w] { w.openMontage(); });

@@ -54,7 +54,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h src/ui/catalogue.cpp src/ui/catalogue.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/reperesdialog.h src/ui/reperesdialog.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/reperesdialog.h src/ui/reperesdialog.cpp src/ui/welcome.h src/ui/welcome.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   src/ui/studiomontage.h src/ui/studiomontage.cpp src/ui/studiotimeline.cpp src/ui/colorwheel.h src/ui/colorwheel.cpp
   resources/resources.qrc)
@@ -97,6 +97,9 @@ if(STUDIOSPACE_WHISPER)
 endif()
 
 add_executable(studiospace ${SOURCES})
+# Build id (git commit on the CI), compared with the published one for « Nouvelle version ».
+set(STUDIOSPACE_BUILD "dev" CACHE STRING "Identifiant de la compilation")
+target_compile_definitions(studiospace PRIVATE STUDIOSPACE_BUILD="${STUDIOSPACE_BUILD}")
 if(STUDIOSPACE_WHISPER)
   target_link_libraries(studiospace PRIVATE whisper)
   target_compile_definitions(studiospace PRIVATE STUDIOSPACE_WHISPER=1)
