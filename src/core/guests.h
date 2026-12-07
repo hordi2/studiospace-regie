@@ -67,6 +67,9 @@ public:
 	QString relayUrl() const { return m_relay; }
 	QString pageUrl() const { return m_page; }
 	bool localRelay() const { return m_localRelay; }
+	// True when the relay hands out a TURN server: guests on another network
+	// (mobile data, office firewall) then always get through.
+	bool hasTurn() const;
 	void setRelay(const QString &relay, const QString &page);
 	bool useLocalRelay(int port = 8787);
 

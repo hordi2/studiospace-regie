@@ -5498,5 +5498,553 @@
  "2160p (4K)": {
   "en": "2160p (4K)",
   "es": "2160p (4K)"
+ },
+ "Conversion Rec.709 → Log": {
+  "en": "Rec.709 → Log conversion",
+  "es": "Conversión Rec.709 → Log"
+ },
+ "Équilibre et exposition": {
+  "en": "Balance and exposure",
+  "es": "Balance y exposición"
+ },
+ "Contraste et roues log": {
+  "en": "Contrast and log wheels",
+  "es": "Contraste y ruedas log"
+ },
+ "Courbes teinte / saturation / luminance": {
+  "en": "Hue / saturation / luminance curves",
+  "es": "Curvas de tono / saturación / luminancia"
+ },
+ "Peau isolée (qualificateur)": {
+  "en": "Isolated skin (qualifier)",
+  "es": "Piel aislada (calificador)"
+ },
+ "Émulation pellicule → Rec.709": {
+  "en": "Film emulation → Rec.709",
+  "es": "Emulación de película → Rec.709"
+ },
+ "Masque dégradé : ciel": {
+  "en": "Gradient mask: sky",
+  "es": "Máscara degradada: cielo"
+ },
+ "Masque ellipse : lumière du visage": {
+  "en": "Ellipse mask: face light",
+  "es": "Máscara elipse: luz del rostro"
+ },
+ "Halation": {
+  "en": "Halation",
+  "es": "Halación"
+ },
+ "Lueur": {
+  "en": "Glow",
+  "es": "Resplandor"
+ },
+ "Grain pellicule": {
+  "en": "Film grain",
+  "es": "Grano de película"
+ },
+ "Début": {
+  "en": "Start",
+  "es": "Inicio"
+ },
+ "Applaudissements %1": {
+  "en": "Applause %1",
+  "es": "Aplausos %1"
+ },
+ "OBS Studio ou vMix": {
+  "en": "OBS Studio or vMix",
+  "es": "OBS Studio o vMix"
+ },
+ "Leur image arrive ici comme un plan, en RTMP ou en SRT": {
+  "en": "Their picture comes in here as a shot, over RTMP or SRT",
+  "es": "Su imagen llega aquí como un plano, por RTMP o SRT"
+ },
+ "Chapitre %1": {
+  "en": "Chapter %1",
+  "es": "Capítulo %1"
+ },
+ "RTMP · le plus simple": {
+  "en": "RTMP · the simplest",
+  "es": "RTMP · lo más sencillo"
+ },
+ "SRT · plus stable en Wi-Fi": {
+  "en": "SRT · steadier on Wi-Fi",
+  "es": "SRT · más estable en Wi-Fi"
+ },
+ "Copier l'adresse": {
+  "en": "Copy the address",
+  "es": "Copiar la dirección"
+ },
+ "Copier la clé": {
+  "en": "Copy the key",
+  "es": "Copiar la clave"
+ },
+ "<span style='color:#22C55E'>●</span> Image reçue : %1 × %2. Vous pouvez l'ajouter.": {
+  "en": "<span style='color:#22C55E'>●</span> Picture received: %1 × %2. You can add it.",
+  "es": "<span style='color:#22C55E'>●</span> Imagen recibida: %1 × %2. Puede añadirla."
+ },
+ "<span style='color:#FFB020'>●</span> En attente : lancez la diffusion dans le logiciel.": {
+  "en": "<span style='color:#FFB020'>●</span> Waiting: start streaming in the software.",
+  "es": "<span style='color:#FFB020'>●</span> En espera: inicie la transmisión en el programa."
+ },
+ "1. Dans OBS : <b>Paramètres › Diffusion</b>.<br>2. Service : <b>Personnalisé…</b><br>3. Serveur : l'adresse ci-dessous. Clé de stream : <b>studiospace</b>.<br>4. <b>OK</b>, puis <b>Démarrer le streaming</b>.": {
+  "en": "1. In OBS: <b>Settings › Stream</b>.<br>2. Service: <b>Custom…</b><br>3. Server: the address below. Stream key: <b>studiospace</b>.<br>4. <b>OK</b>, then <b>Start Streaming</b>.",
+  "es": "1. En OBS: <b>Ajustes › Emisión</b>.<br>2. Servicio: <b>Personalizado…</b><br>3. Servidor: la dirección de abajo. Clave de retransmisión: <b>studiospace</b>.<br>4. <b>Aceptar</b> y luego <b>Iniciar transmisión</b>."
+ },
+ "1. Dans OBS : <b>Paramètres › Diffusion</b>.<br>2. Service : <b>Personnalisé…</b><br>3. Serveur : l'adresse SRT ci-dessous, clé de stream vide.<br>4. <b>OK</b>, puis <b>Démarrer le streaming</b>.": {
+  "en": "1. In OBS: <b>Settings › Stream</b>.<br>2. Service: <b>Custom…</b><br>3. Server: the SRT address below, stream key empty.<br>4. <b>OK</b>, then <b>Start Streaming</b>.",
+  "es": "1. En OBS: <b>Ajustes › Emisión</b>.<br>2. Servicio: <b>Personalizado…</b><br>3. Servidor: la dirección SRT de abajo, clave vacía.<br>4. <b>Aceptar</b> y luego <b>Iniciar transmisión</b>."
+ },
+ "1. Dans vMix : roue dentée à côté de <b>Stream</b>.<br>2. Destination : <b>Custom RTMP Server</b>.<br>3. URL : l'adresse ci-dessous. Stream Name or Key : <b>studiospace</b>.<br>4. Cliquez <b>Start</b>.": {
+  "en": "1. In vMix: gear next to <b>Stream</b>.<br>2. Destination: <b>Custom RTMP Server</b>.<br>3. URL: the address below. Stream Name or Key: <b>studiospace</b>.<br>4. Click <b>Start</b>.",
+  "es": "1. En vMix: rueda dentada junto a <b>Stream</b>.<br>2. Destino: <b>Custom RTMP Server</b>.<br>3. URL: la dirección de abajo. Stream Name or Key: <b>studiospace</b>.<br>4. Haga clic en <b>Start</b>."
+ },
+ "1. Dans vMix : roue dentée à côté de <b>Stream</b>.<br>2. Destination : <b>SRT</b>, type <b>Caller</b>.<br>3. Hostname et port : ceux de l'adresse ci-dessous, latence 200 ms.<br>4. Cliquez <b>Start</b>.": {
+  "en": "1. In vMix: gear next to <b>Stream</b>.<br>2. Destination: <b>SRT</b>, type <b>Caller</b>.<br>3. Hostname and port: those of the address below, latency 200 ms.<br>4. Click <b>Start</b>.",
+  "es": "1. En vMix: rueda dentada junto a <b>Stream</b>.<br>2. Destino: <b>SRT</b>, tipo <b>Caller</b>.<br>3. Hostname y puerto: los de la dirección de abajo, latencia 200 ms.<br>4. Haga clic en <b>Start</b>."
+ },
+ "<br><br>Sur un autre ordinateur, il doit être sur le même réseau. Plusieurs OBS ou vMix à la fois : ajoutez cette source une fois par ordinateur, chacun reçoit sa propre adresse.": {
+  "en": "<br><br>On another computer, it must be on the same network. Several OBS or vMix at once: add this source once per computer, each gets its own address.",
+  "es": "<br><br>En otro ordenador, debe estar en la misma red. Varios OBS o vMix a la vez: añada esta fuente una vez por ordenador, cada uno recibe su propia dirección."
+ },
+ "Recevez le programme d'OBS ou de vMix comme un plan de la régie : leurs scènes, leurs jeux, leurs habillages arrivent ici, et la régie garde la main sur l'antenne.": {
+  "en": "Receive the OBS or vMix programme as a shot in the control room: their scenes, games and graphics come in here, and the control room keeps control of what goes on air.",
+  "es": "Reciba el programa de OBS o vMix como un plano de la régie: sus escenas, juegos y gráficos llegan aquí, y la régie mantiene el control de la emisión."
+ },
+ "Relais entre réseaux actif : un invité en 4G ou derrière le pare-feu d'une entreprise passe toujours.": {
+  "en": "Cross-network relay on: a guest on 4G or behind a company firewall always gets through.",
+  "es": "Relé entre redes activo: un invitado en 4G o detrás del cortafuegos de una empresa siempre pasa."
+ },
+ "Relais entre réseaux pas encore activé : la plupart des invités passent, mais certains réseaux mobiles ou d'entreprise peuvent bloquer l'image.": {
+  "en": "Cross-network relay not yet on: most guests get through, but some mobile or company networks may block the picture.",
+  "es": "Relé entre redes aún no activado: la mayoría de los invitados pasan, pero algunas redes móviles o de empresa pueden bloquear la imagen."
+ },
+ "Mes modèles": {
+  "en": "My templates",
+  "es": "Mis plantillas"
+ },
+ "Aucun pour l'instant : « Enregistrer comme modèle » sous un graphique": {
+  "en": "None yet: “Save as template” under a graphic",
+  "es": "Ninguna por ahora: «Guardar como plantilla» bajo un gráfico"
+ },
+ "Supprimer un modèle": {
+  "en": "Delete a template",
+  "es": "Eliminar una plantilla"
+ },
+ "Importer vos bannières (images ou vidéos)…": {
+  "en": "Import your banners (images or videos)…",
+  "es": "Importar sus banners (imágenes o vídeos)…"
+ },
+ "Importer vos bannières": {
+  "en": "Import your banners",
+  "es": "Importar sus banners"
+ },
+ "Images et vidéos (*.png *.jpg *.jpeg *.webp *.svg *.mp4 *.mov *.m4v *.webm)": {
+  "en": "Images and videos (*.png *.jpg *.jpeg *.webp *.svg *.mp4 *.mov *.m4v *.webm)",
+  "es": "Imágenes y vídeos (*.png *.jpg *.jpeg *.webp *.svg *.mp4 *.mov *.m4v *.webm)"
+ },
+ "Vidéo en boucle": {
+  "en": "Looping video",
+  "es": "Vídeo en bucle"
+ },
+ "Fond du bandeau": {
+  "en": "Ticker background",
+  "es": "Fondo de la cinta"
+ },
+ "Vidéo du fond": {
+  "en": "Background video",
+  "es": "Vídeo de fondo"
+ },
+ "Vidéos (*.mp4 *.mov *.m4v *.webm)": {
+  "en": "Videos (*.mp4 *.mov *.m4v *.webm)",
+  "es": "Vídeos (*.mp4 *.mov *.m4v *.webm)"
+ },
+ "auto": {
+  "en": "auto",
+  "es": "auto"
+ },
+ "Enregistrer comme modèle…": {
+  "en": "Save as template…",
+  "es": "Guardar como plantilla…"
+ },
+ "Le graphique avec vos couleurs, fond, police, place et animations, réutilisable dans « + Ajouter › Mes modèles ».": {
+  "en": "The graphic with your colours, background, font, position and animations, reusable in “+ Add › My templates”.",
+  "es": "El gráfico con sus colores, fondo, fuente, posición y animaciones, reutilizable en «+ Añadir › Mis plantillas»."
+ },
+ "Enregistrer comme modèle": {
+  "en": "Save as template",
+  "es": "Guardar como plantilla"
+ },
+ "Nom du modèle :": {
+  "en": "Template name:",
+  "es": "Nombre de la plantilla:"
+ },
+ "Prêt à poster": {
+  "en": "Ready to post",
+  "es": "Listo para publicar"
+ },
+ "Prêt à <b>poster</b>": {
+  "en": "Ready to <b>post</b>",
+  "es": "Listo para <b>publicar</b>"
+ },
+ "L'extrait est recadré pour le réseau choisi, avec son titre, les sous-titres de ce qui a été dit et le logo. Un nouveau fichier MP4 est écrit à côté de l'extrait.": {
+  "en": "The clip is reframed for the chosen network, with its title, subtitles of what was said and the logo. A new MP4 file is written next to the clip.",
+  "es": "El extracto se reencuadra para la red elegida, con su título, los subtítulos de lo dicho y el logo. Se escribe un nuevo archivo MP4 junto al extracto."
+ },
+ "9:16 · TikTok, Reels, Shorts, Statut": {
+  "en": "9:16 · TikTok, Reels, Shorts, Status",
+  "es": "9:16 · TikTok, Reels, Shorts, Estado"
+ },
+ "1:1 · Instagram, Facebook": {
+  "en": "1:1 · Instagram, Facebook",
+  "es": "1:1 · Instagram, Facebook"
+ },
+ "4:5 · Fil Instagram": {
+  "en": "4:5 · Instagram feed",
+  "es": "4:5 · Feed de Instagram"
+ },
+ "16:9 · YouTube, site": {
+  "en": "16:9 · YouTube, website",
+  "es": "16:9 · YouTube, web"
+ },
+ "Titre affiché au début": {
+  "en": "Title shown at the start",
+  "es": "Título mostrado al inicio"
+ },
+ "Sous-titres (aucune phrase reconnue pendant cet extrait)": {
+  "en": "Subtitles (no sentence recognised during this clip)",
+  "es": "Subtítulos (ninguna frase reconocida en este extracto)"
+ },
+ "Sous-titres incrustés (%1 phrases)": {
+  "en": "Burned-in subtitles (%1 sentences)",
+  "es": "Subtítulos incrustados (%1 frases)"
+ },
+ "Les phrases viennent des sous-titres en direct (touche S) pendant l'extrait.": {
+  "en": "The sentences come from the live subtitles (S key) during the clip.",
+  "es": "Las frases vienen de los subtítulos en directo (tecla S) durante el extracto."
+ },
+ "Logo StudioSpace dans le coin": {
+  "en": "StudioSpace logo in the corner",
+  "es": "Logo de StudioSpace en la esquina"
+ },
+ "Qualité 4K (plus long à écrire)": {
+  "en": "4K quality (takes longer to write)",
+  "es": "Calidad 4K (tarda más en escribirse)"
+ },
+ "Écrire le fichier": {
+  "en": "Write the file",
+  "es": "Escribir el archivo"
+ },
+ "Extrait illisible": {
+  "en": "Unreadable clip",
+  "es": "Extracto ilegible"
+ },
+ "%1 × %2 · %3 s": {
+  "en": "%1 × %2 · %3 s",
+  "es": "%1 × %2 · %3 s"
+ },
+ "Écriture de l'extrait…": {
+  "en": "Writing the clip…",
+  "es": "Escribiendo el extracto…"
+ },
+ "Pas écrit : %1": {
+  "en": "Not written: %1",
+  "es": "No escrito: %1"
+ },
+ "Écrit en %1 s : %2": {
+  "en": "Written in %1 s: %2",
+  "es": "Escrito en %1 s: %2"
+ },
+ "puis après l'appui": {
+  "en": "then after the press",
+  "es": "y después de pulsar"
+ },
+ "rien": {
+  "en": "nothing",
+  "es": "nada"
+ },
+ "Garde aussi quelques secondes après le ★ : la réaction, la fin de la phrase.": {
+  "en": "Also keeps a few seconds after the ★: the reaction, the end of the sentence.",
+  "es": "Guarda también unos segundos después de la ★: la reacción, el final de la frase."
+ },
+ "Repérer tout seul les applaudissements et les cris de joie": {
+  "en": "Spot applause and cheers on its own",
+  "es": "Detectar solo los aplausos y gritos de alegría"
+ },
+ "Quand le son de la salle monte d'un coup pendant plus d'une seconde, un extrait est fait automatiquement (au plus un toutes les 45 secondes).": {
+  "en": "When the room sound suddenly rises for more than a second, a clip is made automatically (at most one every 45 seconds).",
+  "es": "Cuando el sonido de la sala sube de golpe durante más de un segundo, se crea un extracto automáticamente (como máximo uno cada 45 segundos)."
+ },
+ " · auto": {
+  "en": " · auto",
+  "es": " · auto"
+ },
+ "Prêt à poster…": {
+  "en": "Ready to post…",
+  "es": "Listo para publicar…"
+ },
+ "9:16, 1:1 ou 4:5 avec titre, sous-titres et logo.": {
+  "en": "9:16, 1:1 or 4:5 with title, subtitles and logo.",
+  "es": "9:16, 1:1 o 4:5 con título, subtítulos y logo."
+ },
+ "Monter": {
+  "en": "Edit",
+  "es": "Montar"
+ },
+ "Ouvre l'extrait dans le studio de montage, avec ses sous-titres.": {
+  "en": "Opens the clip in the editing studio, with its subtitles.",
+  "es": "Abre el extracto en el estudio de montaje, con sus subtítulos."
+ },
+ "Moment fort": {
+  "en": "Highlight",
+  "es": "Momento destacado"
+ },
+ "À couper": {
+  "en": "To cut",
+  "es": "Para cortar"
+ },
+ "Nouvelle version": {
+  "en": "New version",
+  "es": "Nueva versión"
+ },
+ "Une version plus récente est disponible (%1). Cliquez pour la télécharger.": {
+  "en": "A newer version is available (%1). Click to download it.",
+  "es": "Hay una versión más reciente (%1). Haga clic para descargarla."
+ },
+ "▣  Chapitre": {
+  "en": "▣  Chapter",
+  "es": "▣  Capítulo"
+ },
+ "Raccourci : N. Début d'un chapitre (chapitres YouTube, montage).": {
+  "en": "Shortcut: N. Start of a chapter (YouTube chapters, editing).",
+  "es": "Atajo: N. Inicio de un capítulo (capítulos de YouTube, montaje)."
+ },
+ "Repères": {
+  "en": "Markers",
+  "es": "Marcadores"
+ },
+ "Tous les repères du direct, à nommer (touche G).": {
+  "en": "All the live markers, to name (G key).",
+  "es": "Todos los marcadores del directo, para nombrar (tecla G)."
+ },
+ "Applaudissements": {
+  "en": "Applause",
+  "es": "Aplausos"
+ },
+ "★ Extrait : %1 s avant et %2 s après, écrit dans %2 s…": {
+  "en": "★ Clip: %1 s before and %2 s after, written in %2 s…",
+  "es": "★ Extracto: %1 s antes y %2 s después, escrito en %2 s…"
+ },
+ ".chapitres.txt": {
+  "en": ".chapitres.txt",
+  "es": ".chapitres.txt"
+ },
+ "Ouvrir l'enregistrement « %1 » avec ses repères et ses sous-titres ?": {
+  "en": "Open the recording “%1” with its markers and subtitles?",
+  "es": "¿Abrir la grabación «%1» con sus marcadores y subtítulos?"
+ },
+ "Ouvrir l'enregistrement": {
+  "en": "Open the recording",
+  "es": "Abrir la grabación"
+ },
+ "Mon dernier projet": {
+  "en": "My last project",
+  "es": "Mi último proyecto"
+ },
+ "L'enregistrement ne peut pas être ouvert : %1": {
+  "en": "The recording cannot be opened: %1",
+  "es": "No se puede abrir la grabación: %1"
+ },
+ "Les <b>repères</b> du direct": {
+  "en": "Live <b>markers</b>",
+  "es": "<b>Marcadores</b> del directo"
+ },
+ "★ Moment fort (touche M) · ✂ début puis fin d'un passage à couper (touche X) · ▣ Chapitre (touche N). Ils sont écrits à côté de l'enregistrement et s'affichent dans le studio de montage.": {
+  "en": "★ Highlight (M key) · ✂ start then end of a passage to cut (X key) · ▣ Chapter (N key). They are written next to the recording and show in the editing studio.",
+  "es": "★ Momento destacado (tecla M) · ✂ inicio y luego fin de un pasaje a cortar (tecla X) · ▣ Capítulo (tecla N). Se escriben junto a la grabación y aparecen en el estudio de montaje."
+ },
+ "▣  Nouveau chapitre": {
+  "en": "▣  New chapter",
+  "es": "▣  Nuevo capítulo"
+ },
+ "Copier les chapitres YouTube": {
+  "en": "Copy YouTube chapters",
+  "es": "Copiar los capítulos de YouTube"
+ },
+ "À coller dans la description de la vidéo : YouTube découpe la vidéo en chapitres.": {
+  "en": "To paste in the video description: YouTube splits the video into chapters.",
+  "es": "Para pegar en la descripción del vídeo: YouTube divide el vídeo en capítulos."
+ },
+ "Copié. Collez dans la description YouTube :\n": {
+  "en": "Copied. Paste into the YouTube description:\n",
+  "es": "Copiado. Pegue en la descripción de YouTube:\n"
+ },
+ "Ouvrir l'enregistrement dans le montage": {
+  "en": "Open the recording in the editor",
+  "es": "Abrir la grabación en el montaje"
+ },
+ "Le dernier enregistrement s'ouvre avec ses repères et ses sous-titres.": {
+  "en": "The last recording opens with its markers and subtitles.",
+  "es": "La última grabación se abre con sus marcadores y subtítulos."
+ },
+ "Disponible quand un enregistrement est terminé.": {
+  "en": "Available once a recording is finished.",
+  "es": "Disponible cuando termine una grabación."
+ },
+ "★ Moment fort": {
+  "en": "★ Highlight",
+  "es": "★ Momento destacado"
+ },
+ "✂ À couper": {
+  "en": "✂ To cut",
+  "es": "✂ Para cortar"
+ },
+ "▣ Chapitre": {
+  "en": "▣ Chapter",
+  "es": "▣ Capítulo"
+ },
+ "Nom du repère": {
+  "en": "Marker name",
+  "es": "Nombre del marcador"
+ },
+ "Plan : %1": {
+  "en": "Shot: %1",
+  "es": "Plano: %1"
+ },
+ "Aucun repère pour l'instant. Pendant le direct, appuyez sur M, X ou N.": {
+  "en": "No markers yet. During the live, press M, X or N.",
+  "es": "Aún no hay marcadores. Durante el directo, pulse M, X o N."
+ },
+ "Un passage à couper est ouvert : appuyez encore sur X à la fin du passage.": {
+  "en": "A passage to cut is open: press X again at the end of the passage.",
+  "es": "Hay un pasaje a cortar abierto: pulse X de nuevo al final del pasaje."
+ },
+ "L'image arrive.": {
+  "en": "The picture is coming in.",
+  "es": "La imagen está llegando."
+ },
+ "En attente du signal": {
+  "en": "Waiting for signal",
+  "es": "Esperando la señal"
+ },
+ "Lancez la diffusion dans OBS, vMix ou l'encodeur (bouton « Démarrer le streaming »).": {
+  "en": "Start streaming in OBS, vMix or the encoder (“Start Streaming” button).",
+  "es": "Inicie la transmisión en OBS, vMix o el codificador (botón «Iniciar transmisión»)."
+ },
+ "Repères ▾": {
+  "en": "Markers ▾",
+  "es": "Marcadores ▾"
+ },
+ "Les repères posés pendant le direct : moments forts, passages à couper, chapitres.": {
+  "en": "Markers set during the live: highlights, passages to cut, chapters.",
+  "es": "Los marcadores puestos durante el directo: momentos destacados, pasajes a cortar, capítulos."
+ },
+ "Aller au repère suivant": {
+  "en": "Go to next marker",
+  "es": "Ir al siguiente marcador"
+ },
+ "Retirer les passages à couper (%1)": {
+  "en": "Remove passages to cut (%1)",
+  "es": "Quitar los pasajes a cortar (%1)"
+ },
+ "Copier les chapitres YouTube (%1)": {
+  "en": "Copy YouTube chapters (%1)",
+  "es": "Copiar los capítulos de YouTube (%1)"
+ },
+ "Poser un chapitre au curseur": {
+  "en": "Set a chapter at the playhead",
+  "es": "Poner un capítulo en el cursor"
+ },
+ "%1 passage(s) retiré(s), le film est raccordé.": {
+  "en": "%1 passage(s) removed, the film is joined back up.",
+  "es": "%1 pasaje(s) quitado(s), la película queda unida."
+ },
+ "Chapitres copiés : collez-les dans la description YouTube.": {
+  "en": "Chapters copied: paste them into the YouTube description.",
+  "es": "Capítulos copiados: péguelos en la descripción de YouTube."
+ },
+ "Bienvenue dans StudioSpace": {
+  "en": "Welcome to StudioSpace",
+  "es": "Bienvenido a StudioSpace"
+ },
+ "Bienvenue dans <b>StudioSpace</b>": {
+  "en": "Welcome to <b>StudioSpace</b>",
+  "es": "Bienvenido a <b>StudioSpace</b>"
+ },
+ "La régie pour vos directs, cultes, podcasts et événements. Quatre questions et c'est prêt. Dans quelle langue voulez-vous travailler ?": {
+  "en": "The control room for your lives, services, podcasts and events. Four questions and you're ready. Which language do you want to work in?",
+  "es": "La régie para sus directos, cultos, podcasts y eventos. Cuatro preguntas y listo. ¿En qué idioma quiere trabajar?"
+ },
+ "Vous pourrez la changer plus tard dans les Réglages (touche ,).": {
+  "en": "You can change it later in Settings (, key).",
+  "es": "Podrá cambiarlo más tarde en Ajustes (tecla ,)."
+ },
+ "Qu'allez-vous <b>produire</b> ?": {
+  "en": "What will you <b>produce</b>?",
+  "es": "¿Qué va a <b>producir</b>?"
+ },
+ "La régie se règle pour vous : transitions, habillage, réalisateur automatique, sous-titres. Tout reste modifiable.": {
+  "en": "The control room sets itself up for you: transitions, graphics, auto director, subtitles. Everything stays editable.",
+  "es": "La régie se ajusta por usted: transiciones, gráficos, realizador automático, subtítulos. Todo sigue siendo modificable."
+ },
+ "Formats et <b>enregistrements</b>": {
+  "en": "Formats and <b>recordings</b>",
+  "es": "Formatos y <b>grabaciones</b>"
+ },
+ "Le programme est toujours en 16:9 (YouTube, écrans, projection). Vous pouvez produire en même temps une image verticale pour les téléphones.": {
+  "en": "The programme is always 16:9 (YouTube, screens, projection). You can produce a vertical picture for phones at the same time.",
+  "es": "El programa siempre es 16:9 (YouTube, pantallas, proyección). Puede producir al mismo tiempo una imagen vertical para teléfonos."
+ },
+ "Aussi en vertical 9:16 (TikTok, Reels, Shorts, Statut WhatsApp)": {
+  "en": "Also in vertical 9:16 (TikTok, Reels, Shorts, WhatsApp Status)",
+  "es": "También en vertical 9:16 (TikTok, Reels, Shorts, Estado de WhatsApp)"
+ },
+ "Les enregistrements et les moments forts vont dans ce dossier :": {
+  "en": "Recordings and highlights go into this folder:",
+  "es": "Las grabaciones y los momentos destacados van a esta carpeta:"
+ },
+ "Changer…": {
+  "en": "Change…",
+  "es": "Cambiar…"
+ },
+ "Votre première <b>caméra</b>": {
+  "en": "Your first <b>camera</b>",
+  "es": "Su primera <b>cámara</b>"
+ },
+ "Une webcam, une caméra HDMI par carte de capture, un téléphone par QR code, une caméra NDI ou PTZ, l'image d'OBS ou de vMix : tout s'ajoute avec « Ajouter une source » (touche A).": {
+  "en": "A webcam, an HDMI camera through a capture card, a phone by QR code, an NDI or PTZ camera, the OBS or vMix picture: everything is added with “Add a source” (A key).",
+  "es": "Una webcam, una cámara HDMI por tarjeta de captura, un teléfono por código QR, una cámara NDI o PTZ, la imagen de OBS o vMix: todo se añade con «Añadir una fuente» (tecla A)."
+ },
+ "Ajouter une caméra maintenant": {
+  "en": "Add a camera now",
+  "es": "Añadir una cámara ahora"
+ },
+ "La fenêtre des sources s'ouvre avec la régie.": {
+  "en": "The sources window opens with the control room.",
+  "es": "La ventana de fuentes se abre con la régie."
+ },
+ "Plus tard": {
+  "en": "Later",
+  "es": "Más tarde"
+ },
+ "Je découvre d'abord la régie.": {
+  "en": "I'll look around the control room first.",
+  "es": "Primero descubro la régie."
+ },
+ "Raccourcis utiles : 1 à 9 choisir un plan · Espace couper · Entrée transition · M moment fort · R enregistrer · D diffuser · H habillage · F montage.": {
+  "en": "Handy shortcuts: 1 to 9 pick a shot · Space cut · Enter transition · M highlight · R record · D go live · H graphics · F editing.",
+  "es": "Atajos útiles: 1 a 9 elegir un plano · Espacio cortar · Intro transición · M momento destacado · R grabar · D emitir · H gráficos · F montaje."
+ },
+ "Passer": {
+  "en": "Skip",
+  "es": "Omitir"
+ },
+ "Retour": {
+  "en": "Back",
+  "es": "Atrás"
+ },
+ "Continuer": {
+  "en": "Continue",
+  "es": "Continuar"
  }
 }

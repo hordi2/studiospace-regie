@@ -541,7 +541,7 @@ void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool ac
 			const QSizeF sz(img.width() * k, img.height() * k);
 			p.setRenderHint(QPainter::SmoothPixmapTransform);
 			p.drawImage(QRectF(r.center() - QPointF(sz.width() / 2, sz.height() / 2), sz), img);
-			p.fillRect(r, QColor(0, 0, 0, 90)); // keeps the text readable
+			p.fillRect(r, QColor(0, 0, 0, fond == "video" ? 140 : 90)); // keeps the text readable (more on moving pictures)
 		}
 	} else {
 		p.setBrush(def);

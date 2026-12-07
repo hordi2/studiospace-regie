@@ -105,6 +105,13 @@ QComboBox QAbstractItemView { background: #0D1846; color: #fff; selection-backgr
 					     : T("La régie sert elle-même la page invité, pour un essai dans le navigateur de "
 						 "cet ordinateur. Les téléphones refusent la caméra sur cette page non "
 						 "sécurisée : pour eux, gardez « Par Internet »."));
+		if (m_where->currentIndex() == 0)
+			m_whereInfo->setText(m_whereInfo->text() + "\n" +
+					     (m_hub->hasTurn()
+						      ? T("Relais entre réseaux actif : un invité en 4G ou derrière le pare-feu "
+							  "d'une entreprise passe toujours.")
+						      : T("Relais entre réseaux pas encore activé : la plupart des invités passent, "
+							  "mais certains réseaux mobiles ou d'entreprise peuvent bloquer l'image.")));
 	};
 	explain();
 	connect(m_where, &QComboBox::currentIndexChanged, this, [this, explain](int i) {
