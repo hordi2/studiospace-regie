@@ -278,6 +278,8 @@ void StudioTimeline::ensureVisible(qint64 ms)
 
 qint64 StudioTimeline::snap(qint64 ms, const QString &ignoreLink) const
 {
+	if (!m_magnet)
+		return ms;
 	const double tol = 8 / m_pxPerMs;
 	qint64 best = ms;
 	double bestD = tol;
@@ -290,6 +292,12 @@ qint64 StudioTimeline::snap(qint64 ms, const QString &ignoreLink) const
 	};
 	consider(0);
 	consider(m_o->playhead());
+	for (const Repere &r : m_o->project().reperes)
+		consider(r.ms);
+	if (m_o->markIn() >= 0)
+		consider(m_o->markIn());
+	if (m_o->markOut() >= 0)
+		consider(m_o->markOut());
 	for (const Clip &c : m_o->project().clips) {
 		if (!ignoreLink.isEmpty() && (c.id == ignoreLink || c.link == ignoreLink))
 			continue;
@@ -484,6 +492,19 @@ void StudioTimeline::paintEvent(QPaintEvent *)
 		const double x = xAt(m_dropMs);
 		p.fillRect(QRectF(x - 1, yOfTrack(m_dropTrack), 3, trackHeight(m_dropTrack)), QColor("#FFD60A"));
 	}
+	// In / Out marks (three-point editing): a light band on the ruler.
+	if (m_o->markIn() >= 0 || m_o->markOut() >= 0) {
+		const qint64 a = m_o->markIn() >= 0 ? m_o->markIn() : 0;
+		const qint64 b = m_o->markOut() >= 0 ? m_o->markOut() : std::max(a, m_o->project().duration());
+		const double xa = std::max(kHead, xAt(a)), xb = xAt(b);
+		if (xb > xa)
+			p.fillRect(QRectF(xa, 0, xb - xa, kRuler), QColor(255, 214, 10, 60));
+		p.setPen(QPen(QColor("#FFD60A"), 2));
+		if (m_o->markIn() >= 0 && xAt(a) >= kHead)
+			p.drawLine(QPointF(xAt(a), 0), QPointF(xAt(a), kRuler));
+		if (m_o->markOut() >= 0 && xb >= kHead)
+			p.drawLine(QPointF(xb, 0), QPointF(xb, kRuler));
+	}
 	// Playhead.
 	const double px = xAt(m_o->playhead());
 	if (px >= kHead) {
@@ -527,6 +548,27 @@ void StudioTimeline::mousePressEvent(QMouseEvent *e)
 	m_dragClip = c.id;
 	m_dragMode = edge < 0 ? 3 : edge > 0 ? 4 : 2;
 	m_dragOffset = msAt(pos.x()) - c.start;
+	m_pressMs = msAt(pos.x());
+	if (m_trim) {
+		const bool alt = e->modifiers() & Qt::AltModifier;
+		if (edge != 0 && alt) {
+			// Roll the cut: always handled from the clip after the cut.
+			m_dragMode = 5;
+			if (edge > 0) {
+				const int n = m_o->project().nextOnTrack(i);
+				if (n < 0)
+					m_dragMode = 7;
+				else
+					m_dragClip = m_o->project().clips[n].id;
+			} else if (m_o->project().previousOnTrack(i) < 0) {
+				m_dragMode = 6;
+			}
+		} else if (edge != 0) {
+			m_dragMode = edge < 0 ? 6 : 7;
+		} else {
+			m_dragMode = alt ? 9 : 8;
+		}
+	}
 }
 
 void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
@@ -535,7 +577,9 @@ void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
 	if (!(e->buttons() & Qt::LeftButton)) {
 		int edge = 0;
 		const int i = m_blade ? -1 : clipAt(pos, &edge);
-		setCursor(m_blade ? Qt::IBeamCursor : (i >= 0 && edge != 0) ? Qt::SizeHorCursor : Qt::ArrowCursor);
+		setCursor(m_blade ? Qt::IBeamCursor
+				  : (i >= 0 && edge != 0) ? (m_trim ? Qt::SplitHCursor : Qt::SizeHorCursor)
+				  : (m_trim && i >= 0) ? Qt::SizeAllCursor : Qt::ArrowCursor);
 		return;
 	}
 	if (m_dragMode == 1) {
@@ -550,6 +594,26 @@ void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
 	if (!c)
 		return;
 	const QString link = c->link.isEmpty() ? c->id : c->link;
+	if (m_dragMode >= 5) {
+		const qint64 at = snap(msAt(pos.x()), link);
+		const qint64 d = msAt(pos.x()) - m_pressMs;
+		if (m_dragMode == 5)
+			pr.roll(m_dragClip, at);
+		else if (m_dragMode == 6)
+			pr.ripple(m_dragClip, true, at);
+		else if (m_dragMode == 7)
+			pr.ripple(m_dragClip, false, at);
+		else if (m_dragMode == 8)
+			pr.slip(m_dragClip, -qint64(d * c->speed)); // drag right: earlier part of the media
+		else
+			pr.slide(m_dragClip, d);
+		if (m_dragMode == 8)
+			if (const Clip *k = pr.clipById(m_dragClip))
+				m_o->setPlayhead(k->start); // shows the new first frame
+		m_o->changed(false);
+		update();
+		return;
+	}
 	if (m_dragMode == 2) {
 		qint64 ns = std::max<qint64>(0, msAt(pos.x()) - m_dragOffset);
 		const qint64 len = c->length();

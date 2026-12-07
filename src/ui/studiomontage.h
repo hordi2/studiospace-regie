@@ -91,7 +91,12 @@ class StudioTimeline : public QWidget {
 	Q_OBJECT
 public:
 	explicit StudioTimeline(StudioMontage *owner, QWidget *parent = nullptr);
-	void setBlade(bool on) { m_blade = on; setCursor(on ? Qt::IBeamCursor : Qt::ArrowCursor); }
+	void setBlade(bool on) { m_blade = on; m_trim = false; setCursor(on ? Qt::IBeamCursor : Qt::ArrowCursor); }
+	// Trim tool: edges ripple (Alt: roll the cut), bodies slip (Alt: slide).
+	void setTrim(bool on) { m_trim = on; m_blade = false; setCursor(Qt::ArrowCursor); }
+	bool trim() const { return m_trim; }
+	void setMagnet(bool on) { m_magnet = on; }
+	bool magnet() const { return m_magnet; }
 	bool blade() const { return m_blade; }
 	void zoomBy(double f);
 	void ensureVisible(qint64 ms);
@@ -120,8 +125,9 @@ private:
 	StudioMontage *m_o;
 	double m_pxPerMs = 0.06;
 	qint64 m_scroll = 0; // ms at the left edge
-	bool m_blade = false;
-	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right
+	bool m_blade = false, m_trim = false, m_magnet = true;
+	int m_dragMode = 0;  // 1 playhead, 2 move, 3 trim left, 4 trim right, 5 roll, 6 ripple head, 7 ripple tail, 8 slip, 9 slide
+	qint64 m_pressMs = 0;
 	QString m_dragClip;
 	qint64 m_dragOffset = 0;
 	edit::Project m_before;
@@ -141,6 +147,10 @@ public:
 	edit::Project &project() { return m_p; }
 	qint64 playhead() const { return m_ms; }
 	void setPlayhead(qint64 ms);
+	// Timeline In / Out marks (I, O) for three-point editing, -1 = none.
+	qint64 markIn() const { return m_markIn; }
+	qint64 markOut() const { return m_markOut; }
+	void threePoint(bool insert); // F9 insert, F10 overwrite: the media chosen in the bin
 	QString selected() const { return m_sel; }
 	void select(const QString &clipId);
 	void snapshot();         // undo point, before a change
@@ -201,6 +211,7 @@ private:
 	QString m_file;
 	QString m_sel;
 	qint64 m_ms = 0;
+	qint64 m_markIn = -1, m_markOut = -1;
 	bool m_playing = false;
 	qint64 m_playStartMs = 0;
 	qint64 m_playClock0 = 0;
@@ -216,7 +227,7 @@ private:
 	StudioTimeline *m_timeline = nullptr;
 	QTimer *m_timer = nullptr;
 	QLabel *m_time = nullptr, *m_title = nullptr, *m_status = nullptr;
-	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr, *m_refreshBtn = nullptr;
+	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr, *m_refreshBtn = nullptr, *m_trimBtn = nullptr, *m_magnetBtn = nullptr;
 	QButtonGroup *m_pages = nullptr;
 	QStackedWidget *m_left = nullptr, *m_right = nullptr, *m_center = nullptr;
 	QWidget *m_timelineBox = nullptr;

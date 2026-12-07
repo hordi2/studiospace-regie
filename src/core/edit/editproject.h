@@ -147,6 +147,24 @@ struct Project {
 	QVector<Repere> reperes;
 	bool burnSubtitles = false;
 	QString subtitleStyle = "bandeau";
+	// Pro trims (DaVinci's trim mode). They act on a clip and its linked
+	// sound, stop at the ends of the media, and return false when nothing moved.
+	// Roll: the cut between the clip and the one before it moves to `cutAt`.
+	bool roll(const QString &clipId, qint64 cutAt);
+	// Ripple: the head (or tail) edge goes to `edgeAt`, the clip keeps its
+	// place and everything after it on every track follows (no gap).
+	bool ripple(const QString &clipId, bool head, qint64 edgeAt);
+	// Slip: same place and length on the timeline, other part of the media.
+	bool slip(const QString &clipId, qint64 sourceDelta);
+	// Slide: the clip moves, its neighbours lengthen or shorten to follow.
+	bool slide(const QString &clipId, qint64 delta);
+	// Three-point editing: [in, out) of a media at `at` on `track`. Insert
+	// pushes what follows; overwrite replaces what is there. Returns the clip.
+	QString placeEdit(const QString &mediaId, qint64 in, qint64 out, int track, qint64 at, bool insert);
+	// Closest edit point (clip edge, marker, 0) to `ms` within `range` ms
+	// (magnetic timeline); returns ms itself when none is close.
+	qint64 snapPoint(qint64 ms, qint64 range, const QString &ignoreLink = {}) const;
+
 	// Multicam (a live recorded camera by camera): the programme file and
 	// the camera files, in the order of the keys 1-9.
 	QString programMedia;

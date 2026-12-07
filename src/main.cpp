@@ -4,6 +4,7 @@
 #include "core/isorecorder.h"
 #include "core/replay.h"
 #include "core/edit/editbridge.h"
+namespace edit { int runEditTests(); }
 #include "core/edit/editrender.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
@@ -108,9 +109,10 @@ int main(int argc, char **argv)
 	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
 	cli.addOption(bridgeOpt);
 	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
+	QCommandLineOption unitOpt("montage-unitaire", "Vérifie les opérations de montage (trims, 3 points…) et quitte (tests).");
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
 	QCommandLineOption wizardShots("assistant-captures", "Enregistre une image de chaque étape de l'assistant dans ce dossier, puis quitte (tests).", "dossier");
-	cli.addOptions({wizardOpt, wizardShots, fromRecOpt});
+	cli.addOptions({wizardOpt, wizardShots, fromRecOpt, unitOpt});
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -138,6 +140,8 @@ int main(int argc, char **argv)
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
 
+	if (cli.isSet(unitOpt))
+		return edit::runEditTests();
 	if (cli.isSet(fromRecOpt)) {
 		QString err;
 		const QString rec = cli.value(fromRecOpt);

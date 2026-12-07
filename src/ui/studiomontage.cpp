@@ -302,9 +302,28 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	selectBtn->setCheckable(true);
 	m_bladeBtn->setCheckable(true);
 	selectBtn->setChecked(true);
+	auto *trimBtn = pill(T("Trim (T)"));
+	trimBtn->setCheckable(true);
+	trimBtn->setToolTip(T("Glisse un bord : le clip raccourcit ou s'allonge et la suite suit (ripple). Alt + bord : déplace la coupe entre deux clips (roll). "
+			      "Glisse un clip : autre moment du même plan (slip). Alt + clip : le clip glisse entre ses voisins (slide)."));
+	auto *magnetBtn = pill(T("Magnétisme (N)"));
+	magnetBtn->setCheckable(true);
+	magnetBtn->setChecked(true);
+	magnetBtn->setToolTip(T("Les clips s'accrochent aux bords, aux repères, à la tête de lecture et aux marques In / Out."));
+	auto *insertBtn = pill(T("Insérer (F9)"));
+	auto *overBtn = pill(T("Écraser (F10)"));
+	insertBtn->setToolTip(T("Montage 3 points : I et O marquent l'entrée et la sortie sur la timeline, puis le média choisi dans les médias se place là. Insérer pousse la suite."));
+	overBtn->setToolTip(T("Montage 3 points : le média choisi remplace ce qui est entre I et O (ou depuis la tête de lecture)."));
 	auto *toolGroup = new QButtonGroup(this);
 	toolGroup->addButton(selectBtn);
 	toolGroup->addButton(m_bladeBtn);
+	toolGroup->addButton(trimBtn);
+	m_trimBtn = trimBtn;
+	m_magnetBtn = magnetBtn;
+	connect(trimBtn, &QPushButton::clicked, this, [this] { m_timeline->setTrim(true); });
+	connect(magnetBtn, &QPushButton::toggled, this, [this](bool on) { m_timeline->setMagnet(on); });
+	connect(insertBtn, &QPushButton::clicked, this, [this] { threePoint(true); });
+	connect(overBtn, &QPushButton::clicked, this, [this] { threePoint(false); });
 	auto *cutHere = pill(T("Couper au curseur (Ctrl+B)"));
 	auto *del = pill(T("Supprimer"));
 	auto *ripple = pill(T("Supprimer et raccorder"));
@@ -316,7 +335,7 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	m_status->setStyleSheet("color: #8A95C9;");
 	auto *marks = pill(T("Repères ▾"));
 	marks->setToolTip(T("Les repères posés pendant le direct : moments forts, passages à couper, chapitres."));
-	for (QPushButton *b : {selectBtn, m_bladeBtn, cutHere, del, ripple, undoBtn, redoBtn, marks})
+	for (QPushButton *b : {selectBtn, m_bladeBtn, trimBtn, magnetBtn, cutHere, del, ripple, insertBtn, overBtn, undoBtn, redoBtn, marks})
 		tools->addWidget(b);
 	connect(marks, &QPushButton::clicked, this, [this, marks] {
 		QMenu menu(this);
@@ -2102,6 +2121,29 @@ void StudioMontage::keyPressEvent(QKeyEvent *e)
 		}
 	}
 	switch (e->key()) {
+	case Qt::Key_T:
+		m_trimBtn->setChecked(true);
+		m_timeline->setTrim(true);
+		return;
+	case Qt::Key_N:
+		m_magnetBtn->toggle();
+		return;
+	case Qt::Key_I:
+		m_markIn = (m_markIn == m_ms && !shift) ? -1 : m_ms;
+		if (shift)
+			m_markIn = -1;
+		m_timeline->update();
+		return;
+	case Qt::Key_O:
+		m_markOut = shift ? -1 : m_ms;
+		m_timeline->update();
+		return;
+	case Qt::Key_F9:
+		threePoint(true);
+		return;
+	case Qt::Key_F10:
+		threePoint(false);
+		return;
 	case Qt::Key_Space:
 		togglePlay();
 		return;
@@ -2319,6 +2361,37 @@ void StudioMontage::takeAngle(int key, bool cut)
 	}
 	changed();
 	refreshMulticam();
+}
+
+void StudioMontage::threePoint(bool insert)
+{
+	// The media: the one chosen in the bin (small or large).
+	QString media;
+	for (QListWidget *b : {m_binSmall, m_bin})
+		if (b && b->currentItem() && media.isEmpty())
+			media = b->currentItem()->data(Qt::UserRole).toString();
+	const Media *m = m_p.mediaById(media);
+	if (!m) {
+		m_status->setText(T("Choisis d'abord un média dans « Médias »."));
+		return;
+	}
+	const qint64 at = m_markIn >= 0 ? m_markIn : m_ms;
+	const qint64 full = m->kind == Media::Image ? 5000 : m->durationMs;
+	const qint64 len = m_markOut > at ? std::min(full, m_markOut - at) : full;
+	// The track: the selected clip's video track, else V1.
+	int track = 0;
+	if (const Clip *c = sel(); c && isVideoTrack(c->track))
+		track = c->track;
+	snapshot();
+	const QString id = m_p.placeEdit(media, 0, len, track, at, insert);
+	if (id.isEmpty()) {
+		m_undo.pop_back();
+		return;
+	}
+	select(id);
+	m_markIn = m_markOut = -1;
+	setPlayhead(at + len);
+	changed();
 }
 
 QWidget *StudioMontage::buildMoments()

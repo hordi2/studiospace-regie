@@ -250,6 +250,229 @@ QString Project::addToTimeline(const QString &mediaId, int track, qint64 start)
 	return c.id;
 }
 
+// The clip and the clips linked to it.
+static QVector<int> withLinked(const Project &p, const QString &clipId)
+{
+	QVector<int> out;
+	const Clip *c = p.clipById(clipId);
+	if (!c)
+		return out;
+	for (int i = 0; i < p.clips.size(); ++i)
+		if (p.clips[i].id == clipId || (!c->link.isEmpty() && p.clips[i].link == c->link))
+			out << i;
+	return out;
+}
+
+static qint64 mediaLen(const Project &p, const Clip &c)
+{
+	const Media *m = p.mediaById(c.mediaId);
+	return c.kind == "media" && m && m->kind != Media::Image ? m->durationMs : (1LL << 40);
+}
+
+// Moves the head edge of clip i to timeline `at` (in/start change), within the media.
+static bool setHead(Project &p, int i, qint64 at)
+{
+	Clip &o = p.clips[i];
+	if (o.reverse)
+		return false;
+	const qint64 minAt = o.start - qint64(o.in / std::max(0.01, o.speed));
+	at = std::clamp(at, minAt, o.end() - 100);
+	if (at == o.start)
+		return false;
+	o.in += qint64((at - o.start) * o.speed);
+	o.in = std::max<qint64>(0, o.in);
+	o.start = at;
+	return true;
+}
+
+static bool setTail(Project &p, int i, qint64 at)
+{
+	Clip &o = p.clips[i];
+	if (o.reverse)
+		return false;
+	const qint64 maxAt = o.start + qint64((mediaLen(p, o) - o.in) / std::max(0.01, o.speed));
+	at = std::clamp(at, o.start + 100, maxAt);
+	if (at == o.end())
+		return false;
+	o.out = std::min(mediaLen(p, o), o.in + qint64((at - o.start) * o.speed));
+	return true;
+}
+
+bool Project::roll(const QString &clipId, qint64 cutAt)
+{
+	const Clip *c = clipById(clipId);
+	if (!c)
+		return false;
+	const int ci = int(c - clips.data());
+	const int pi = previousOnTrack(ci);
+	if (pi < 0)
+		return false;
+	// Limits: both clips keep 100 ms and stay inside their media.
+	const Clip &a = clips[pi], &b = clips[ci];
+	const qint64 lo = std::max(a.start + 100, b.start - qint64(b.in / std::max(0.01, b.speed)));
+	const qint64 hi = std::min(b.end() - 100, a.start + qint64((mediaLen(*this, a) - a.in) / std::max(0.01, a.speed)));
+	if (lo > hi || a.reverse || b.reverse)
+		return false;
+	cutAt = std::clamp(cutAt, lo, hi);
+	const QVector<int> la = withLinked(*this, a.id), lb = withLinked(*this, b.id);
+	const qint64 dA = cutAt - a.end(), dB = cutAt - b.start;
+	bool moved = false;
+	for (int i : la)
+		moved |= setTail(*this, i, clips[i].end() + dA);
+	for (int i : lb)
+		moved |= setHead(*this, i, clips[i].start + dB);
+	return moved;
+}
+
+bool Project::ripple(const QString &clipId, bool head, qint64 edgeAt)
+{
+	const Clip *c = clipById(clipId);
+	if (!c)
+		return false;
+	const int ci = int(c - clips.data());
+	const QVector<int> group = withLinked(*this, clipId);
+	const qint64 oldEnd = clips[ci].end();
+	const qint64 oldLen = clips[ci].length();
+	qint64 delta = 0; // change of length
+	if (head) {
+		// Trimming the head: the clip stays where it starts, its content shifts.
+		const qint64 start = clips[ci].start;
+		const qint64 d = edgeAt - start; // > 0 cuts, < 0 extends
+		for (int i : group) {
+			const qint64 s0 = clips[i].start;
+			if (setHead(*this, i, clips[i].start + d))
+				clips[i].start = s0;
+		}
+		delta = clips[ci].length() - oldLen;
+	} else {
+		const qint64 d = edgeAt - oldEnd;
+		for (int i : group)
+			setTail(*this, i, clips[i].end() + d);
+		delta = clips[ci].length() - oldLen;
+	}
+	if (delta == 0)
+		return false;
+	for (int i = 0; i < clips.size(); ++i)
+		if (!group.contains(i) && clips[i].start >= oldEnd - 1)
+			clips[i].start = std::max<qint64>(0, clips[i].start + delta);
+	return true;
+}
+
+bool Project::slip(const QString &clipId, qint64 sourceDelta)
+{
+	bool moved = false;
+	for (int i : withLinked(*this, clipId)) {
+		Clip &o = clips[i];
+		if (o.kind != "media")
+			continue;
+		const qint64 d = std::clamp(sourceDelta, -o.in, mediaLen(*this, o) - o.out);
+		o.in += d;
+		o.out += d;
+		moved |= d != 0;
+	}
+	return moved;
+}
+
+bool Project::slide(const QString &clipId, qint64 delta)
+{
+	const Clip *c = clipById(clipId);
+	if (!c || delta == 0)
+		return false;
+	const int ci = int(c - clips.data());
+	const int pi = previousOnTrack(ci), ni = nextOnTrack(ci);
+	// The neighbours give or take the room; limited by them.
+	if (pi >= 0)
+		delta = std::max(delta, clips[pi].start + 100 - clips[ci].start);
+	if (ni >= 0)
+		delta = std::min(delta, clips[ni].end() - 100 - clips[ci].end());
+	if (pi < 0)
+		delta = std::max(delta, -clips[ci].start);
+	const qint64 newStart = clips[ci].start + delta;
+	if (pi >= 0 && !setTail(*this, pi, newStart))
+		return false;
+	if (ni >= 0 && !setHead(*this, ni, newStart + clips[ci].length()))
+		return false;
+	for (int i : withLinked(*this, clipId))
+		clips[i].start += delta;
+	return true;
+}
+
+QString Project::placeEdit(const QString &mediaId, qint64 in, qint64 out, int track, qint64 at, bool insert)
+{
+	const Media *m = mediaById(mediaId);
+	if (!m)
+		return {};
+	if (m->kind != Media::Image)
+		out = std::min(out, m->durationMs);
+	if (out - in < 40)
+		return {};
+	const qint64 len = out - in;
+	const bool withSound = m->kind == Media::Video && m->hasAudio && isVideoTrack(track);
+	const int soundTrack = kVideoTracks + std::min(track, kAudioTracks - 1);
+	// Cuts whatever crosses `t` (and its linked sound with it).
+	auto cutAt = [&](qint64 t, int track) {
+		for (int k = 0; k < clips.size(); ++k)
+			if ((track < 0 || clips[k].track == track) && clips[k].start < t && clips[k].end() > t)
+				split(clips[k].id, t);
+	};
+	if (insert) {
+		// Everything at or after `at`, on every track, moves right.
+		cutAt(at, -1);
+		for (Clip &o : clips)
+			if (o.start >= at)
+				o.start += len;
+	} else {
+		for (int t : {track, withSound ? soundTrack : -2}) {
+			if (t < -1)
+				continue;
+			cutAt(at, t);
+			cutAt(at + len, t);
+			for (int k = int(clips.size()) - 1; k >= 0; --k)
+				if (clips[k].track == t && clips[k].start >= at && clips[k].end() <= at + len)
+					clips.remove(k);
+		}
+	}
+	Clip c;
+	c.id = newId("c");
+	c.mediaId = mediaId;
+	c.track = m->kind == Media::Audio && !isAudioTrack(track) ? int(kVideoTracks) : track;
+	c.start = at;
+	c.in = in;
+	c.out = out;
+	clips.push_back(c);
+	if (withSound) {
+		Clip a = c;
+		a.id = newId("c");
+		a.track = soundTrack;
+		a.link = c.id;
+		clips.back().link = c.id;
+		clips.push_back(a);
+	}
+	return c.id;
+}
+
+qint64 Project::snapPoint(qint64 ms, qint64 range, const QString &ignoreLink) const
+{
+	qint64 best = ms, bestD = range + 1;
+	auto consider = [&](qint64 t) {
+		const qint64 d = std::abs(t - ms);
+		if (d < bestD) {
+			bestD = d;
+			best = t;
+		}
+	};
+	consider(0);
+	for (const Clip &c : clips) {
+		if (!ignoreLink.isEmpty() && (c.id == ignoreLink || c.link == ignoreLink))
+			continue;
+		consider(c.start);
+		consider(c.end());
+	}
+	for (const Repere &r : reperes)
+		consider(r.ms);
+	return bestD <= range ? best : ms;
+}
+
 bool Project::switchAngle(const QString &clipId, const QString &mediaId)
 {
 	Clip *c = clipById(clipId);
