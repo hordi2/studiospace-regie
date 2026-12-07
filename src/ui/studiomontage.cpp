@@ -49,6 +49,8 @@
 #include <QProgressBar>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QLinearGradient>
+#include <functional>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSlider>
@@ -146,6 +148,142 @@ QString projectsFolder()
 }
 
 } // namespace
+
+// --- Sound widgets ---------------------------------------------------------------------------
+
+// A level meter: -60..0 dB, green → yellow → red (meters may use a gradient).
+class MeterBar : public QWidget {
+public:
+	explicit MeterBar(QWidget *parent = nullptr) : QWidget(parent) { setFixedHeight(8); }
+	void setLevel(float peak)
+	{
+		const double db = peak > 1e-6 ? 20 * std::log10(peak) : -90;
+		const double v = std::clamp((db + 60) / 60, 0.0, 1.0);
+		m_level = v > m_level ? v : std::max(0.0, m_level - 0.04); // falls back gently
+		m_hold = std::max(m_hold - 0.005, m_level);
+		update();
+	}
+
+protected:
+	void paintEvent(QPaintEvent *) override
+	{
+		QPainter p(this);
+		p.setRenderHint(QPainter::Antialiasing);
+		const QRectF r = rect();
+		p.setPen(Qt::NoPen);
+		p.setBrush(QColor("#0b1030"));
+		p.drawRoundedRect(r, 4, 4);
+		QLinearGradient g(r.topLeft(), r.topRight());
+		g.setColorAt(0, QColor("#17c27a"));
+		g.setColorAt(0.75, QColor("#c8e34a"));
+		g.setColorAt(0.9, QColor("#ffb020"));
+		g.setColorAt(1, QColor("#ff3b5c"));
+		p.setBrush(g);
+		p.drawRoundedRect(QRectF(r.left(), r.top(), r.width() * m_level, r.height()), 4, 4);
+		p.setBrush(QColor("#ffffff"));
+		p.drawRect(QRectF(r.left() + r.width() * m_hold - 1, r.top(), 2, r.height()));
+	}
+
+private:
+	double m_level = 0, m_hold = 0;
+};
+
+// EQ, rumble cut, noise reduction and compressor, for a clip or a track.
+class FxEditor : public QWidget {
+public:
+	std::function<void(const AudioFx &)> changed;
+	explicit FxEditor(bool withPreset, QWidget *parent = nullptr) : QWidget(parent)
+	{
+		auto *l = new QVBoxLayout(this);
+		l->setContentsMargins(0, 0, 0, 0);
+		l->setSpacing(4);
+		if (withPreset) {
+			auto *row = new QHBoxLayout;
+			auto *clear = pill(T("Voix claire (conseillé)"));
+			auto *zero = pill(T("Remettre à zéro"));
+			row->addWidget(clear, 1);
+			row->addWidget(zero);
+			l->addLayout(row);
+			connect(clear, &QPushButton::clicked, this, [this] {
+				AudioFx f;
+				f.rumble = true;
+				f.denoise = 0.5;
+				f.comp = 0.5;
+				f.low = -2;
+				f.mid = 2;
+				f.midHz = 3000;
+				f.high = 2;
+				set(f);
+				emitChange();
+			});
+			connect(zero, &QPushButton::clicked, this, [this] {
+				set(AudioFx());
+				emitChange();
+			});
+		}
+		auto *f = new QFormLayout;
+		f->setHorizontalSpacing(8);
+		f->setVerticalSpacing(3);
+		auto add = [&](const QString &name, int lo, int hi) {
+			QSlider *s = slider(lo, hi, 0);
+			f->addRow(name, s);
+			connect(s, &QSlider::valueChanged, this, [this] { emitChange(); });
+			return s;
+		};
+		m_denoise = add(T("Débruitage"), 0, 100);
+		m_comp = add(T("Compresseur"), 0, 100);
+		m_low = add(T("Graves"), -24, 24);
+		m_mid = add(T("Médiums"), -24, 24);
+		m_high = add(T("Aigus"), -24, 24);
+		l->addLayout(f);
+		m_rumble = new QCheckBox(T("Couper les basses (vent, clim, table)"));
+		l->addWidget(m_rumble);
+		connect(m_rumble, &QCheckBox::toggled, this, [this] { emitChange(); });
+	}
+	void set(const AudioFx &f)
+	{
+		m_sync = true;
+		m_cur = f;
+		m_denoise->setValue(int(std::lround(f.denoise * 100)));
+		m_comp->setValue(int(std::lround(f.comp * 100)));
+		m_low->setValue(int(std::lround(f.low * 2)));
+		m_mid->setValue(int(std::lround(f.mid * 2)));
+		m_high->setValue(int(std::lround(f.high * 2)));
+		m_rumble->setChecked(f.rumble);
+		m_sync = false;
+	}
+
+private:
+	void emitChange()
+	{
+		if (m_sync)
+			return;
+		m_cur.denoise = m_denoise->value() / 100.0;
+		m_cur.comp = m_comp->value() / 100.0;
+		m_cur.low = m_low->value() / 2.0;
+		m_cur.mid = m_mid->value() / 2.0;
+		m_cur.high = m_high->value() / 2.0;
+		m_cur.rumble = m_rumble->isChecked();
+		if (changed)
+			changed(m_cur);
+	}
+	AudioFx m_cur;
+	bool m_sync = false;
+	QSlider *m_denoise, *m_comp, *m_low, *m_mid, *m_high;
+	QCheckBox *m_rumble;
+};
+
+// One mixer strip: an audio track.
+class MixStrip : public QFrame {
+public:
+	int track = 0;
+	QLabel *name = nullptr, *gainLbl = nullptr;
+	QComboBox *role = nullptr;
+	QPushButton *mute = nullptr, *solo = nullptr, *fxBtn = nullptr;
+	MeterBar *meter = nullptr;
+	QSlider *gain = nullptr, *pan = nullptr;
+	FxEditor *fx = nullptr;
+};
 
 // --- Preview sound (miniaudio) -------------------------------------------------------------
 
@@ -477,7 +615,7 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 		auto *w = new QWidget;
 		auto *l = new QVBoxLayout(w);
 		l->addWidget(section(T("Son du clip")));
-		m_soundInfo = hint(T("Sélectionne un clip son (A1 à A3) ou une vidéo."));
+		m_soundInfo = hint(T("Sélectionne un clip son (pistes A) ou une vidéo."));
 		l->addWidget(m_soundInfo);
 		auto *f = new QFormLayout;
 		m_volume = slider(0, 200, 100);
@@ -505,6 +643,21 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 		connect(vPrev, &QPushButton::clicked, this, [this] { jumpKey(-1, true); });
 		connect(vNext, &QPushButton::clicked, this, [this] { jumpKey(1, true); });
 		connect(vDel, &QPushButton::clicked, this, [this] { removeKey(true); });
+		l->addWidget(section(T("Nettoyer la voix de ce clip")));
+		auto *cfx = new FxEditor(true);
+		m_clipFx = cfx;
+		l->addWidget(cfx);
+		cfx->changed = [this](const AudioFx &f) {
+			Clip *c = sel();
+			if (!c || m_syncing)
+				return;
+			snapshot();
+			for (Clip &o : m_p.clips)
+				if ((o.id == c->id || (!c->link.isEmpty() && o.link == c->link)) && isAudioTrack(o.track))
+					o.fx = f;
+			changed(false);
+		};
+		l->addWidget(hint(T("Le débruitage baisse le souffle et le bruit de fond entre les phrases. Le compresseur égalise les voix fortes et faibles.")));
 		l->addWidget(hint(T("Le ralenti et l'accéléré changent aussi la hauteur du son, comme une bande. Pour un ralenti, coupe souvent le son et pose une musique sur A2.")));
 		l->addStretch();
 		auto apply = [this] {
@@ -1882,40 +2035,235 @@ QWidget *StudioMontage::buildSoundPanel()
 {
 	auto *w = new QWidget;
 	auto *l = new QVBoxLayout(w);
-	l->addWidget(section(T("Pistes son")));
-	for (int t = kA1; t < kA1 + kDefaultTracks; ++t) {
-		auto *row = new QHBoxLayout;
-		row->addWidget(new QLabel(trackName(t)));
-		auto *mute = pill(T("Muet"));
-		auto *louder = pill(QStringLiteral("＋3 dB"));
-		auto *softer = pill(QStringLiteral("－3 dB"));
-		row->addWidget(mute);
-		row->addWidget(softer);
-		row->addWidget(louder);
-		l->addLayout(row);
-		connect(mute, &QPushButton::clicked, this, [this, t] {
-			snapshot();
-			bool anyOn = false;
-			for (const Clip &c : m_p.clips)
-				anyOn |= c.track == t && !c.muted;
-			for (Clip &c : m_p.clips)
-				if (c.track == t)
-					c.muted = anyOn;
-			changed(false);
-		});
-		auto gain = [this, t](double f) {
-			snapshot();
-			for (Clip &c : m_p.clips)
-				if (c.track == t)
-					c.volume = std::clamp(c.volume * f, 0.0, 2.0);
-			changed(false);
-		};
-		connect(louder, &QPushButton::clicked, this, [gain] { gain(1.413); });
-		connect(softer, &QPushButton::clicked, this, [gain] { gain(1 / 1.413); });
-	}
-	l->addWidget(hint(T("A1 reçoit le son des vidéos. Pose une musique sur A2 et des voix ou bruitages sur A3. Les fondus se règlent à droite et se voient en jaune sur la timeline.")));
+	l->addWidget(section(T("Mixeur")));
+	l->addWidget(hint(T("Une tranche par piste son. « Voix » fait baisser les pistes « Musique » quand quelqu'un parle.")));
+	auto *strips = new QWidget;
+	m_mixerLay = new QVBoxLayout(strips);
+	m_mixerLay->setContentsMargins(0, 0, 0, 0);
+	m_mixerLay->setSpacing(8);
+	l->addWidget(strips);
+
+	// Master.
+	m_masterBox = new QFrame;
+	m_masterBox->setObjectName("mixStrip");
+	auto *ml = new QVBoxLayout(m_masterBox);
+	auto *mt = new QLabel(T("Master"));
+	mt->setStyleSheet("font-family: 'Sora'; font-weight: 700; color: #ffffff;");
+	ml->addWidget(mt);
+	auto *mL = new MeterBar, *mR = new MeterBar;
+	mL->setObjectName("masterL");
+	mR->setObjectName("masterR");
+	ml->addWidget(mL);
+	ml->addWidget(mR);
+	auto *duck = new QCheckBox(T("Baisser la musique quand on parle"));
+	duck->setObjectName("duck");
+	ml->addWidget(duck);
+	auto *duckRow = new QFormLayout;
+	QSlider *duckDb = slider(3, 24, 12);
+	duckDb->setObjectName("duckDb");
+	duckRow->addRow(T("De combien"), duckDb);
+	auto *target = new QComboBox;
+	target->setObjectName("target");
+	target->addItem(T("−14 LUFS · YouTube, Spotify, Instagram"), -14.0);
+	target->addItem(T("−16 LUFS · Podcasts (Apple)"), -16.0);
+	target->addItem(T("−23 LUFS · Télévision (EBU R128)"), -23.0);
+	duckRow->addRow(T("Volume final"), target);
+	ml->addLayout(duckRow);
+	auto *norm = new QCheckBox(T("Ajuster le film à ce volume à l'export"));
+	norm->setObjectName("normalize");
+	ml->addWidget(norm);
+	auto *mrow = new QHBoxLayout;
+	auto *measure = pill(T("Mesurer le film"));
+	auto *applyNow = pill(T("Appliquer à l'écoute"));
+	mrow->addWidget(measure, 1);
+	mrow->addWidget(applyNow, 1);
+	ml->addLayout(mrow);
+	m_loudInfo = hint(T("Le volume se mesure comme YouTube et Spotify (LUFS)."));
+	ml->addWidget(m_loudInfo);
+	l->addWidget(m_masterBox);
 	l->addStretch();
-	return w;
+	auto pushMaster = [this, duck, duckDb, target, norm] {
+		if (m_syncing)
+			return;
+		snapshot();
+		m_p.master.duck = duck->isChecked();
+		m_p.master.duckDb = -duckDb->value();
+		m_p.master.target = target->currentData().toDouble();
+		m_p.master.normalize = norm->isChecked();
+		changed(false);
+	};
+	connect(duck, &QCheckBox::toggled, this, pushMaster);
+	connect(duckDb, &QSlider::valueChanged, this, pushMaster);
+	connect(target, &QComboBox::currentIndexChanged, this, pushMaster);
+	connect(norm, &QCheckBox::toggled, this, pushMaster);
+	connect(measure, &QPushButton::clicked, this, [this] { measureFilm(); });
+	connect(applyNow, &QPushButton::clicked, this, [this] {
+		if (m_measuredLufs == 0)
+			measureFilm();
+		if (m_measuredLufs <= -60)
+			return;
+		snapshot();
+		m_p.master.gainDb = std::clamp(m_p.master.target - m_measuredLufs, -20.0, 20.0);
+		changed(false);
+		m_loudInfo->setText(T("Film : %1 LUFS. Gain du master : %2 dB, l'écoute est au volume final.")
+					    .arg(m_measuredLufs, 0, 'f', 1)
+					    .arg(m_p.master.gainDb, 0, 'f', 1));
+	});
+	if (!m_meterTimer) {
+		m_meterTimer = new QTimer(this);
+		m_meterTimer->setInterval(50);
+		connect(m_meterTimer, &QTimer::timeout, this, [this] { tickMeters(); });
+		m_meterTimer->start();
+	}
+	return scrollWrap(w);
+}
+
+void StudioMontage::refreshMixer()
+{
+	if (!m_mixerLay)
+		return;
+	const int n = std::max(1, m_p.audioTracks);
+	if (m_strips.size() != n) {
+		for (QWidget *s : std::as_const(m_strips))
+			s->deleteLater();
+		m_strips.clear();
+		for (int i = 0; i < n; ++i) {
+			const int t = kA1 + i;
+			auto *st = new MixStrip;
+			st->track = t;
+			st->setObjectName("mixStrip");
+			auto *sl = new QVBoxLayout(st);
+			sl->setSpacing(4);
+			auto *top = new QHBoxLayout;
+			st->name = new QLabel(trackName(t));
+			st->name->setStyleSheet("font-family: 'Sora'; font-weight: 700; color: #ffffff; min-width: 26px;");
+			st->role = new QComboBox;
+			st->role->addItem(T("Voix"), "voix");
+			st->role->addItem(T("Musique"), "musique");
+			st->role->addItem(T("Effets"), "effets");
+			st->mute = pill(QStringLiteral("M"));
+			st->solo = pill(QStringLiteral("S"));
+			st->mute->setCheckable(true);
+			st->solo->setCheckable(true);
+			st->mute->setToolTip(T("Muet"));
+			st->solo->setToolTip(T("Solo : écouter cette piste seule"));
+			st->mute->setFixedWidth(34);
+			st->solo->setFixedWidth(34);
+			top->addWidget(st->name);
+			top->addWidget(st->role, 1);
+			top->addWidget(st->mute);
+			top->addWidget(st->solo);
+			sl->addLayout(top);
+			st->meter = new MeterBar;
+			sl->addWidget(st->meter);
+			auto *f = new QFormLayout;
+			f->setVerticalSpacing(3);
+			st->gain = slider(-120, 24, 0); // half dB
+			st->gainLbl = new QLabel;
+			st->gainLbl->setStyleSheet("color: #C9D3FF; min-width: 52px;");
+			auto *gr = new QHBoxLayout;
+			gr->addWidget(st->gain, 1);
+			gr->addWidget(st->gainLbl);
+			f->addRow(T("Volume"), gr);
+			st->pan = slider(-100, 100, 0);
+			f->addRow(T("Gauche · droite"), st->pan);
+			sl->addLayout(f);
+			st->fxBtn = pill(T("Égaliseur, compresseur, débruitage ▾"));
+			st->fxBtn->setCheckable(true);
+			sl->addWidget(st->fxBtn);
+			st->fx = new FxEditor(false);
+			st->fx->setVisible(false);
+			sl->addWidget(st->fx);
+			connect(st->fxBtn, &QPushButton::toggled, st->fx, &QWidget::setVisible);
+			auto push = [this, st] {
+				if (m_syncing)
+					return;
+				snapshot();
+				TrackMix &tm = m_p.mixer[st->track];
+				tm.gainDb = st->gain->value() / 2.0;
+				tm.pan = st->pan->value() / 100.0;
+				tm.mute = st->mute->isChecked();
+				tm.solo = st->solo->isChecked();
+				tm.role = st->role->currentData().toString();
+				st->gainLbl->setText(tm.gainDb <= -60 ? T("coupé") : QString("%1 dB").arg(tm.gainDb, 0, 'f', 1));
+				changed(false);
+			};
+			connect(st->gain, &QSlider::valueChanged, this, push);
+			connect(st->pan, &QSlider::valueChanged, this, push);
+			connect(st->mute, &QPushButton::toggled, this, push);
+			connect(st->solo, &QPushButton::toggled, this, push);
+			connect(st->role, &QComboBox::currentIndexChanged, this, push);
+			st->fx->changed = [this, st](const AudioFx &f) {
+				snapshot();
+				m_p.mixer[st->track].fx = f;
+				changed(false);
+			};
+			m_mixerLay->addWidget(st);
+			m_strips.push_back(st);
+		}
+	}
+	m_syncing = true;
+	for (QWidget *w : std::as_const(m_strips)) {
+		auto *st = static_cast<MixStrip *>(w);
+		const TrackMix tm = m_p.trackMix(st->track);
+		st->gain->setValue(int(std::lround(tm.gainDb * 2)));
+		st->gainLbl->setText(tm.gainDb <= -60 ? T("coupé") : QString("%1 dB").arg(tm.gainDb, 0, 'f', 1));
+		st->pan->setValue(int(std::lround(tm.pan * 100)));
+		st->mute->setChecked(tm.mute);
+		st->solo->setChecked(tm.solo);
+		st->role->setCurrentIndex(std::max(0, st->role->findData(m_p.trackRole(st->track))));
+		st->fx->set(tm.fx);
+		if (!tm.fx.isNeutral())
+			st->fxBtn->setText(T("Égaliseur, compresseur, débruitage ● ▾"));
+	}
+	if (m_masterBox) {
+		m_masterBox->findChild<QCheckBox *>("duck")->setChecked(m_p.master.duck);
+		m_masterBox->findChild<QSlider *>("duckDb")->setValue(int(std::lround(-m_p.master.duckDb)));
+		auto *target = m_masterBox->findChild<QComboBox *>("target");
+		target->setCurrentIndex(std::max(0, target->findData(m_p.master.target)));
+		m_masterBox->findChild<QCheckBox *>("normalize")->setChecked(m_p.master.normalize);
+	}
+	m_syncing = false;
+}
+
+void StudioMontage::measureFilm()
+{
+	QProgressDialog dlg(T("Mesure du volume du film…"), T("Annuler"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(400);
+	double peak = 0;
+	const double lufs = measureLoudness(m_p, &peak, [&](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	dlg.setValue(1000);
+	m_measuredLufs = lufs;
+	if (lufs <= -60) {
+		m_loudInfo->setText(T("Le film n'a pas encore de son."));
+		return;
+	}
+	const double gain = std::clamp(m_p.master.target - lufs, -20.0, 20.0);
+	m_loudInfo->setText(T("Film : %1 LUFS, crête %2 dB. Pour %3 LUFS : %4 dB, fait tout seul à l'export si la case est cochée.")
+				    .arg(lufs, 0, 'f', 1)
+				    .arg(peak > 0 ? 20 * std::log10(peak) : -90.0, 0, 'f', 1)
+				    .arg(m_p.master.target, 0, 'f', 0)
+				    .arg(gain > 0 ? QString("+%1").arg(gain, 0, 'f', 1) : QString::number(gain, 'f', 1)));
+}
+
+void StudioMontage::tickMeters()
+{
+	if (m_page != 3 || !m_audio)
+		return;
+	const bool on = (m_playing && m_audio->ok) || m_metersDemo;
+	for (QWidget *w : std::as_const(m_strips)) {
+		auto *st = static_cast<MixStrip *>(w);
+		st->meter->setLevel(on ? m_audio->mix.trackPeak(st->track) : 0.f);
+	}
+	if (m_masterBox) {
+		m_masterBox->findChild<MeterBar *>("masterL")->setLevel(on ? m_audio->mix.masterPeak(0) : 0.f);
+		m_masterBox->findChild<MeterBar *>("masterR")->setLevel(on ? m_audio->mix.masterPeak(1) : 0.f);
+	}
 }
 
 QWidget *StudioMontage::buildExportPage()
@@ -2010,8 +2358,10 @@ void StudioMontage::showPage(int page)
 	} else {
 		m_viewer->setWindowEdit(nullptr);
 	}
-	if (page == 3)
+	if (page == 3) {
 		refreshSound();
+		refreshMixer();
+	}
 	if (page == 4) {
 		m_syncing = true;
 		for (QAbstractButton *b : m_fmt->buttons())
@@ -2185,6 +2535,8 @@ void StudioMontage::changed(bool structure)
 		m_refreshBtn->setVisible(!m_p.recording.isEmpty());
 	m_p.fitTracks();
 	refreshTimelineTabs();
+	if (m_page == 3 && !m_syncing)
+		refreshMixer();
 	refreshMoments();
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
@@ -2722,6 +3074,10 @@ void StudioMontage::refreshSound()
 	m_fadeIn->setEnabled(a);
 	m_fadeOut->setEnabled(a);
 	m_mute->setEnabled(a);
+	if (m_clipFx) {
+		m_clipFx->setEnabled(a);
+		static_cast<FxEditor *>(m_clipFx)->set(a ? a->fx : AudioFx());
+	}
 	if (a) {
 		const qint64 local = std::clamp<qint64>(m_ms - a->start, 0, a->length());
 		m_volume->setValue(int(std::lround(a->volumeAt(local) * 100)));
@@ -2737,7 +3093,7 @@ void StudioMontage::refreshSound()
 		const Media *m = m_p.mediaById(a->mediaId);
 		m_soundInfo->setText(m ? m->name() : QString());
 	} else {
-		m_soundInfo->setText(T("Sélectionne un clip son (A1 à A3) ou une vidéo."));
+		m_soundInfo->setText(T("Sélectionne un clip son (pistes A) ou une vidéo."));
 	}
 	m_syncing = false;
 }
@@ -3412,6 +3768,36 @@ int StudioMontage::captureTour(const QString &dir)
 			showInInspector(c.key.on ? static_cast<QWidget *>(m_keyOn) : static_cast<QWidget *>(m_stabOn));
 			wait(2500);
 			grab().save(dir + (c.key.on ? "/2k_incrustation.png" : "/2l_stabilisation.png"));
+		}
+	for (const Clip &c : clipsNow)
+		if (!c.fx.isNeutral()) {
+			// Sound: the mixer while the voice speaks over the music.
+			special = true;
+			m_pages->button(3)->setChecked(true);
+			showPage(3);
+			select(c.id);
+			setPlayhead(3200);
+			for (QWidget *w : std::as_const(m_strips))
+				if (static_cast<MixStrip *>(w)->track == kA1 + 1)
+					static_cast<MixStrip *>(w)->fxBtn->setChecked(true);
+			measureFilm();
+			std::vector<float> buf(4800 * 2);
+			m_metersDemo = true;
+			for (qint64 t = 1800; t <= 3200; t += 100) {
+				m_audio->mix.mix(m_p, t, 4800, buf.data());
+				tickMeters();
+			}
+			wait(2500);
+			grab().save(dir + "/4c_mixeur.png");
+			showInInspector(m_loudInfo);
+			for (qint64 t = 3300; t <= 3600; t += 100) {
+				m_audio->mix.mix(m_p, t, 4800, buf.data());
+				tickMeters();
+			}
+			wait(1500);
+			grab().save(dir + "/4d_master_lufs.png");
+			m_metersDemo = false;
+			break;
 		}
 	if (special)
 		return 0;

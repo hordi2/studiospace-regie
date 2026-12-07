@@ -1025,6 +1025,33 @@ Transform xfFrom(const QJsonObject &o)
 }
 } // namespace
 
+static QJsonObject fxJson(const AudioFx &f)
+{
+	return QJsonObject{{"graves", f.low}, {"mediums", f.mid}, {"aigus", f.high}, {"mediumsHz", f.midHz},
+			   {"coupeBas", f.rumble}, {"debruitage", f.denoise}, {"compresseur", f.comp}};
+}
+
+static AudioFx fxFrom(const QJsonObject &j)
+{
+	AudioFx f;
+	f.low = j["graves"].toDouble();
+	f.mid = j["mediums"].toDouble();
+	f.high = j["aigus"].toDouble();
+	f.midHz = j["mediumsHz"].toDouble(2500);
+	f.rumble = j["coupeBas"].toBool();
+	f.denoise = j["debruitage"].toDouble();
+	f.comp = j["compresseur"].toDouble();
+	return f;
+}
+
+QString Project::trackRole(int track) const
+{
+	const QString r = mixer.value(track).role;
+	if (!r.isEmpty())
+		return r;
+	return track == kA1 + 1 ? QStringLiteral("musique") : QStringLiteral("voix");
+}
+
 static QJsonObject clipJson(const Clip &c)
 {
 	QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
@@ -1054,6 +1081,8 @@ static QJsonObject clipJson(const Clip &c)
 		e["courbes"] = cv;
 		j["etalonnage"] = e;
 	}
+	if (!c.fx.isNeutral())
+		j["sonFx"] = fxJson(c.fx);
 	if (c.key.on)
 		j["incrustation"] = QJsonObject{{"couleur", c.key.color}, {"tolerance", c.key.tolerance}, {"douceur", c.key.softness},
 						{"debordement", c.key.spill}};
@@ -1157,6 +1186,8 @@ static Clip clipFrom(const QJsonObject &j)
 	for (int k = 0; k < 4 && k < cv.size(); ++k)
 		for (const QJsonValue &pt : cv[k].toArray())
 			c.grade.curves[k].push_back(QPointF(pt.toArray()[0].toDouble(), pt.toArray()[1].toDouble()));
+	if (j.contains("sonFx"))
+		c.fx = fxFrom(j["sonFx"].toObject());
 	const QJsonObject ko = j["incrustation"].toObject();
 	if (!ko.isEmpty()) {
 		c.key.on = true;
@@ -1268,6 +1299,16 @@ QJsonObject Project::toJson() const
 	}
 	if (!tls.isEmpty())
 		o["timelines"] = tls;
+	QJsonObject mx;
+	for (auto it = mixer.cbegin(); it != mixer.cend(); ++it) {
+		const TrackMix &t = it.value();
+		mx[trackName(it.key())] = QJsonObject{{"gainDb", t.gainDb}, {"pan", t.pan}, {"muet", t.mute}, {"solo", t.solo},
+						      {"role", t.role}, {"fx", fxJson(t.fx)}};
+	}
+	if (!mx.isEmpty())
+		o["mixeur"] = mx;
+	o["master"] = QJsonObject{{"ducking", master.duck}, {"duckingDb", master.duckDb}, {"cibleLufs", master.target},
+				  {"normaliser", master.normalize}, {"gainDb", master.gainDb}};
 	return o;
 }
 
@@ -1340,6 +1381,30 @@ Project Project::fromJson(const QJsonObject &o)
 		t.audioTracks = std::clamp(tp["son"].toInt(kDefaultTracks), 1, int(kMaxTracks));
 		if (!t.id.isEmpty())
 			p.timelines.push_back(t);
+	}
+	const QJsonObject mx = o["mixeur"].toObject();
+	for (auto it = mx.begin(); it != mx.end(); ++it) {
+		const QString k = it.key(); // "A1"...
+		const int n = k.mid(1).toInt();
+		if (!k.startsWith('A') || n < 1)
+			continue;
+		const QJsonObject j = it.value().toObject();
+		TrackMix t;
+		t.gainDb = j["gainDb"].toDouble();
+		t.pan = j["pan"].toDouble();
+		t.mute = j["muet"].toBool();
+		t.solo = j["solo"].toBool();
+		t.role = j["role"].toString();
+		t.fx = fxFrom(j["fx"].toObject());
+		p.mixer[kA1 + n - 1] = t;
+	}
+	const QJsonObject ms = o["master"].toObject();
+	if (!ms.isEmpty()) {
+		p.master.duck = ms["ducking"].toBool(true);
+		p.master.duckDb = ms["duckingDb"].toDouble(-12);
+		p.master.target = ms["cibleLufs"].toDouble(-14);
+		p.master.normalize = ms["normaliser"].toBool(true);
+		p.master.gainDb = ms["gainDb"].toDouble();
 	}
 	p.fitTracks();
 	return p;

@@ -2,6 +2,8 @@
 // studiospace --montage-unitaire
 #include <cmath>
 #include "edittrack.h"
+#include "editaudio.h"
+#include <cmath>
 #include "editrender.h"
 #include <QSet>
 #include <QJsonArray>
@@ -300,6 +302,69 @@ int runEditTests()
 		const Clip *rc = on(r, 0, 1000);
 		check(rc->key.on && rc->key.color == "#0047bb" && rc->stab.on && rc->stab.path.size() == 90,
 		      "incrustation et stabilisation enregistrées");
+	}
+	{
+		// Item 12: sound processing and loudness.
+		const int n = 48000;
+		auto sine = [n](double hz, double amp) {
+			std::vector<float> b(n * 2);
+			for (int i = 0; i < n; ++i)
+				b[i * 2] = b[i * 2 + 1] = float(amp * std::sin(2 * M_PI * hz * i / 48000.0));
+			return b;
+		};
+		auto rms = [](const std::vector<float> &b, int from, int to) {
+			double s = 0;
+			for (int i = from; i < to; ++i)
+				s += double(b[i * 2]) * b[i * 2];
+			return std::sqrt(s / std::max(1, to - from));
+		};
+		LoudnessMeter lm;
+		std::vector<float> t1k = sine(1000, 0.1);
+		lm.add(t1k.data(), n);
+		lm.add(t1k.data(), n);
+		check(std::abs(lm.integrated() + 20) < 0.5, "LUFS : un 1 kHz à -20 dB mesure -20 LUFS");
+		AudioFx eq;
+		eq.low = 6;
+		std::vector<float> lo = sine(60, 0.1), hi = sine(5000, 0.1);
+		FxChain f1, f2;
+		f1.process(eq, lo.data(), n);
+		f2.process(eq, hi.data(), n);
+		check(rms(lo, n / 2, n) > 0.07 * 1.8 && std::abs(rms(hi, n / 2, n) - 0.0707) < 0.01, "égaliseur : les graves montent, les aigus ne bougent pas");
+		AudioFx cp;
+		cp.comp = 0.7;
+		std::vector<float> loud = sine(300, 0.9), soft = sine(300, 0.05);
+		FxChain f3, f4;
+		f3.process(cp, loud.data(), n);
+		f4.process(cp, soft.data(), n);
+		const double before = 0.9 / 0.05, after = rms(loud, n / 2, n) / rms(soft, n / 2, n);
+		check(after < before / 3, "compresseur : l'écart entre fort et faible se resserre");
+		// Noise reduction: noise alone, then noise under a "voice".
+		std::vector<float> nz(n * 2);
+		uint32_t seed = 7;
+		for (int i = 0; i < n; ++i) {
+			seed = seed * 1664525u + 1013904223u;
+			const float v = (float(seed >> 8) / 16777216.f - 0.5f) * 0.02f;
+			const float voice = i > n / 2 ? float(0.3 * std::sin(2 * M_PI * 220 * i / 48000.0)) : 0.f;
+			nz[i * 2] = nz[i * 2 + 1] = v + voice;
+		}
+		AudioFx dn;
+		dn.denoise = 0.8;
+		FxChain f5;
+		std::vector<float> nzIn = nz;
+		f5.process(dn, nz.data(), n);
+		check(rms(nz, n / 4, n / 2 - 100) < rms(nzIn, n / 4, n / 2 - 100) * 0.3 && rms(nz, n * 3 / 4, n) > rms(nzIn, n * 3 / 4, n) * 0.9,
+		      "débruitage : le souffle seul baisse, la voix reste");
+		Project p = twoClips();
+		Clip *c = const_cast<Clip *>(on(p, kA1, 1000));
+		if (c)
+			c->fx = dn;
+		p.mixer[kA1 + 1].gainDb = -6;
+		p.mixer[kA1 + 1].role = "musique";
+		p.master.target = -16;
+		const Project r = Project::fromJson(p.toJson());
+		check(r.mixer.value(kA1 + 1).gainDb == -6 && r.trackRole(kA1 + 1) == "musique" && r.trackRole(kA1) == "voix" &&
+			      r.master.target == -16 && (!c || on(r, kA1, 1000)->fx.denoise == 0.8),
+		      "mixeur : réglages des pistes et du master enregistrés");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;

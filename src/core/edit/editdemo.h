@@ -9,5 +9,7 @@ namespace edit {
 int runBridgeTest(const QString &dir, const QStringList &files);
 // Chroma key + stabilisation check (files: shaky video, green-screen video, background photo).
 int runKeyStabTest(const QString &dir, const QStringList &files);
+// Sound check: voice + music files → ducking, noise reduction, -14 LUFS export.
+int runSoundTest(const QString &dir, const QStringList &files);
 int runDemo(const QString &dir, const QStringList &media, int shortSide, const QString &format);
 }

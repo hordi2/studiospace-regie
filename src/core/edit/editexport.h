@@ -21,6 +21,7 @@ struct ExportResult {
 	QString encoder;       // name of the video encoder used
 	double seconds = 0;    // time the export took
 	double realtime = 0;   // timeline duration / export time (2 = twice faster than real time)
+	double loudness = 0;   // LUFS of the film after the loudness match (0 = not measured)
 };
 
 // progress(fraction) returns false to cancel.

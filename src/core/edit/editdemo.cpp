@@ -3,6 +3,7 @@
 #include "editproject.h"
 #include "editrender.h"
 #include "edittrack.h"
+#include "editaudio.h"
 #include <cmath>
 #include <QDir>
 #include <QElapsedTimer>
@@ -107,6 +108,103 @@ int runKeyStabTest(const QString &dir, const QStringList &files)
 		if (share > 1.0)
 			++bad;
 	}
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
+
+// Amplitude of one frequency in a stereo block (Goertzel on the left channel).
+static double toneAmp(const float *buf, int frames, double hz)
+{
+	const double w = 2 * M_PI * hz / 48000.0, k = 2 * std::cos(w);
+	double s1 = 0, s2 = 0;
+	for (int i = 0; i < frames; ++i) {
+		const double s0 = buf[i * 2] + k * s1 - s2;
+		s2 = s1, s1 = s0;
+	}
+	return 2 * std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - k * s1 * s2)) / frames;
+}
+
+int runSoundTest(const QString &dir, const QStringList &files)
+{
+	if (files.size() < 2) {
+		printf("il faut : voix.wav, musique.wav\n");
+		return 1;
+	}
+	QDir().mkpath(dir);
+	int bad = 0;
+	Project p;
+	p.fps = 30;
+	p.setFormat("16:9", 720);
+	const QString v = p.importMedia(files[0]), m = p.importMedia(files[1]);
+	if (v.isEmpty() || m.isEmpty())
+		return 1;
+	p.addToTimeline(v, kA1, 0);
+	p.addToTimeline(m, kA1 + 1, 0);
+	// Ducking: the 2 kHz music tone during a phrase (0.2-1.3 s) and late in a pause (4.75 s).
+	auto musicAt = [&](const Project &q, qint64 ms, int len) {
+		AudioMix mx;
+		std::vector<float> pre(4800 * 2), buf(len * 2);
+		for (qint64 t = std::max<qint64>(0, ms - 1500); t < ms; t += 100)
+			mx.mix(q, t, 4800, pre.data()); // settles the envelopes
+		mx.mix(q, ms, len, buf.data());
+		return toneAmp(buf.data(), len, 2000);
+	};
+	p.master.duck = false;
+	const double plain = musicAt(p, 3200, 9600);
+	p.master.duck = true;
+	const double underVoice = musicAt(p, 3200, 9600), inPause = musicAt(p, 4750, 9600);
+	printf("musique : sans ducking %.3f  sous la voix %.3f (%.1f dB)  dans les pauses %.3f\n", plain, underVoice,
+	       20 * std::log10(underVoice / plain), inPause);
+	if (underVoice > plain * 0.4 || inPause < plain * 0.6)
+		++bad;
+	// Noise reduction on the voice: hiss in the pauses.
+	auto pauseLevel = [&](const Project &q) {
+		AudioMix mx;
+		std::vector<float> buf(4800 * 2);
+		double s = 0;
+		int n = 0;
+		for (qint64 t = 0; t < 10000; t += 100) {
+			mx.mix(q, t, 4800, buf.data());
+			if (std::fmod(t / 1000.0, 2.5) > 1.7 && std::fmod(t / 1000.0, 2.5) < 2.4)
+				for (int i = 0; i < 4800; ++i)
+					s += double(buf[i * 2]) * buf[i * 2], ++n;
+		}
+		return std::sqrt(s / std::max(1, n));
+	};
+	Project voiceOnly = p;
+	voiceOnly.mixer[kA1 + 1].mute = true;
+	const double hissBefore = pauseLevel(voiceOnly);
+	for (Clip &c : voiceOnly.clips)
+		if (c.track == kA1)
+			c.fx.denoise = 0.7;
+	const double hissAfter = pauseLevel(voiceOnly);
+	printf("souffle dans les pauses : %.1f dB → %.1f dB\n", 20 * std::log10(hissBefore), 20 * std::log10(hissAfter));
+	if (hissAfter > hissBefore * 0.35)
+		++bad;
+	// Loudness: export at -14 LUFS, then measure the file.
+	const double before = measureLoudness(p);
+	ExportSettings s;
+	s.path = dir + "/son_-14lufs.mp4";
+	const ExportResult r = exportProject(p, s);
+	Project q;
+	q.fps = 30;
+	q.setFormat("16:9", 720);
+	const QString f = q.importMedia(s.path);
+	q.addToTimeline(f, kA1, 0);
+	for (Clip &c : q.clips)
+		if (c.track == 0)
+			c.muted = true;
+	q.master.duck = false;
+	const double after = f.isEmpty() ? -70 : measureLoudness(q);
+	printf("volume du film : %.1f LUFS → export %.1f LUFS (cible %.0f)\n", before, after, p.master.target);
+	if (!r.ok || std::abs(after - p.master.target) > 1.0)
+		++bad;
+	for (Clip &c : p.clips)
+		if (c.track == kA1)
+			c.fx.denoise = 0.6, c.fx.comp = 0.5, c.fx.rumble = true, c.fx.high = 2;
+	p.mixer[kA1 + 1].gainDb = -4;
+	p.mixer[kA1 + 1].fx.low = 3;
+	p.save(dir + "/son.studiomontage");
 	printf(bad ? "ÉCHEC\n" : "OK\n");
 	return bad ? 1 : 0;
 }

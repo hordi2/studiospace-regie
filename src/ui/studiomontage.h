@@ -182,6 +182,9 @@ private:
 	QWidget *buildColorPanel();
 	QWidget *buildColorNodes();
 	QWidget *buildSoundPanel();
+	void refreshMixer();       // one strip per audio track, values from the project
+	void measureFilm();        // loudness of the whole film (LUFS)
+	void tickMeters();
 	QWidget *buildExportPage();
 	QWidget *buildMulticam();
 	void refreshMulticam(bool rebuild = false);
@@ -326,6 +329,14 @@ private:
 	QDoubleSpinBox *m_fadeIn = nullptr, *m_fadeOut = nullptr;
 	QCheckBox *m_mute = nullptr;
 	QLabel *m_soundInfo = nullptr;
+	QWidget *m_clipFx = nullptr;          // voice cleaning of the selected clip
+	class QVBoxLayout *m_mixerLay = nullptr;
+	QVector<QWidget *> m_strips;
+	QWidget *m_masterBox = nullptr;
+	QLabel *m_loudInfo = nullptr;
+	QTimer *m_meterTimer = nullptr;
+	double m_measuredLufs = 0;
+	bool m_metersDemo = false;            // captures: meters without a sound card
 
 	// Export page.
 	QButtonGroup *m_fmt = nullptr, *m_quality = nullptr;

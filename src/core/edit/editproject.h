@@ -4,6 +4,7 @@
 #include <QString>
 #include <QStringList>
 #include <QVector>
+#include <QMap>
 
 // The editing studio's project: a multitrack timeline, in the spirit of
 // DaVinci Resolve. Three video tracks (V1 at the bottom, V3 on top), three
@@ -138,6 +139,34 @@ struct Stabilize {
 // → corrections that keep only the slow moves.
 QVector<Stabilize::Point> stabilizePath(const QVector<Stabilize::Point> &motion, double smooth);
 
+// Sound processing (DaVinci's Fairlight, simply), for a clip or a track.
+struct AudioFx {
+	double low = 0, mid = 0, high = 0;   // EQ in dB (-12..+12): 100 Hz shelf, bell at midHz, 8 kHz shelf
+	double midHz = 2500;
+	bool rumble = false;                 // cuts below 80 Hz (wind, table, air conditioning)
+	double denoise = 0;                  // 0..1: background noise lowered between words
+	double comp = 0;                     // 0..1: compressor (even voice level), 0 = off
+	bool isNeutral() const { return low == 0 && mid == 0 && high == 0 && !rumble && denoise <= 0 && comp <= 0; }
+};
+
+// One audio track of the mixer.
+struct TrackMix {
+	double gainDb = 0;                   // fader, -60..+12
+	double pan = 0;                      // -1 left .. +1 right
+	bool mute = false, solo = false;
+	QString role;                        // "voix", "musique", "effets"; empty = by track (A2 music)
+	AudioFx fx;
+};
+
+// The master bus: ducking and loudness.
+struct MasterMix {
+	bool duck = true;                    // music lowers by itself under voices
+	double duckDb = -12;
+	double target = -14;                 // LUFS: -14 YouTube / Spotify, -16 podcasts, -23 TV
+	bool normalize = true;               // export at the target loudness
+	double gainDb = 0;                   // set by the loudness match
+};
+
 // A key frame: at `t` ms from the clip's start, the picture has this
 // transform and (when volume >= 0) the sound this level. Between two keys the
 // values move along the curve of the first one.
@@ -187,6 +216,7 @@ struct Clip {
 	double volume = 1;        // 0..2
 	qint64 fadeIn = 0, fadeOut = 0;
 	bool muted = false;
+	AudioFx fx;               // voice cleaning of this clip
 
 	// Generated clips.
 	QString text, subtext;
@@ -256,6 +286,11 @@ struct Project {
 	// wait in `timelines`. Media are shared.
 	QString timelineId = "t1", timelineName = "Montage principal";
 	QVector<Timeline> timelines;
+	// Mixer (shared by the timelines): audio tracks by number (kA1...), master.
+	QMap<int, TrackMix> mixer;
+	MasterMix master;
+	TrackMix trackMix(int track) const { return mixer.value(track); }
+	QString trackRole(int track) const;   // the role, the default filled in
 	QVector<Named> timelineList() const;          // all, the open one included
 	QString addTimeline(const QString &name, bool copyOpen); // returns its id (not opened)
 	bool openTimeline(const QString &id);

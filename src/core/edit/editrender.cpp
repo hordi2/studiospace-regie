@@ -1729,12 +1729,28 @@ AudioReader *AudioMix::reader(const QString &clipId, const QString &path)
 	return p;
 }
 
+float AudioMix::trackPeak(int track) const
+{
+	const int i = track - kA1;
+	return i >= 0 && i < int(m_peak.size()) ? m_peak[i].load(std::memory_order_relaxed) : 0.f;
+}
+
 void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 {
 	std::fill(out, out + frames * 2, 0.f);
 	std::vector<float> tmp(frames * 2);
 	const double frameMs = 1000.0 / 48000.0;
 	const double endMs = startMs + frames * frameMs;
+	// A jump (seek, new play) starts the filters afresh.
+	if (std::abs(startMs - m_nextMs) > 30) {
+		for (auto &f : m_clipFx)
+			f.second->reset();
+		for (auto &f : m_trackFx)
+			f.second->reset();
+		m_voiceEnv = 0, m_duck = 1;
+	}
+	m_nextMs = qint64(std::llround(endMs));
+	std::map<int, std::vector<float>> bus;
 	for (const Clip &c : p.clips) {
 		if (!isAudioTrack(c.track) || c.muted || (c.volume <= 0 && c.keys.isEmpty()) || c.end() <= startMs || c.start >= endMs)
 			continue;
@@ -1766,6 +1782,15 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 				continue;
 			r->read(src, f1 - f0, c.speed, c.reverse, tmp.data());
 		}
+		if (!c.fx.isNeutral()) {
+			auto &fx = m_clipFx[c.id];
+			if (!fx)
+				fx = std::make_unique<FxChain>();
+			fx->process(c.fx, tmp.data(), f1 - f0);
+		}
+		std::vector<float> &b = bus[c.track];
+		if (b.empty())
+			b.assign(frames * 2, 0.f);
 		const double len = c.length();
 		for (int i = 0; i < f1 - f0; ++i) {
 			const double local = t0 + i * frameMs - c.start;
@@ -1774,15 +1799,92 @@ void AudioMix::mix(const Project &p, qint64 startMs, int frames, float *out)
 				g *= local / c.fadeIn;
 			if (c.fadeOut > 0 && len - local < c.fadeOut)
 				g *= std::max(0.0, (len - local) / c.fadeOut);
-			out[(f0 + i) * 2] += float(tmp[i * 2] * g);
-			out[(f0 + i) * 2 + 1] += float(tmp[i * 2 + 1] * g);
+			b[(f0 + i) * 2] += float(tmp[i * 2] * g);
+			b[(f0 + i) * 2 + 1] += float(tmp[i * 2 + 1] * g);
 		}
 	}
-	// Soft limiter: no harsh clipping when tracks add up.
-	for (int i = 0; i < frames * 2; ++i) {
-		const float v = out[i];
-		out[i] = std::abs(v) < 0.9f ? v : std::copysign(0.9f + 0.1f * std::tanh((std::abs(v) - 0.9f) / 0.1f), v);
+	if (m_depth > 0) {
+		// Inside a nested timeline: the plain sum; the outer mixer does the rest.
+		for (const auto &kv : bus)
+			for (int i = 0; i < frames * 2; ++i)
+				out[i] += kv.second[i];
+		return;
 	}
+	// Tracks: voice cleaning, fader, pan, mute and solo.
+	bool anySolo = false;
+	for (auto it = p.mixer.cbegin(); it != p.mixer.cend(); ++it)
+		anySolo |= it.value().solo;
+	for (auto &pk : m_peak)
+		pk.store(0.f, std::memory_order_relaxed);
+	std::vector<float> voice(frames, 0.f);
+	bool hasMusic = false;
+	for (auto &kv : bus) {
+		const int t = kv.first;
+		std::vector<float> &b = kv.second;
+		const TrackMix tm = p.trackMix(t);
+		if (tm.mute || (anySolo && !tm.solo)) {
+			std::fill(b.begin(), b.end(), 0.f);
+			continue;
+		}
+		if (!tm.fx.isNeutral()) {
+			auto &fx = m_trackFx[t];
+			if (!fx)
+				fx = std::make_unique<FxChain>();
+			fx->process(tm.fx, b.data(), frames);
+		}
+		const double g = dbToGain(std::clamp(tm.gainDb, -60.0, 12.0)) * (tm.gainDb <= -60 ? 0 : 1);
+		const double a = (std::clamp(tm.pan, -1.0, 1.0) + 1) * M_PI / 4;
+		const float gl = float(g * std::cos(a) * M_SQRT2), gr = float(g * std::sin(a) * M_SQRT2);
+		float pk = 0;
+		const bool isVoice = p.trackRole(t) == "voix";
+		hasMusic |= p.trackRole(t) == "musique";
+		for (int i = 0; i < frames; ++i) {
+			b[i * 2] *= gl;
+			b[i * 2 + 1] *= gr;
+			const float m = std::max(std::abs(b[i * 2]), std::abs(b[i * 2 + 1]));
+			pk = std::max(pk, m);
+			if (isVoice)
+				voice[i] = std::max(voice[i], m);
+		}
+		const int idx = t - kA1;
+		if (idx >= 0 && idx < int(m_peak.size()))
+			m_peak[idx].store(pk, std::memory_order_relaxed);
+	}
+	// Ducking: the music bows down while someone speaks.
+	const bool duck = p.master.duck && hasMusic;
+	const double duckTo = dbToGain(std::clamp(p.master.duckDb, -30.0, 0.0));
+	const double vA = std::exp(-1.0 / (48.0 * 5)), vR = std::exp(-1.0 / (48.0 * 120));
+	const double dDown = std::exp(-1.0 / (48.0 * 120)), dUp = std::exp(-1.0 / (48.0 * 400));
+	std::vector<float> duckG(frames, 1.f);
+	if (duck)
+		for (int i = 0; i < frames; ++i) {
+			const double v = voice[i];
+			m_voiceEnv = v > m_voiceEnv ? vA * m_voiceEnv + (1 - vA) * v : vR * m_voiceEnv + (1 - vR) * v;
+			const double want = m_voiceEnv > 0.02 ? duckTo : 1.0;
+			m_duck = want < m_duck ? dDown * m_duck + (1 - dDown) * want : dUp * m_duck + (1 - dUp) * want;
+			duckG[i] = float(m_duck);
+		}
+	m_duckOut.store(float(m_duck), std::memory_order_relaxed);
+	for (auto &kv : bus) {
+		const bool music = duck && p.trackRole(kv.first) == "musique";
+		for (int i = 0; i < frames; ++i) {
+			const float g = music ? duckG[i] : 1.f;
+			out[i * 2] += kv.second[i * 2] * g;
+			out[i * 2 + 1] += kv.second[i * 2 + 1] * g;
+		}
+	}
+	// Master: loudness gain, then a soft limiter (no harsh clipping).
+	const float mg = float(dbToGain(std::clamp(p.master.gainDb, -30.0, 30.0)));
+	float mp[2] = {0, 0};
+	for (int i = 0; i < frames * 2; ++i) {
+		float v = out[i] * mg;
+		if (m_limiter && std::abs(v) >= 0.9f)
+			v = std::copysign(0.9f + 0.1f * std::tanh((std::abs(v) - 0.9f) / 0.1f), v);
+		out[i] = v;
+		mp[i & 1] = std::max(mp[i & 1], std::abs(v));
+	}
+	m_masterPeak[0].store(mp[0], std::memory_order_relaxed);
+	m_masterPeak[1].store(mp[1], std::memory_order_relaxed);
 }
 
 } // namespace edit

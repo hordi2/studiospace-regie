@@ -1,4 +1,5 @@
 #include "editexport.h"
+#include "editaudio.h"
 #include "editrender.h"
 #include <QElapsedTimer>
 #include <QFile>
@@ -206,11 +207,19 @@ struct Encoder {
 
 } // namespace
 
-ExportResult exportProject(const Project &p, const ExportSettings &s, const std::function<bool(double)> &progress)
+ExportResult exportProject(const Project &source, const ExportSettings &s, const std::function<bool(double)> &progress)
 {
 	ExportResult res;
 	QElapsedTimer clock;
 	clock.start();
+	// Loudness: the whole film brought to the target (-14 LUFS for YouTube).
+	Project p = source;
+	if (p.master.normalize && s.from <= 0 && s.to < 0) {
+		const double lufs = measureLoudness(p, nullptr, [&](double) { return !progress || progress(0.0); });
+		if (lufs > -60)
+			p.master.gainDb = std::clamp(p.master.target - lufs, -20.0, 20.0);
+		res.loudness = lufs > -60 ? lufs + p.master.gainDb : -70;
+	}
 	const int w = p.width & ~1, h = p.height & ~1;
 	const double fps = std::clamp(p.fps, 10.0, 120.0);
 	const qint64 from = std::max<qint64>(0, s.from);
