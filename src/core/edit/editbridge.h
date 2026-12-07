@@ -17,6 +17,12 @@ Project fromRecording(const QString &recording, QString *error = nullptr);
 // Returns the milliseconds added (0 = nothing new).
 qint64 refreshFromRecording(Project &p, QString *error = nullptr);
 
+// A slice [a, b) of a project as a project of its own (all tracks, the
+// editing kept, multicam still switchable): a ★ moment becomes a sequence.
+Project excerpt(const Project &p, qint64 a, qint64 b, const QString &name);
+// The span of a ★ moment: some seconds before it, a few after.
+constexpr qint64 kMomentBeforeMs = 20000, kMomentAfterMs = 10000;
+
 // Where `other` starts in `master`'s time (ms), found by matching their
 // sound (both carry the programme sound); `guessMs` = expected value.
 // Returns guessMs when the sound cannot tell (silence).

@@ -107,9 +107,10 @@ int main(int argc, char **argv)
 	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
 	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
 	cli.addOption(bridgeOpt);
+	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
 	QCommandLineOption wizardShots("assistant-captures", "Enregistre une image de chaque étape de l'assistant dans ce dossier, puis quitte (tests).", "dossier");
-	cli.addOptions({wizardOpt, wizardShots});
+	cli.addOptions({wizardOpt, wizardShots, fromRecOpt});
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -137,6 +138,19 @@ int main(int argc, char **argv)
 		s.fps = appsettings::get("video/fps", 60).toUInt();
 	s.hdr = cli.isSet(hdrOpt) ? cli.value(hdrOpt) : appsettings::get("video/hdr", "").toString();
 
+	if (cli.isSet(fromRecOpt)) {
+		QString err;
+		const QString rec = cli.value(fromRecOpt);
+		edit::Project mp = edit::fromRecording(rec, &err);
+		for (const QString &a : mp.angles)
+			printf("angle %s  synchro %lld ms\n", qPrintable(mp.angleName(a)), (long long)mp.mediaById(a)->syncMs);
+		for (const edit::Clip &c : mp.clips)
+			printf("piste %d  %6lld-%6lld  %-22s in %6lld  vitesse %.2f  %s\n", c.track, (long long)c.start,
+			       (long long)c.end(), qPrintable(mp.angleName(c.mediaId)), (long long)c.in, c.speed,
+			       qPrintable(c.transition));
+		const QFileInfo fi(rec);
+		return mp.save(fi.absolutePath() + "/" + fi.completeBaseName() + ".studiomontage") ? 0 : 1;
+	}
 	if (cli.isSet(bridgeOpt))
 		return edit::runBridgeTest(cli.value(bridgeOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(demoOpt))

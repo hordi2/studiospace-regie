@@ -225,6 +225,19 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		if (!segs.isEmpty() && s.replayFrom < 0 && segs.last().replayFrom < 0 && segs.last().media == s.media &&
 		    segs.last().xf == s.xf)
 			return; // same picture again
+		// Shots changed within a few ms (or a transition centre after the
+		// next cut): the later one wins, the timeline stays in order.
+		if (!segs.isEmpty() && a - segs.last().a < 40) {
+			s.a = segs.last().a;
+			if (segs.size() > 1 && segs[segs.size() - 2].replayFrom < 0 && s.replayFrom < 0 &&
+			    segs[segs.size() - 2].media == s.media && segs[segs.size() - 2].xf == s.xf) {
+				segs.removeLast(); // back to the shot before: one segment
+				segs.last().b = total;
+				return;
+			}
+			segs.last() = s;
+			return;
+		}
 		if (!segs.isEmpty())
 			segs.last().b = a;
 		segs.push_back(s);
@@ -310,6 +323,50 @@ Project fromRecording(const QString &recording, QString *error)
 	p.subtitles = readSrt(sibling(recording, ".srt"));
 	p.recording = recording;
 	return p;
+}
+
+Project excerpt(const Project &p, qint64 a, qint64 b, const QString &name)
+{
+	Project q = p;
+	q.name = name;
+	q.recording.clear();
+	q.clips.clear();
+	q.subtitles.clear();
+	q.reperes.clear();
+	for (const Clip &c : p.clips) {
+		if (c.end() <= a || c.start >= b)
+			continue;
+		Clip k = c;
+		const qint64 s0 = std::max(c.start, a), s1 = std::min(c.end(), b);
+		if (c.kind == "media" && !c.reverse) {
+			k.in = c.in + qint64((s0 - c.start) * c.speed);
+			k.out = k.in + qint64((s1 - s0) * c.speed);
+		} else {
+			k.in = 0;
+			k.out = s1 - s0;
+		}
+		k.start = s0 - a;
+		if (s0 > c.start) {
+			k.transition.clear();
+			k.transitionMs = 0;
+		}
+		q.clips.push_back(k);
+	}
+	for (const SubLine &l : p.subtitles)
+		if (l.b > a && l.a < b)
+			q.subtitles.push_back({std::max<qint64>(0, l.a - a), std::min(l.b, b) - a, l.text});
+	for (const Repere &r : p.reperes)
+		if (r.ms >= a && r.ms < b)
+			q.reperes.push_back({r.ms - a, r.kind, r.title});
+	// Sound fades in and out, like a clip cut from a longer show.
+	for (Clip &c : q.clips)
+		if (isAudioTrack(c.track)) {
+			if (c.start == 0)
+				c.fadeIn = std::max<qint64>(c.fadeIn, 300);
+			if (c.end() >= b - a)
+				c.fadeOut = std::max<qint64>(c.fadeOut, 700);
+		}
+	return q;
 }
 
 qint64 refreshFromRecording(Project &p, QString *error)

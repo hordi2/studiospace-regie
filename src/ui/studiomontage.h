@@ -168,6 +168,11 @@ private:
 	// Multicam: shows camera `key` (1-9, 0 = programme). Playing (or with
 	// `cut`): cuts at the playhead; stopped: changes the shot under it.
 	void takeAngle(int key, bool cut);
+	QWidget *buildMoments();
+	void refreshMoments();
+	// The ★ moment `i` as a project of its own, saved next to this one.
+	QString makeSequence(int i, bool vertical);
+	void loadProjectFile(const QString &f);
 	void showPage(int page);
 	void refreshBin();
 	void refreshInspector();
@@ -228,6 +233,10 @@ private:
 	QVector<class QToolButton *> m_mcBtns;
 	QStringList m_mcIds;
 	QLabel *m_mcInfo = nullptr;
+	QWidget *m_momentsPage = nullptr;
+	QListWidget *m_momentsList = nullptr;
+	class QCheckBox *m_momentsVertical = nullptr;
+	int m_momentsCount = -1;
 	std::map<QString, std::unique_ptr<edit::VideoReader>> m_mcReaders;
 	QTimer *m_mcTimer = nullptr;
 	qint64 m_mcShownMs = -1;

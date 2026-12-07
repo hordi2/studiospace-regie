@@ -824,6 +824,8 @@ QWidget *StudioMontage::buildEditPanel()
 	m_editTabs = tabs;
 	m_mcPage = buildMulticam();
 	tabs->addTab(m_mcPage, T("Multicam"));
+	m_momentsPage = buildMoments();
+	tabs->addTab(m_momentsPage, T("★ Moments"));
 	return tabs;
 }
 
@@ -1705,6 +1707,7 @@ void StudioMontage::changed(bool structure)
 	m_status->setText(T("%1 clips · durée %2").arg(clips).arg(tc(m_p.duration(), m_p.fps).mid(3, 5)));
 	if (m_refreshBtn)
 		m_refreshBtn->setVisible(!m_p.recording.isEmpty());
+	refreshMoments();
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
 	requestFrame();
@@ -1949,6 +1952,11 @@ void StudioMontage::openProject()
 	const QString f = QFileDialog::getOpenFileName(this, T("Ouvrir un montage"), projectsFolder(), T("Montage StudioSpace") + " (*.studiomontage)");
 	if (f.isEmpty())
 		return;
+	loadProjectFile(f);
+}
+
+void StudioMontage::loadProjectFile(const QString &f)
+{
 	bool ok = false;
 	Project p = Project::load(f, &ok);
 	if (!ok) {
@@ -1964,6 +1972,7 @@ void StudioMontage::openProject()
 	m_thumbs.clear();
 	appsettings::set("montage/dernier", f);
 	refreshBin();
+	setPlayhead(0);
 	changed();
 	refreshMulticam(true);
 }
@@ -2312,6 +2321,97 @@ void StudioMontage::takeAngle(int key, bool cut)
 	refreshMulticam();
 }
 
+QWidget *StudioMontage::buildMoments()
+{
+	auto *w = new QWidget;
+	auto *l = new QVBoxLayout(w);
+	l->addWidget(hint(T("Chaque ★ posé pendant le direct devient une séquence : 20 s avant, 10 s après, "
+			    "avec tout le montage (angles, titres, sous-titres). Double-clique pour l'ouvrir.")));
+	m_momentsList = new QListWidget;
+	m_momentsList->setIconSize(QSize(128, 72));
+	m_momentsList->setSpacing(3);
+	l->addWidget(m_momentsList, 1);
+	m_momentsVertical = new QCheckBox(T("En vertical 9:16 (Reels, TikTok, Shorts)"));
+	l->addWidget(m_momentsVertical);
+	auto *row = new QHBoxLayout;
+	auto *open = new QPushButton(T("Ouvrir la séquence"));
+	auto *all = new QPushButton(T("Tout créer"));
+	open->setObjectName("pill");
+	all->setObjectName("pill");
+	row->addWidget(open);
+	row->addWidget(all);
+	l->addLayout(row);
+	auto openSel = [this] {
+		const auto *it = m_momentsList->currentItem();
+		if (!it)
+			return;
+		const QString f = makeSequence(it->data(Qt::UserRole).toInt(), m_momentsVertical->isChecked());
+		if (!f.isEmpty())
+			loadProjectFile(f);
+	};
+	connect(m_momentsList, &QListWidget::itemDoubleClicked, this, openSel);
+	connect(open, &QPushButton::clicked, this, openSel);
+	connect(all, &QPushButton::clicked, this, [this] {
+		int n = 0;
+		for (int i = 0; i < m_momentsList->count(); ++i)
+			n += !makeSequence(m_momentsList->item(i)->data(Qt::UserRole).toInt(), m_momentsVertical->isChecked()).isEmpty();
+		m_status->setText(QString(T("%1 séquences enregistrées à côté du montage.")).arg(n));
+	});
+	return w;
+}
+
+void StudioMontage::refreshMoments()
+{
+	if (!m_momentsList)
+		return;
+	int count = 0;
+	for (const Repere &r : m_p.reperes)
+		count += r.kind == "moment";
+	if (count == m_momentsCount && m_momentsList->count() == count)
+		return;
+	m_momentsCount = count;
+	m_momentsList->clear();
+	if (m_editTabs && m_momentsPage)
+		m_editTabs->setTabVisible(m_editTabs->indexOf(m_momentsPage), count > 0);
+	Renderer r;
+	int n = 0;
+	for (int i = 0; i < m_p.reperes.size(); ++i) {
+		const Repere &rp = m_p.reperes[i];
+		if (rp.kind != "moment")
+			continue;
+		++n;
+		const QImage img = r.render(m_p, std::min(rp.ms, std::max<qint64>(0, m_p.duration() - 1)), 256, 144);
+		auto *it = new QListWidgetItem(QIcon(QPixmap::fromImage(img)),
+					       QString("★ %1  ·  %2\n%3").arg(n).arg(tc(rp.ms, m_p.fps).mid(3, 5))
+						       .arg(rp.title.isEmpty() ? T("Moment fort") : rp.title));
+		it->setData(Qt::UserRole, i);
+		m_momentsList->addItem(it);
+	}
+}
+
+QString StudioMontage::makeSequence(int i, bool vertical)
+{
+	if (i < 0 || i >= m_p.reperes.size())
+		return {};
+	const Repere &rp = m_p.reperes[i];
+	int n = 0;
+	for (int k = 0; k <= i; ++k)
+		n += m_p.reperes[k].kind == "moment";
+	const qint64 a = std::max<qint64>(0, rp.ms - kMomentBeforeMs);
+	const qint64 b = std::min(m_p.duration(), rp.ms + kMomentAfterMs);
+	if (b - a < 1000)
+		return {};
+	const QString base = m_p.name.isEmpty() ? T("Montage") : m_p.name;
+	Project q = excerpt(m_p, a, b, QString("%1 ★ %2").arg(base).arg(n) + (rp.title.isEmpty() ? QString() : " " + rp.title));
+	if (vertical)
+		q.setFormat("9:16", 1080);
+	const QFileInfo fi(m_file);
+	const QString dir = m_file.isEmpty() ? projectsFolder() : fi.absolutePath();
+	QString f = QString("%1/%2 ★ %3%4.studiomontage").arg(dir, m_file.isEmpty() ? base : fi.completeBaseName()).arg(n)
+			    .arg(vertical ? " 9x16" : "");
+	return q.save(f) ? f : QString();
+}
+
 int StudioMontage::captureTour(const QString &dir)
 {
 	QDir().mkpath(dir);
@@ -2389,6 +2489,12 @@ int StudioMontage::captureTour(const QString &dir)
 			wait(1800);
 			grab().save(dir + "/2f_multicam_coupe.png");
 		}
+		if (m_momentsPage && m_momentsList->count() > 0) {
+			tabs->setCurrentWidget(m_momentsPage);
+			m_momentsList->setCurrentRow(0);
+			wait(1200);
+			grab().save(dir + "/2g_moments.png");
+		}
 	}
 	// Colour page: before/after, wheels, then the window with its mask.
 	m_pages->button(2)->setChecked(true);
@@ -2416,5 +2522,23 @@ int StudioMontage::captureTour(const QString &dir)
 		wait(2500);
 		grab().save(dir + "/3e_masque.png");
 	}
+	// A ★ moment opened as its own sequence (vertical, for Reels).
+	for (int i = 0; i < m_p.reperes.size(); ++i)
+		if (m_p.reperes[i].kind == "moment") {
+			const QString f = makeSequence(i, true);
+			if (f.isEmpty())
+				break;
+			loadProjectFile(f);
+			m_pages->button(1)->setChecked(true);
+			showPage(1);
+			for (const Repere &r : m_p.reperes)
+				if (r.kind == "moment") {
+					setPlayhead(r.ms);
+					break;
+				}
+			wait(2500);
+			grab().save(dir + "/6_sequence_moment.png");
+			break;
+		}
 	return 0;
 }
