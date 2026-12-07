@@ -4,6 +4,7 @@
 #include "core/isorecorder.h"
 #include "core/replay.h"
 #include "core/edit/editbridge.h"
+#include "core/edit/editrender.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/nettest.h"
@@ -684,7 +685,8 @@ int main(int argc, char **argv)
 			bool momentDone = false;
 			qint64 nextCut = 1500;
 			int cuts = 0;
-			bool replayDone = false, replayShot = false;
+			bool replayDone = false, replayShot = false, growDone = false;
+			edit::Project growing;
 			qint64 replayAt = 0;
 			while (t.elapsed() < cli.value(recTest).toInt() * 1000) {
 				QCoreApplication::processEvents();
@@ -701,6 +703,17 @@ int main(int argc, char **argv)
 					engine.grabProgram(false).save(cli.value(report) + "/ralenti.png");
 					printf("ralenti à l'antenne : %s\n", studio->insertOnAir() ? "oui" : "non");
 					fflush(stdout);
+				}
+				// At 80 %: the recording opened for editing while it goes on.
+				if (!growDone && t.elapsed() > cli.value(recTest).toInt() * 800) {
+					growDone = true;
+					growing = edit::fromRecording(broadcaster->lastRecording());
+					const edit::Project &gp = growing;
+					printf("pendant l'enregistrement (%lld ms) : montage de %lld ms, %d clips, %d angles\n",
+					       (long long)broadcaster->recordMs(), (long long)gp.duration(), int(gp.clips.size()),
+					       int(gp.angles.size()));
+					edit::Renderer r;
+					r.render(gp, std::max<qint64>(0, gp.duration() - 1500), 640, 360).save(cli.value(report) + "/pendant.png");
 				}
 				// A change of shot every 1.5 s, cut and transition in turn (not during the replay).
 				if (t.elapsed() > nextCut && studio->shots().size() > 1 && !replay.playing()) {
@@ -726,6 +739,12 @@ int main(int argc, char **argv)
 				QCoreApplication::processEvents();
 			printf("fichier : %s\n", qPrintable(broadcaster->lastRecording()));
 			printf("caméras : %s\n", qPrintable(IsoRecorder::logFileFor(broadcaster->lastRecording())));
+			if (growDone) {
+				const qint64 before = growing.duration();
+				const qint64 added = edit::refreshFromRecording(growing);
+				printf("actualiser : %lld ms -> %lld ms (+%lld), %d clips\n", (long long)before,
+				       (long long)growing.duration(), (long long)added, int(growing.clips.size()));
+			}
 			// The editing project rebuilt from it (multicam).
 			const edit::Project mp = edit::fromRecording(broadcaster->lastRecording());
 			printf("montage : %d angles\n", int(mp.angles.size()));

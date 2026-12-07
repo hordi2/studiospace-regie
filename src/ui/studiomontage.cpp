@@ -540,6 +540,26 @@ QWidget *StudioMontage::buildHeader()
 	m_title->setStyleSheet("font-family: 'Sora'; font-size: 16px; font-weight: 600; color: white; margin-left: 10px;");
 	l->addWidget(m_title);
 	l->addStretch();
+	// A live recording: what was recorded since comes in, the editing stays.
+	m_refreshBtn = pill(T("⟳ Actualiser le direct"));
+	m_refreshBtn->setToolTip(T("Ajoute au montage ce que la régie a enregistré depuis (caméras, repères, sous-titres), sans toucher au montage déjà fait."));
+	m_refreshBtn->setVisible(false);
+	l->addWidget(m_refreshBtn);
+	connect(m_refreshBtn, &QPushButton::clicked, this, [this] {
+		snapshot();
+		QString err;
+		const qint64 added = refreshFromRecording(m_p, &err);
+		if (added <= 0) {
+			m_undo.pop_back();
+			m_status->setText(err.isEmpty() ? T("Rien de nouveau dans l'enregistrement.") : err);
+			return;
+		}
+		m_thumbs.clear();
+		refreshBin();
+		changed();
+		refreshMulticam(true);
+		m_status->setText(QString(T("+%1 s du direct ajoutées.")).arg(added / 1000));
+	});
 	auto *nouveau = pill(T("Nouveau"));
 	auto *ouvrir = pill(T("Ouvrir…"));
 	auto *enreg = pill(T("Enregistrer"));
@@ -1683,6 +1703,8 @@ void StudioMontage::changed(bool structure)
 	for (const Clip &c : m_p.clips)
 		clips += isVideoTrack(c.track);
 	m_status->setText(T("%1 clips · durée %2").arg(clips).arg(tc(m_p.duration(), m_p.fps).mid(3, 5)));
+	if (m_refreshBtn)
+		m_refreshBtn->setVisible(!m_p.recording.isEmpty());
 	m_time->setText(tc(m_ms, m_p.fps));
 	m_timeline->update();
 	requestFrame();

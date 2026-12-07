@@ -211,7 +211,7 @@ private:
 	StudioTimeline *m_timeline = nullptr;
 	QTimer *m_timer = nullptr;
 	QLabel *m_time = nullptr, *m_title = nullptr, *m_status = nullptr;
-	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr;
+	QPushButton *m_playBtn = nullptr, *m_bladeBtn = nullptr, *m_refreshBtn = nullptr;
 	QButtonGroup *m_pages = nullptr;
 	QStackedWidget *m_left = nullptr, *m_right = nullptr, *m_center = nullptr;
 	QWidget *m_timelineBox = nullptr;

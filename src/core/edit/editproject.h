@@ -151,6 +151,9 @@ struct Project {
 	// the camera files, in the order of the keys 1-9.
 	QString programMedia;
 	QStringList angles;
+	// The régie recording this project comes from ("" = none): while the
+	// live goes on, "Actualiser" adds what was recorded since.
+	QString recording;
 
 	bool multicam() const { return !angles.isEmpty(); }
 	// Shows another angle (a camera, or the programme) in a multicam clip,

@@ -1337,6 +1337,20 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 
 void RegieWindow::openMontage()
 {
+	// While recording: edit what is already recorded, the régie stays usable.
+	if (m_broadcaster->recording()) {
+		QMessageBox box(this);
+		box.setWindowTitle(T("Studio de montage"));
+		box.setText(T("L'enregistrement continue. Ouvrir ce qui est déjà enregistré pour commencer le montage ? "
+			      "« Actualiser le direct » ajoutera la suite."));
+		QPushButton *yes = box.addButton(T("Monter le direct en cours"), QMessageBox::AcceptRole);
+		box.addButton(T("Mon dernier projet"), QMessageBox::RejectRole);
+		box.exec();
+		if (box.clickedButton() == yes) {
+			openRecordingInMontage(m_broadcaster->lastRecording());
+			return;
+		}
+	}
 	// A finished recording since the app started: offer to edit it.
 	const QString rec = m_broadcaster->recording() ? QString() : m_broadcaster->lastRecording();
 	if (!rec.isEmpty() && QFileInfo::exists(rec)) {
@@ -1352,8 +1366,19 @@ void RegieWindow::openMontage()
 			return;
 		}
 	}
-	StudioMontage dlg(this);
-	dlg.exec();
+	showMontage(QString());
+}
+
+// The editing studio in its own window: the régie keeps running beside it.
+void RegieWindow::showMontage(const QString &project)
+{
+	if (m_montageWin)
+		m_montageWin->close(); // saves, then deletes itself
+	m_montageWin = new StudioMontage(nullptr, project);
+	m_montageWin->setAttribute(Qt::WA_DeleteOnClose);
+	m_montageWin->setModal(false);
+	m_montageWin->show();
+	m_montageWin->raise();
 }
 
 void RegieWindow::openRecordingInMontage(const QString &rec)
@@ -1372,14 +1397,14 @@ void RegieWindow::openRecordingInMontage(const QString &rec)
 		// Already edited: keep the work, refresh the markers written since.
 		bool ok = false;
 		edit::Project p = edit::Project::load(project, &ok);
-		const edit::Project fresh = edit::fromRecording(rec);
-		if (ok && !fresh.reperes.isEmpty() && p.reperes.isEmpty()) {
-			p.reperes = fresh.reperes;
+		if (ok) {
+			if (p.recording.isEmpty())
+				p.recording = rec;
+			edit::refreshFromRecording(p); // the end of the live, markers written since
 			p.save(project);
 		}
 	}
-	StudioMontage dlg(this, project);
-	dlg.exec();
+	showMontage(project);
 }
 
 void RegieWindow::openReperes()

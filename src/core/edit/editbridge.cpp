@@ -3,6 +3,7 @@
 #include "core/appsettings.h"
 #include "ui/i18n.h"
 #include <QFile>
+#include <QHash>
 #include <QFileInfo>
 #include <QImage>
 #include <QJsonArray>
@@ -307,7 +308,86 @@ Project fromRecording(const QString &recording, QString *error)
 		}
 	std::sort(p.reperes.begin(), p.reperes.end(), [](const Repere &a, const Repere &b) { return a.ms < b.ms; });
 	p.subtitles = readSrt(sibling(recording, ".srt"));
+	p.recording = recording;
 	return p;
+}
+
+qint64 refreshFromRecording(Project &p, QString *error)
+{
+	if (p.recording.isEmpty() || !QFileInfo::exists(p.recording)) {
+		if (error)
+			*error = T("Ce montage ne vient pas d'un enregistrement de la régie.");
+		return 0;
+	}
+	const Project fresh = fromRecording(p.recording, error);
+	// Media of the recording: same files, new durations; new camera files added.
+	QHash<QString, QString> idOf; // fresh id -> id in p
+	for (const Media &fm : fresh.media) {
+		QString id;
+		for (Media &m : p.media)
+			if (m.path == fm.path) {
+				m.durationMs = std::max(m.durationMs, fm.durationMs);
+				m.syncMs = fm.syncMs;
+				id = m.id;
+			}
+		if (id.isEmpty()) {
+			Media nm = fm;
+			nm.id = p.newId("m");
+			p.media.push_back(nm);
+			id = nm.id;
+		}
+		idOf[fm.id] = id;
+	}
+	if (p.programMedia.isEmpty() && !fresh.programMedia.isEmpty()) {
+		p.programMedia = idOf.value(fresh.programMedia);
+		for (const QString &a : fresh.angles)
+			p.angles.push_back(idOf.value(a));
+	}
+	// Where the old project stops on V1 and A1 (the recording's tracks).
+	qint64 oldEnd = 0;
+	for (const Clip &c : p.clips)
+		if ((c.track == 0 || c.track == kVideoTracks) && c.kind == "media")
+			oldEnd = std::max(oldEnd, c.end());
+	qint64 added = 0;
+	for (const int track : {0, int(kVideoTracks)}) {
+		int last = -1;
+		for (int i = 0; i < p.clips.size(); ++i)
+			if (p.clips[i].track == track && p.clips[i].kind == "media" && p.clips[i].end() == oldEnd)
+				last = i;
+		for (const Clip &fc : fresh.clips) {
+			if (fc.track != track || fc.end() <= oldEnd)
+				continue;
+			Clip c = fc;
+			c.mediaId = idOf.value(fc.mediaId);
+			c.link.clear();
+			if (c.start < oldEnd) {
+				// The part after the old end only.
+				c.in += qint64((oldEnd - c.start) * c.speed);
+				c.start = oldEnd;
+				c.transition.clear();
+				c.transitionMs = 0;
+				// Continues the last clip seamlessly: lengthen it instead.
+				if (last >= 0) {
+					Clip &l = p.clips[last];
+					if (l.mediaId == c.mediaId && std::abs(l.speed - c.speed) < 0.001 && !l.reverse &&
+					    std::abs(l.out - c.in) < 80) {
+						l.out = c.out;
+						added = std::max(added, l.end() - oldEnd);
+						continue;
+					}
+				}
+			}
+			c.id = p.newId("c");
+			p.clips.push_back(c);
+			added = std::max(added, c.end() - oldEnd);
+		}
+	}
+	// Markers and subtitles written by the régie since.
+	if (fresh.reperes.size() >= p.reperes.size())
+		p.reperes = fresh.reperes;
+	if (fresh.subtitles.size() > p.subtitles.size())
+		p.subtitles = fresh.subtitles;
+	return added;
 }
 
 QString logoFile()

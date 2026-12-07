@@ -12,6 +12,11 @@ namespace edit {
 // its own camera file, and every cut can be changed afterwards.
 Project fromRecording(const QString &recording, QString *error = nullptr);
 
+// A live still being recorded: adds to the project what was recorded since
+// it was opened (or last refreshed), keeping the editing already done.
+// Returns the milliseconds added (0 = nothing new).
+qint64 refreshFromRecording(Project &p, QString *error = nullptr);
+
 // Where `other` starts in `master`'s time (ms), found by matching their
 // sound (both carry the programme sound); `guessMs` = expected value.
 // Returns guessMs when the sound cannot tell (silence).

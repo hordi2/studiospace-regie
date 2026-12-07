@@ -174,6 +174,25 @@ bool probe(const QString &path, Media &m, QString *error)
 			m.hasAudio = true;
 		}
 	}
+	if (m.durationMs <= 0 && (video || m.hasAudio)) {
+		// A file still being written (a live recording): no duration in it
+		// yet. The last packets near the end of the file tell how long it is.
+		const int64_t size = fmt->pb ? avio_size(fmt->pb) : 0;
+		const int64_t t0 = fmt->start_time != AV_NOPTS_VALUE ? fmt->start_time : 0;
+		if (size > 0 && av_seek_frame(fmt, -1, std::max<int64_t>(0, size - 3 * 1024 * 1024), AVSEEK_FLAG_BYTE) >= 0) {
+			AVPacket *pkt = av_packet_alloc();
+			int64_t last = 0;
+			for (int n = 0; n < 20000 && av_read_frame(fmt, pkt) >= 0; ++n) {
+				const AVStream *st = fmt->streams[pkt->stream_index];
+				const int64_t ts = pkt->pts != AV_NOPTS_VALUE ? pkt->pts : pkt->dts;
+				if (ts != AV_NOPTS_VALUE)
+					last = std::max(last, av_rescale_q(ts, st->time_base, AVRational{1, AV_TIME_BASE}) - t0);
+				av_packet_unref(pkt);
+			}
+			av_packet_free(&pkt);
+			m.durationMs = last / 1000;
+		}
+	}
 	avformat_close_input(&fmt);
 	if (!video && !m.hasAudio) {
 		if (error)
@@ -462,6 +481,8 @@ QJsonObject Project::toJson() const
 				      {"l", m.width}, {"h", m.height}, {"ips", m.fps}, {"son", m.hasAudio},
 				      {"synchro", m.syncMs}});
 	o["medias"] = ms;
+	if (!recording.isEmpty())
+		o["enregistrement"] = recording;
 	if (!angles.isEmpty()) {
 		o["programme"] = programMedia;
 		o["angles"] = QJsonArray::fromStringList(angles);
@@ -530,6 +551,7 @@ Project Project::fromJson(const QJsonObject &o)
 		p.media.push_back(m);
 	}
 	p.programMedia = o["programme"].toString();
+	p.recording = o["enregistrement"].toString();
 	for (const QJsonValue &v : o["angles"].toArray())
 		p.angles.push_back(v.toString());
 	for (const QJsonValue &v : o["clips"].toArray()) {

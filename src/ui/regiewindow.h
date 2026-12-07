@@ -87,6 +87,8 @@ private:
 	Broadcaster *m_broadcaster;
 	class IsoRecorder *m_iso = nullptr;
 	class Replay *m_replay = nullptr;
+	QPointer<class StudioMontage> m_montageWin;
+	void showMontage(const QString &project);
 	void playReplay();
 	Habillage *m_habillage;
 	Modes *m_modes;
