@@ -108,6 +108,8 @@ int main(int argc, char **argv)
 	QCommandLineOption studioProject("montage-projet", "Avec --montage-captures : projet .studiomontage à ouvrir.", "fichier");
 	QCommandLineOption bridgeOpt("pont-test", "Teste le passage régie → montage (prêt à poster, enregistrement avec repères) avec --fond clip[,enregistrement], puis quitte (tests).", "dossier");
 	cli.addOption(bridgeOpt);
+	QCommandLineOption k11Opt("incrustation-stabilisation-test", "Teste l'incrustation fond vert et la stabilisation avec --fond tremble,fondvert,photo, écrit des images dans ce dossier et quitte (tests).", "dossier");
+	cli.addOption(k11Opt);
 	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
 	QCommandLineOption unitOpt("montage-unitaire", "Vérifie les opérations de montage (trims, 3 points…) et quitte (tests).");
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
@@ -157,6 +159,8 @@ int main(int argc, char **argv)
 	}
 	if (cli.isSet(bridgeOpt))
 		return edit::runBridgeTest(cli.value(bridgeOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
+	if (cli.isSet(k11Opt))
+		return edit::runKeyStabTest(cli.value(k11Opt), cli.value(catBack).split(',', Qt::SkipEmptyParts));
 	if (cli.isSet(demoOpt))
 		return edit::runDemo(cli.value(demoOpt), cli.value(catBack).split(',', Qt::SkipEmptyParts),
 				     cli.value(demoSize).toInt(), cli.value(demoFormat));

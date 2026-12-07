@@ -36,6 +36,9 @@ public:
 	static void applyGrade(QImage &img, const Grade &g);
 	static void applyWindow(QImage &img, const Window &w, bool showMask = false);
 	static void applyQualifier(QImage &img, const Qualifier &q, bool showMask = false);
+	// Chroma key: the matte (255 = kept) of a picture; removes the spill in place.
+	static QImage keyMatte(QImage &img, const ChromaKey &k);
+	static QImage withAlpha(const QImage &img, const QImage &alpha);
 	// Scopes and shot match: mean and spread per channel of a picture.
 	struct Stats {
 		double mean[3] = {0, 0, 0}, sd[3] = {0, 0, 0};

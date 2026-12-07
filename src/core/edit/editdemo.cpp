@@ -2,11 +2,114 @@
 #include "editexport.h"
 #include "editproject.h"
 #include "editrender.h"
+#include "edittrack.h"
+#include <cmath>
 #include <QDir>
 #include <QElapsedTimer>
 #include <cstdio>
 
 namespace edit {
+
+// High-frequency shake: RMS of the motion minus its smoothed path (pixels on a 1000 px frame).
+static double jitterRms(const QVector<Stabilize::Point> &motion)
+{
+	if (motion.size() < 3)
+		return 0;
+	QVector<Stabilize::Point> path = motion;
+	double x = 0, y = 0;
+	for (Stabilize::Point &q : path) {
+		x += q.dx;
+		y += q.dy;
+		q.dx = x;
+		q.dy = y;
+	}
+	double s = 0;
+	for (int i = 1; i + 1 < path.size(); ++i) {
+		const double ax = path[i].dx - (path[i - 1].dx + path[i + 1].dx) / 2;
+		const double ay = path[i].dy - (path[i - 1].dy + path[i + 1].dy) / 2;
+		s += ax * ax + ay * ay;
+	}
+	return std::sqrt(s / (path.size() - 2)) * 1000;
+}
+
+int runKeyStabTest(const QString &dir, const QStringList &files)
+{
+	if (files.size() < 3) {
+		printf("il faut : vidéo qui tremble, vidéo fond vert, photo de fond\n");
+		return 1;
+	}
+	QDir().mkpath(dir);
+	int bad = 0;
+	{
+		Project p;
+		p.fps = 30;
+		p.setFormat("16:9", 720);
+		const QString id = p.importMedia(files[0]);
+		if (id.isEmpty())
+			return 1;
+		const QString cid = p.addToTimeline(id, 0, 0);
+		Clip *c = p.clipById(cid);
+		const QVector<Stabilize::Point> m = measureShake(p, *c);
+		const double before = jitterRms(m);
+		c->stab.on = true;
+		c->stab.motion = m;
+		c->stab.path = stabilizePath(m, c->stab.smooth);
+		c->stab.zoom = 1.12;
+		ExportSettings s;
+		s.path = dir + "/stabilise.mp4";
+		const ExportResult r = exportProject(p, s);
+		printf("stabilisation : %d mesures, export %s\n", int(m.size()), r.ok ? "ok" : qPrintable(r.error));
+		Project q;
+		q.fps = 30;
+		q.setFormat("16:9", 720);
+		const QString id2 = q.importMedia(s.path);
+		const QString cid2 = q.addToTimeline(id2, 0, 0);
+		const double after = jitterRms(measureShake(q, *q.clipById(cid2)));
+		printf("tremblement avant %.2f  après %.2f (‰ de l'image)\n", before, after);
+		if (!r.ok || after > before * 0.6)
+			++bad;
+		Renderer rr;
+		Clip raw = *c;
+		raw.stab.on = false;
+		Project pr = p;
+		*pr.clipById(cid) = raw;
+		rr.render(pr, 2000, 960, 540).save(dir + "/stab_avant.png");
+		rr.render(p, 2000, 960, 540).save(dir + "/stab_apres.png");
+		p.save(dir + "/stabilisation.studiomontage");
+	}
+	{
+		Project p;
+		p.fps = 30;
+		p.setFormat("16:9", 720);
+		const QString bg = p.importMedia(files[2]);
+		const QString fg = p.importMedia(files[1]);
+		if (bg.isEmpty() || fg.isEmpty())
+			return 1;
+		const QString b = p.addToTimeline(bg, 0, 0);
+		p.clipById(b)->out = p.clipById(b)->in + 6000;
+		const QString f = p.addToTimeline(fg, 1, 0);
+		Renderer rr;
+		rr.render(p, 2000, 960, 540).save(dir + "/incrustation_avant.png");
+		p.clipById(f)->key.on = true;
+		const QImage out = rr.render(p, 2000, 960, 540);
+		out.save(dir + "/incrustation_apres.png");
+		p.save(dir + "/incrustation.studiomontage");
+		// The green should be gone: count strongly green pixels.
+		int green = 0;
+		for (int y = 0; y < out.height(); y += 2)
+			for (int x = 0; x < out.width(); x += 2) {
+				const QRgb v = out.pixel(x, y);
+				if (qGreen(v) > 120 && qGreen(v) > qRed(v) + 50 && qGreen(v) > qBlue(v) + 50)
+					++green;
+			}
+		const double share = 100.0 * green / ((out.width() / 2) * (out.height() / 2));
+		printf("incrustation : %.2f %% de pixels encore verts\n", share);
+		if (share > 1.0)
+			++bad;
+	}
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
 
 int runDemo(const QString &dir, const QStringList &files, int shortSide, const QString &format)
 {

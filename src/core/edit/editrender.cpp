@@ -525,6 +525,64 @@ static void rgbToHsl(float r, float g, float b, float &h, float &s, float &l)
 	h *= 60;
 }
 
+QImage Renderer::keyMatte(QImage &img, const ChromaKey &k)
+{
+	if (img.format() != QImage::Format_RGB32)
+		img = img.convertToFormat(QImage::Format_RGB32);
+	const QColor kc(k.color);
+	auto cbcr = [](double r, double g, double b, double &cb, double &cr) {
+		cb = -0.1146 * r - 0.3854 * g + 0.5 * b;
+		cr = 0.5 * r - 0.4542 * g - 0.0458 * b;
+	};
+	double kcb, kcr;
+	cbcr(kc.redF(), kc.greenF(), kc.blueF(), kcb, kcr);
+	const bool greenScreen = kc.green() >= kc.blue();
+	QImage a(img.size(), QImage::Format_Grayscale8);
+	(void)img.bits();
+	parallelRows(img.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *l = reinterpret_cast<QRgb *>(img.scanLine(y));
+			uchar *al = a.scanLine(y);
+			for (int x = 0; x < img.width(); ++x) {
+				double r = qRed(l[x]) / 255.0, g = qGreen(l[x]) / 255.0, b = qBlue(l[x]) / 255.0;
+				double cb, cr;
+				cbcr(r, g, b, cb, cr);
+				const double av = k.alphaAt(cb, cr, kcb, kcr);
+				al[x] = uchar(std::lround(av * 255));
+				// Spill: the screen's colour reflected on the person is brought back.
+				if (k.spill > 0) {
+					if (greenScreen) {
+						const double lim = std::max(r, b);
+						if (g > lim)
+							g -= (g - lim) * k.spill;
+					} else {
+						const double lim = std::max(r, g);
+						if (b > lim)
+							b -= (b - lim) * k.spill;
+					}
+					l[x] = qRgb(int(r * 255 + 0.5), int(g * 255 + 0.5), int(b * 255 + 0.5));
+				}
+			}
+		}
+	});
+	return a;
+}
+
+QImage Renderer::withAlpha(const QImage &src, const QImage &alpha)
+{
+	QImage out = src.convertToFormat(QImage::Format_ARGB32);
+	const QImage a = alpha.size() == out.size() ? alpha : alpha.scaled(out.size());
+	parallelRows(out.height(), [&](int y0, int y1) {
+		for (int y = y0; y < y1; ++y) {
+			QRgb *l = reinterpret_cast<QRgb *>(out.scanLine(y));
+			const uchar *al = a.constScanLine(y);
+			for (int x = 0; x < out.width(); ++x)
+				l[x] = qRgba(qRed(l[x]), qGreen(l[x]), qBlue(l[x]), al[x]);
+		}
+	});
+	return out.convertToFormat(QImage::Format_ARGB32_Premultiplied);
+}
+
 void Renderer::applyQualifier(QImage &img, const Qualifier &q, bool showMask)
 {
 	if (!q.on)
@@ -933,10 +991,15 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 			img = img.copy(crop);
 	}
 	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
+	QImage alpha;
+	if (c.key.on)
+		alpha = keyMatte(img, c.key); // on the camera's own colours, spill removed
 	applyGrade(img, c.grade);
 	applyQualifier(img, c.qualifier);
 	applyWindow(img, win);
 	applyEffects(img, c.effects, qint64(ms));
+	if (!alpha.isNull())
+		img = withAlpha(img, alpha);
 	return img;
 }
 
@@ -994,6 +1057,16 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 		animate(st, c.animIn, local / std::max<qint64>(1, c.animInMs), true);
 	if (!c.animOut.isEmpty() && len - local < c.animOutMs)
 		animate(st, c.animOut, (len - local) / std::max<qint64>(1, c.animOutMs), false);
+	if (c.stab.on && !c.stab.path.isEmpty()) {
+		// The measured shake, cancelled; the zoom hides the borders that move.
+		// The shake is enlarged by the zoom too, so is its correction.
+		const Stabilize::Point sp = c.stab.at(local);
+		const double z = std::clamp(c.stab.zoom, 1.0, 1.4);
+		st.dx += sp.dx * z;
+		st.dy += sp.dy * z;
+		st.rot += sp.rot;
+		st.scale *= z;
+	}
 	for (const Effect &e : c.effects)
 		if (e.id == "tremblement" && e.amount > 0) {
 			const double t = ms / 1000.0;

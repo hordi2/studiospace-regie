@@ -278,6 +278,12 @@ private:
 	QDoubleSpinBox *m_xfSpin[5] = {};
 	QCheckBox *m_animated = nullptr;
 	QTabBar *m_tlTabs = nullptr;
+	QCheckBox *m_keyOn = nullptr, *m_stabOn = nullptr;
+	QSlider *m_keyS[3] = {}, *m_stabS[2] = {};
+	QPushButton *m_keyPick = nullptr;
+	QLabel *m_keyInfoLbl = nullptr, *m_stabInfo = nullptr;
+	int m_pickFor = 0; // what the viewer's pipette is for: 1 qualifier, 2 chroma key
+	void analyzeShake();
 	QComboBox *m_keyEase = nullptr;
 	QLabel *m_keyInfo = nullptr, *m_volKeyInfo = nullptr;
 	QDoubleSpinBox *m_speed = nullptr;

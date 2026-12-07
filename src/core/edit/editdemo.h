@@ -7,5 +7,7 @@ namespace edit {
 // still frames of the key moments, the project file, and exports it.
 // --montage-demo dir --fond a.mp4,b.mp4,photo.jpg [--montage-taille 2160] [--montage-format 9:16]
 int runBridgeTest(const QString &dir, const QStringList &files);
+// Chroma key + stabilisation check (files: shaky video, green-screen video, background photo).
+int runKeyStabTest(const QString &dir, const QStringList &files);
 int runDemo(const QString &dir, const QStringList &media, int shortSide, const QString &format);
 }

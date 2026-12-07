@@ -264,6 +264,43 @@ int runEditTests()
 		check(rc->grade.curves[0].size() == 2 && rc->qualifier.on && rc->window.track.size() == 2 && !rc->grade.isNeutral(),
 		      "couleur : courbes, qualificateur et suivi enregistrés");
 	}
+	{
+		// Item 11: chroma key and stabilisation.
+		QImage img(40, 10, QImage::Format_RGB32);
+		for (int x = 0; x < 40; ++x)
+			for (int y = 0; y < 10; ++y)
+				img.setPixel(x, y, x < 10 ? qRgb(0, 177, 64)      // the screen
+						   : x < 20 ? qRgb(0, 90, 32)     // the screen in shadow
+						   : x < 30 ? qRgb(200, 150, 120) // skin
+							    : qRgb(128, 128, 128)); // grey
+		ChromaKey k;
+		k.on = true;
+		const QImage m = Renderer::keyMatte(img, k);
+		check(m.constScanLine(5)[5] < 10 && m.constScanLine(5)[15] < 10, "incrustation : le fond vert part, même dans l'ombre");
+		check(m.constScanLine(5)[25] > 245 && m.constScanLine(5)[35] > 245, "incrustation : la peau et le gris restent");
+		QVector<Stabilize::Point> mo;
+		for (int i = 0; i < 90; ++i)
+			mo.push_back({qint64(i * 33), 0.002 + ((i % 2) ? 0.01 : -0.01), 0, 0}); // slow pan + shake
+		const QVector<Stabilize::Point> sp = stabilizePath(mo, 0.6);
+		double px = 0, worst = 0;
+		for (int i = 1; i + 1 < 89; ++i) {
+			px += mo[i].dx;
+			const double here = px + sp[i].dx, next = px + mo[i + 1].dx + sp[i + 1].dx;
+			worst = std::max(worst, std::abs(next - here - 0.002));
+		}
+		check(worst < 0.004 && sp.size() == mo.size(), "stabilisation : le tremblement est corrigé, le panoramique reste");
+		Project p = twoClips();
+		Clip *c = const_cast<Clip *>(on(p, 0, 1000));
+		c->key = k;
+		c->key.color = "#0047bb";
+		c->stab.on = true;
+		c->stab.motion = mo;
+		c->stab.path = sp;
+		const Project r = Project::fromJson(p.toJson());
+		const Clip *rc = on(r, 0, 1000);
+		check(rc->key.on && rc->key.color == "#0047bb" && rc->stab.on && rc->stab.path.size() == 90,
+		      "incrustation et stabilisation enregistrées");
+	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;
 }

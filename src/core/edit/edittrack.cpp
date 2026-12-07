@@ -1,5 +1,6 @@
 #include "edittrack.h"
 #include "editrender.h"
+#include <QtMath>
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -100,6 +101,84 @@ QVector<Window::TrackPoint> trackWindow(const Project &p, const Clip &c, qint64 
 	merged += out;
 	std::sort(merged.begin(), merged.end(), [](const auto &a, const auto &b) { return a.t < b.t; });
 	return merged;
+}
+
+QVector<Stabilize::Point> measureShake(const Project &p, const Clip &c, const std::function<bool(double)> &progress)
+{
+	QVector<Stabilize::Point> out;
+	if (c.kind != "media" && c.kind != "sequence")
+		return out;
+	Renderer r;
+	const Media *m = p.mediaById(c.mediaId);
+	const int W = 640;
+	const int H = m && m->width > 0 ? std::max(64, int(std::lround(W * double(m->height) / m->width))) : 180;
+	Clip raw = c;
+	raw.grade = Grade();
+	raw.window = Window();
+	raw.qualifier = Qualifier();
+	raw.key = ChromaKey();
+	raw.stab = Stabilize();
+	raw.effects.clear();
+	raw.keys.clear();
+	const double fps = m && m->fps > 1 ? m->fps : p.fps;
+	// One measure per picture (up to 30 a second), at exact picture times so
+	// they never drift from the frames (33 ms steps would slip one frame in 3 s).
+	const double step = 1000.0 / std::min(30.0, fps);
+	const double half = std::min(step, 1000.0 / fps) / 2;
+	const qint64 len = c.length();
+	// A grid of patches near the edges and corners: the set, rarely the people.
+	const int ps = 44;
+	QVector<QPoint> spots;
+	for (int gy = 0; gy < 3; ++gy)
+		for (int gx = 0; gx < 4; ++gx)
+			spots << QPoint(int((0.08 + gx * 0.28) * W), int((0.1 + gy * 0.35) * H));
+	QImage prev = grey(r.clipFrame(p, raw, c.start + qint64(half), W, H, false));
+	if (prev.isNull())
+		return out;
+	out.push_back({0, 0, 0, 0});
+	const QPointF centre(W / 2.0, H / 2.0);
+	for (int i = 1;; ++i) {
+		const qint64 t = qint64(std::lround(i * step));
+		if (t >= len)
+			break;
+		const QImage cur = grey(r.clipFrame(p, raw, c.start + t + qint64(half), W, H, false));
+		if (cur.isNull())
+			break;
+		QVector<double> dxs, dys, rots;
+		for (const QPoint &sp : spots) {
+			const QPoint o(std::clamp(sp.x(), 0, W - ps), std::clamp(sp.y(), 0, H - ps));
+			const QImage patch = prev.copy(QRect(o, QSize(ps, ps)));
+			// Flat patches (sky, wall) say nothing.
+			int mn = 255, mx = 0;
+			for (int y = 0; y < ps; y += 3)
+				for (int x = 0; x < ps; x += 3) {
+					const int v = patch.constScanLine(y)[x];
+					mn = std::min(mn, v), mx = std::max(mx, v);
+				}
+			if (mx - mn < 18)
+				continue;
+			const QPoint n = findPatch(cur, patch, o, 26);
+			const double dx = n.x() - o.x(), dy = n.y() - o.y();
+			dxs << dx;
+			dys << dy;
+			const QPointF rv = QPointF(o) + QPointF(ps / 2.0, ps / 2.0) - centre;
+			const double rr = rv.x() * rv.x() + rv.y() * rv.y();
+			if (rr > 400)
+				rots << qRadiansToDegrees((rv.x() * dy - rv.y() * dx) / rr);
+		}
+		auto median = [](QVector<double> v) {
+			if (v.isEmpty())
+				return 0.0;
+			std::nth_element(v.begin(), v.begin() + v.size() / 2, v.end());
+			return v[v.size() / 2];
+		};
+		// How the picture moved since the previous one (the correction moves it back).
+		out.push_back({t, median(dxs) / W, median(dys) / H, median(rots)});
+		prev = cur;
+		if (progress && !progress(double(t) / std::max<qint64>(1, len)))
+			break;
+	}
+	return out;
 }
 
 void matchShot(const QImage &shot, const QImage &reference, double gain[3], double lift[3])

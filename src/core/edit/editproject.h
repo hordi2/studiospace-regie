@@ -108,6 +108,36 @@ struct Qualifier {
 };
 double curveAt(const QVector<QPointF> &pts, double x); // smooth monotone curve through the points
 
+// Chroma key (green or blue screen): the key colour becomes transparent so
+// the tracks below show through.
+struct ChromaKey {
+	bool on = false;
+	QString color = "#00b140";  // the screen's colour
+	double tolerance = 0.30;    // 0..1: how far from the colour still counts as screen
+	double softness = 0.15;     // 0..1: soft edges (hair)
+	double spill = 0.6;         // 0..1: removes the green (or blue) cast on the person
+	double alphaAt(double cb, double cr, double kcb, double kcr) const; // 0 screen .. 1 kept
+};
+
+// Stabilisation: the shake measured once ("Analyser"), smoothed, and
+// cancelled at playback; a small zoom hides the moving borders.
+struct Stabilize {
+	bool on = false;
+	double smooth = 0.6;        // 0..1: how calm the camera becomes
+	double zoom = 1.06;         // 1..1.3
+	struct Point {
+		qint64 t = 0;
+		double dx = 0, dy = 0;  // correction, fraction of the picture
+		double rot = 0;         // degrees
+	};
+	QVector<Point> motion;      // measured camera steps (kept to re-smooth without measuring again)
+	QVector<Point> path;        // corrections used at playback
+	Point at(double local) const;
+};
+// Raw camera motion (each step since the previous, fractions and degrees)
+// → corrections that keep only the slow moves.
+QVector<Stabilize::Point> stabilizePath(const QVector<Stabilize::Point> &motion, double smooth);
+
 // A key frame: at `t` ms from the clip's start, the picture has this
 // transform and (when volume >= 0) the sound this level. Between two keys the
 // values move along the curve of the first one.
@@ -145,6 +175,8 @@ struct Clip {
 	Grade grade;
 	Window window;
 	Qualifier qualifier;
+	ChromaKey key;
+	Stabilize stab;
 	QVector<Effect> effects;
 	QString transition;       // opens the clip, over the cut with the previous clip on the same track
 	qint64 transitionMs = 0;

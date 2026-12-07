@@ -13,6 +13,10 @@ namespace edit {
 QVector<Window::TrackPoint> trackWindow(const Project &p, const Clip &c, qint64 fromLocal, int dir,
 					const std::function<bool(double)> &progress = {});
 
+// Stabilisation: measures the camera's shake through the whole clip (steps
+// between pictures, from several patches, so people moving do not count).
+QVector<Stabilize::Point> measureShake(const Project &p, const Clip &c, const std::function<bool(double)> &progress = {});
+
 // Shot match: per channel gain and lift so that picture `shot` looks like
 // `reference` (same mean and spread).
 void matchShot(const QImage &shot, const QImage &reference, double gain[3], double lift[3]);

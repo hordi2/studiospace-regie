@@ -50,6 +50,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSlider>
 #include <QStackedWidget>
 #include <QStandardPaths>
@@ -1125,6 +1126,102 @@ QWidget *StudioMontage::buildInspector()
 		}
 	});
 
+	// Chroma key (green / blue screen).
+	l->addWidget(section(T("Incrustation (fond vert ou bleu)")));
+	m_keyOn = new QCheckBox(T("Rendre le fond transparent"));
+	l->addWidget(m_keyOn);
+	auto *kr = new QHBoxLayout;
+	auto *kGreen = pill(T("Vert"));
+	auto *kBlue = pill(T("Bleu"));
+	m_keyPick = pill(T("Pipette"));
+	m_keyPick->setCheckable(true);
+	kr->addWidget(kGreen);
+	kr->addWidget(kBlue);
+	kr->addWidget(m_keyPick);
+	l->addLayout(kr);
+	auto *kf = new QFormLayout;
+	const char *kn[3] = {"Tolérance", "Douceur des bords", "Retirer le reflet vert"};
+	for (int i = 0; i < 3; ++i) {
+		m_keyS[i] = slider(0, 100, 0);
+		kf->addRow(T(kn[i]), m_keyS[i]);
+	}
+	l->addLayout(kf);
+	m_keyInfoLbl = hint(T("Mets la personne filmée sur fond vert en V2 et le décor (photo, vidéo) en V1 : le décor apparaît derrière."));
+	l->addWidget(m_keyInfoLbl);
+	auto pushKey = [this](const QString &color) {
+		if (m_syncing || !sel())
+			return;
+		snapshot();
+		ChromaKey &k = sel()->key;
+		k.on = m_keyOn->isChecked() || !color.isEmpty();
+		if (!color.isEmpty())
+			k.color = color;
+		k.tolerance = m_keyS[0]->value() / 100.0;
+		k.softness = m_keyS[1]->value() / 100.0;
+		k.spill = m_keyS[2]->value() / 100.0;
+		changed(false);
+		if (!color.isEmpty())
+			refreshInspector();
+	};
+	connect(m_keyOn, &QCheckBox::toggled, this, [pushKey] { pushKey(QString()); });
+	for (QSlider *sl : m_keyS)
+		connect(sl, &QSlider::valueChanged, this, [pushKey] { pushKey(QString()); });
+	connect(kGreen, &QPushButton::clicked, this, [pushKey] { pushKey("#00b140"); });
+	connect(kBlue, &QPushButton::clicked, this, [pushKey] { pushKey("#0047bb"); });
+	connect(m_keyPick, &QPushButton::toggled, this, [this](bool on) {
+		m_pickFor = on ? 2 : 0;
+		m_viewer->setPicking(on);
+	});
+	connect(m_viewer, &StudioViewer::picked, this, [this, pushKey](QPointF f) {
+		if (m_pickFor != 2 || !sel())
+			return;
+		// The screen's colour on the camera picture itself (before any key or grade).
+		Clip raw = *sel();
+		raw.key = ChromaKey();
+		const qint64 at = std::clamp<qint64>(m_ms, raw.start, raw.end() - 1);
+		const QImage img = Renderer().clipFrame(m_p, raw, at, 480, 270, false);
+		m_keyPick->setChecked(false);
+		if (img.isNull())
+			return;
+		const QColor col = img.pixelColor(std::clamp(int(f.x() * img.width()), 0, img.width() - 1),
+						  std::clamp(int(f.y() * img.height()), 0, img.height() - 1));
+		pushKey(col.name());
+	});
+
+	// Stabilisation.
+	l->addWidget(section(T("Stabilisation")));
+	m_stabOn = new QCheckBox(T("Stabiliser ce plan (caméra à la main, téléphone)"));
+	l->addWidget(m_stabOn);
+	auto *analyze = pill(T("Analyser le tremblement"));
+	l->addWidget(analyze);
+	auto *sf = new QFormLayout;
+	m_stabS[0] = slider(0, 100, 60);
+	m_stabS[1] = slider(0, 30, 6);
+	sf->addRow(T("Calme de la caméra"), m_stabS[0]);
+	sf->addRow(T("Zoom pour cacher les bords"), m_stabS[1]);
+	l->addLayout(sf);
+	m_stabInfo = hint(QString());
+	l->addWidget(m_stabInfo);
+	connect(analyze, &QPushButton::clicked, this, &StudioMontage::analyzeShake);
+	auto pushStab = [this] {
+		if (m_syncing || !sel())
+			return;
+		snapshot();
+		Stabilize &st = sel()->stab;
+		st.on = m_stabOn->isChecked();
+		const double smooth = m_stabS[0]->value() / 100.0;
+		if (std::abs(smooth - st.smooth) > 1e-6 && !st.motion.isEmpty())
+			st.path = stabilizePath(st.motion, smooth);
+		st.smooth = smooth;
+		st.zoom = 1 + m_stabS[1]->value() / 100.0;
+		changed(false);
+		if (st.on && st.motion.isEmpty())
+			analyzeShake();
+	};
+	connect(m_stabOn, &QCheckBox::toggled, this, pushStab);
+	for (QSlider *sl : m_stabS)
+		connect(sl, &QSlider::valueChanged, this, pushStab);
+
 	// Speed.
 	l->addWidget(section(T("Vitesse")));
 	auto *sp = new QGridLayout;
@@ -1626,10 +1723,13 @@ QWidget *StudioMontage::buildColorNodes()
 		connect(m_qualInvert, &QCheckBox::toggled, this, pushQual);
 		for (QSlider *sl : m_qual)
 			connect(sl, &QSlider::valueChanged, this, pushQual);
-		connect(m_pickBtn, &QPushButton::toggled, this, [this](bool on) { m_viewer->setPicking(on); });
+		connect(m_pickBtn, &QPushButton::toggled, this, [this](bool on) {
+			m_pickFor = on ? 1 : 0;
+			m_viewer->setPicking(on);
+		});
 		connect(m_viewer, &StudioViewer::picked, this, [this](QPointF f) {
 			const QImage img = m_viewer->image();
-			if (!sel() || img.isNull())
+			if (m_pickFor != 1 || !sel() || img.isNull())
 				return;
 			// Average of a small square around the click.
 			const int cx = int(f.x() * img.width()), cy = int(f.y() * img.height()), r = std::max(2, img.width() / 200);
@@ -2106,6 +2206,32 @@ void StudioMontage::syncWindowView()
 	m_viewer->setWindowEdit(&m_winView);
 }
 
+void StudioMontage::analyzeShake()
+{
+	Clip *c = sel();
+	if (!c || (c->kind != "media" && c->kind != "sequence"))
+		return;
+	QProgressDialog dlg(T("Analyse du tremblement…"), T("Arrêter"), 0, 1000, this);
+	dlg.setWindowModality(Qt::WindowModal);
+	dlg.setMinimumDuration(300);
+	const Clip copy = *c;
+	const QVector<Stabilize::Point> motion = edit::measureShake(m_p, copy, [&dlg](double f) {
+		dlg.setValue(int(f * 1000));
+		QCoreApplication::processEvents();
+		return !dlg.wasCanceled();
+	});
+	if (motion.size() < 2)
+		return;
+	snapshot();
+	Stabilize &st = sel()->stab;
+	st.motion = motion;
+	st.path = stabilizePath(motion, st.smooth);
+	st.on = true;
+	changed(false);
+	refreshInspector();
+	m_status->setText(T("Plan stabilisé."));
+}
+
 void StudioMontage::trackSelected(int dir)
 {
 	Clip *c = sel();
@@ -2372,6 +2498,16 @@ void StudioMontage::refreshInspector()
 	m_xfSpin[4]->setValue(xf.opacity * 100);
 	m_animated->setChecked(c->animated);
 	m_animated->setEnabled(c->keys.isEmpty());
+	m_keyOn->setChecked(c->key.on);
+	m_keyS[0]->setValue(int(std::lround(c->key.tolerance * 100)));
+	m_keyS[1]->setValue(int(std::lround(c->key.softness * 100)));
+	m_keyS[2]->setValue(int(std::lround(c->key.spill * 100)));
+	m_keyInfoLbl->setText(c->key.on ? T("Couleur du fond : <b style='color:%1'>■</b> %1. Monte la tolérance si des bouts de fond restent, baisse-la si la personne s'efface.").arg(c->key.color)
+					: T("Mets la personne filmée sur fond vert en V2 et le décor (photo, vidéo) en V1 : le décor apparaît derrière."));
+	m_stabOn->setChecked(c->stab.on);
+	m_stabS[0]->setValue(int(std::lround(c->stab.smooth * 100)));
+	m_stabS[1]->setValue(int(std::lround((c->stab.zoom - 1) * 100)));
+	m_stabInfo->setText(c->stab.motion.isEmpty() ? T("Pas encore analysé.") : T("Analysé : %1 images mesurées.").arg(c->stab.motion.size()));
 	m_speed->setValue(c->speed * 100);
 	m_reverse->setChecked(c->reverse);
 	m_smooth->setChecked(c->smoothSlow);
@@ -3254,6 +3390,31 @@ int StudioMontage::captureTour(const QString &dir)
 		return QString();
 	};
 	wait(800);
+	// A green-screen / shaky-camera project: its two inspector shots only.
+	auto showInInspector = [](QWidget *w) {
+		for (QWidget *p = w; p; p = p->parentWidget())
+			if (auto *sa = qobject_cast<QScrollArea *>(p)) {
+				sa->ensureWidgetVisible(w, 0, 0);
+				sa->verticalScrollBar()->setValue(sa->verticalScrollBar()->value() + 260);
+				break;
+			}
+	};
+	bool special = false;
+	const QVector<Clip> clipsNow = m_p.clips; // selecting refreshes the inspector, which may write back
+	for (const Clip &c : clipsNow)
+		if (c.key.on || c.stab.on) {
+			special = true;
+			m_pages->button(1)->setChecked(true);
+			showPage(1);
+			select(c.id);
+			setPlayhead(c.start + 2000);
+			wait(600);
+			showInInspector(c.key.on ? static_cast<QWidget *>(m_keyOn) : static_cast<QWidget *>(m_stabOn));
+			wait(2500);
+			grab().save(dir + (c.key.on ? "/2k_incrustation.png" : "/2l_stabilisation.png"));
+		}
+	if (special)
+		return 0;
 	struct Step {
 		int page;
 		QString clip;

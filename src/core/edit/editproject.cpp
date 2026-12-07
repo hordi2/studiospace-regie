@@ -118,6 +118,79 @@ double Qualifier::maskAt(double h, double s, double l) const
 	return invert ? 1 - m : m;
 }
 
+double ChromaKey::alphaAt(double cb, double cr, double kcb, double kcr) const
+{
+	// Compared with the key colour in the colour plane: how far off its
+	// direction (perp) and how much weaker (along < 1). A darker part of the
+	// screen (vignette, shadow) has the same direction with less colour, so
+	// weakness counts less than a change of direction.
+	const double kl = std::max(1e-6, std::hypot(kcb, kcr));
+	const double along = (cb * kcb + cr * kcr) / (kl * kl);
+	if (along <= 0)
+		return 1;
+	const double perp = std::abs(cb * kcr - cr * kcb) / (kl * kl);
+	const double d = std::hypot(perp, std::max(0.0, 1 - along) * 0.6);
+	const double lo = tolerance * 1.2, hi = lo + 0.05 + softness * 0.8;
+	if (d <= lo)
+		return 0;
+	if (d >= hi)
+		return 1;
+	const double t = (d - lo) / (hi - lo);
+	return t * t * (3 - 2 * t);
+}
+
+Stabilize::Point Stabilize::at(double local) const
+{
+	if (path.isEmpty())
+		return {};
+	if (local <= path.first().t)
+		return path.first();
+	if (local >= path.last().t)
+		return path.last();
+	for (int i = 0; i + 1 < path.size(); ++i)
+		if (local < path[i + 1].t) {
+			const double k = (local - path[i].t) / std::max<double>(1, path[i + 1].t - path[i].t);
+			Point p;
+			p.t = qint64(local);
+			p.dx = path[i].dx + (path[i + 1].dx - path[i].dx) * k;
+			p.dy = path[i].dy + (path[i + 1].dy - path[i].dy) * k;
+			p.rot = path[i].rot + (path[i + 1].rot - path[i].rot) * k;
+			return p;
+		}
+	return path.last();
+}
+
+QVector<Stabilize::Point> stabilizePath(const QVector<Stabilize::Point> &motion, double smooth)
+{
+	const int n = motion.size();
+	QVector<Stabilize::Point> out(n);
+	if (n == 0)
+		return out;
+	// Where the camera went (sum of the steps) ...
+	QVector<double> px(n), py(n), pr(n);
+	for (int i = 0; i < n; ++i) {
+		px[i] = (i ? px[i - 1] : 0) + motion[i].dx;
+		py[i] = (i ? py[i - 1] : 0) + motion[i].dy;
+		pr[i] = (i ? pr[i - 1] : 0) + motion[i].rot;
+	}
+	// ... and where it should have gone: a gaussian average over up to ~2 s.
+	const int radius = std::max(1, int(std::lround(2 + smooth * 28)));
+	const double sigma = radius / 2.0;
+	for (int i = 0; i < n; ++i) {
+		double sx = 0, sy = 0, sr = 0, w = 0;
+		for (int k = -radius; k <= radius; ++k) {
+			const int j = std::clamp(i + k, 0, n - 1);
+			const double g = std::exp(-(k * k) / (2 * sigma * sigma));
+			sx += px[j] * g, sy += py[j] * g, sr += pr[j] * g, w += g;
+		}
+		out[i].t = motion[i].t;
+		out[i].dx = sx / w - px[i];
+		out[i].dy = sy / w - py[i];
+		out[i].rot = sr / w - pr[i];
+	}
+	return out;
+}
+
 bool Grade::isNeutral() const
 {
 	if (!look.isEmpty() && lookAmount > 0)
@@ -497,8 +570,14 @@ static bool setHead(Project &p, int i, qint64 at)
 		return false;
 	o.in += qint64((at - o.start) * o.speed);
 	o.in = std::max<qint64>(0, o.in);
-	for (Keyframe &k : o.keys) // key frames stay on the same pictures
+	for (Keyframe &k : o.keys) // key frames, tracking, stabilisation stay on the same pictures
 		k.t -= at - o.start;
+	for (Window::TrackPoint &tp : o.window.track)
+		tp.t -= at - o.start;
+	for (Stabilize::Point &sp : o.stab.path)
+		sp.t -= at - o.start;
+	for (Stabilize::Point &sp : o.stab.motion)
+		sp.t -= at - o.start;
 	o.start = at;
 	return true;
 }
@@ -793,6 +872,12 @@ bool Project::split(const QString &clipId, qint64 at)
 			right.xf = mid;
 			orig.xfEnd = mid;
 		}
+		for (Window::TrackPoint &tp : right.window.track)
+			tp.t -= at - orig.start;
+		for (Stabilize::Point &sp : right.stab.path)
+			sp.t -= at - orig.start;
+		for (Stabilize::Point &sp : right.stab.motion)
+			sp.t -= at - orig.start;
 		if (!orig.keys.isEmpty()) { // each side keeps its keys, with one at the cut
 			const qint64 local = at - orig.start;
 			Keyframe cutKey;
@@ -969,6 +1054,19 @@ static QJsonObject clipJson(const Clip &c)
 		e["courbes"] = cv;
 		j["etalonnage"] = e;
 	}
+	if (c.key.on)
+		j["incrustation"] = QJsonObject{{"couleur", c.key.color}, {"tolerance", c.key.tolerance}, {"douceur", c.key.softness},
+						{"debordement", c.key.spill}};
+	if (c.stab.on || !c.stab.path.isEmpty()) {
+		QJsonArray sp;
+		for (const Stabilize::Point &pt : c.stab.path)
+			sp.append(QJsonArray{pt.t, pt.dx, pt.dy, pt.rot});
+		QJsonArray mv;
+		for (const Stabilize::Point &pt : c.stab.motion)
+			mv.append(QJsonArray{pt.t, pt.dx, pt.dy, pt.rot});
+		j["stabilisation"] = QJsonObject{{"active", c.stab.on}, {"lissage", c.stab.smooth}, {"zoom", c.stab.zoom}, {"chemin", sp},
+						 {"mouvement", mv}};
+	}
 	const Qualifier &q = c.qualifier;
 	if (q.on)
 		j["qualificateur"] = QJsonObject{{"teinte", q.hue}, {"largeur", q.hueWidth}, {"satMin", q.satMin}, {"satMax", q.satMax},
@@ -1059,6 +1157,28 @@ static Clip clipFrom(const QJsonObject &j)
 	for (int k = 0; k < 4 && k < cv.size(); ++k)
 		for (const QJsonValue &pt : cv[k].toArray())
 			c.grade.curves[k].push_back(QPointF(pt.toArray()[0].toDouble(), pt.toArray()[1].toDouble()));
+	const QJsonObject ko = j["incrustation"].toObject();
+	if (!ko.isEmpty()) {
+		c.key.on = true;
+		c.key.color = ko["couleur"].toString("#00b140");
+		c.key.tolerance = ko["tolerance"].toDouble(0.3);
+		c.key.softness = ko["douceur"].toDouble(0.15);
+		c.key.spill = ko["debordement"].toDouble(0.6);
+	}
+	const QJsonObject so = j["stabilisation"].toObject();
+	if (!so.isEmpty()) {
+		c.stab.on = so["active"].toBool();
+		c.stab.smooth = so["lissage"].toDouble(0.6);
+		c.stab.zoom = so["zoom"].toDouble(1.06);
+		for (const QJsonValue &v : so["chemin"].toArray()) {
+			const QJsonArray a = v.toArray();
+			c.stab.path.push_back({a[0].toInteger(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()});
+		}
+		for (const QJsonValue &v : so["mouvement"].toArray()) {
+			const QJsonArray a = v.toArray();
+			c.stab.motion.push_back({a[0].toInteger(), a[1].toDouble(), a[2].toDouble(), a[3].toDouble()});
+		}
+	}
 	const QJsonObject qo = j["qualificateur"].toObject();
 	if (!qo.isEmpty()) {
 		Qualifier &q = c.qualifier;
