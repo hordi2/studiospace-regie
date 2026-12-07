@@ -231,6 +231,73 @@ QString Project::addToTimeline(const QString &mediaId, int track, qint64 start)
 	return c.id;
 }
 
+bool Project::switchAngle(const QString &clipId, const QString &mediaId)
+{
+	Clip *c = clipById(clipId);
+	const Media *to = mediaById(mediaId);
+	if (!c || !to || !c->multicam || c->mediaId == mediaId)
+		return false;
+	const Media *from = mediaById(c->mediaId);
+	if (!from)
+		return false;
+	// Same moment of the live: programme time = media time + syncMs.
+	const qint64 shift = from->syncMs - to->syncMs;
+	const qint64 in = c->in + shift, out = c->out + shift;
+	if (in < 0 || (to->durationMs > 0 && out > to->durationMs + 40))
+		return false;
+	c->mediaId = mediaId;
+	c->in = in;
+	c->out = to->durationMs > 0 ? std::min(out, to->durationMs) : out;
+	c->xf = Transform();
+	c->xfEnd = Transform();
+	c->animated = false;
+	return true;
+}
+
+QString Project::multicamClipAt(qint64 at) const
+{
+	for (const Clip &c : clips)
+		if (c.multicam && c.track == 0 && at >= c.start && at < c.end())
+			return c.id;
+	return {};
+}
+
+QString Project::cutToAngle(qint64 at, const QString &mediaId)
+{
+	QString id = multicamClipAt(at);
+	if (id.isEmpty())
+		return {};
+	const Clip *c = clipById(id);
+	if (c->mediaId == mediaId)
+		return id;
+	if (at > c->start + 10 && split(id, at)) {
+		// The right part is the clip that now starts at `at`.
+		id = multicamClipAt(at);
+		if (Clip *r = clipById(id)) {
+			r->transition.clear();
+			r->transitionMs = 0;
+		}
+	}
+	return switchAngle(id, mediaId) ? id : QString();
+}
+
+QString Project::angleName(const QString &mediaId) const
+{
+	if (mediaId == programMedia)
+		return QStringLiteral("Programme");
+	const int i = int(angles.indexOf(mediaId));
+	const Media *m = mediaById(mediaId);
+	QString n = m ? QFileInfo(m->path).completeBaseName() : QString();
+	// "StudioSpace 2026-… ISO 2 Grace" → "Grace".
+	const int k = int(n.indexOf(" ISO "));
+	if (k >= 0) {
+		n = n.mid(k + 5);
+		const int sp = int(n.indexOf(' '));
+		n = sp >= 0 ? n.mid(sp + 1) : n;
+	}
+	return i >= 0 ? QString("%1 · %2").arg(i + 1).arg(n) : n;
+}
+
 bool Project::split(const QString &clipId, qint64 at)
 {
 	Clip *c = clipById(clipId);
@@ -392,13 +459,18 @@ QJsonObject Project::toJson() const
 	QJsonArray ms;
 	for (const Media &m : media)
 		ms.append(QJsonObject{{"id", m.id}, {"fichier", m.path}, {"type", int(m.kind)}, {"duree", m.durationMs},
-				      {"l", m.width}, {"h", m.height}, {"ips", m.fps}, {"son", m.hasAudio}});
+				      {"l", m.width}, {"h", m.height}, {"ips", m.fps}, {"son", m.hasAudio},
+				      {"synchro", m.syncMs}});
 	o["medias"] = ms;
+	if (!angles.isEmpty()) {
+		o["programme"] = programMedia;
+		o["angles"] = QJsonArray::fromStringList(angles);
+	}
 	QJsonArray cs;
 	for (const Clip &c : clips) {
 		QJsonObject j{{"id", c.id}, {"genre", c.kind}, {"media", c.mediaId}, {"piste", c.track}, {"debut", c.start},
 			      {"in", c.in}, {"out", c.out}, {"vitesse", c.speed}, {"inverse", c.reverse},
-			      {"ralentiFluide", c.smoothSlow}, {"lien", c.link}, {"transform", xfJson(c.xf)},
+			      {"ralentiFluide", c.smoothSlow}, {"lien", c.link}, {"multicam", c.multicam}, {"transform", xfJson(c.xf)},
 			      {"transformFin", xfJson(c.xfEnd)}, {"anime", c.animated}, {"transition", c.transition},
 			      {"transitionMs", c.transitionMs}, {"entree", c.animIn}, {"sortie", c.animOut},
 			      {"entreeMs", c.animInMs}, {"sortieMs", c.animOutMs}, {"volume", c.volume},
@@ -454,8 +526,12 @@ Project Project::fromJson(const QJsonObject &o)
 		m.height = j["h"].toInt();
 		m.fps = j["ips"].toDouble();
 		m.hasAudio = j["son"].toBool();
+		m.syncMs = j["synchro"].toInteger();
 		p.media.push_back(m);
 	}
+	p.programMedia = o["programme"].toString();
+	for (const QJsonValue &v : o["angles"].toArray())
+		p.angles.push_back(v.toString());
 	for (const QJsonValue &v : o["clips"].toArray()) {
 		const QJsonObject j = v.toObject();
 		Clip c;
@@ -468,6 +544,7 @@ Project Project::fromJson(const QJsonObject &o)
 		c.out = j["out"].toInteger();
 		c.speed = j["vitesse"].toDouble(1);
 		c.reverse = j["inverse"].toBool();
+		c.multicam = j["multicam"].toBool();
 		c.smoothSlow = j["ralentiFluide"].toBool(true);
 		c.link = j["lien"].toString();
 		c.xf = xfFrom(j["transform"].toObject());

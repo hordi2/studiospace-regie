@@ -116,6 +116,7 @@ void Studio::setPreview(int i)
 void Studio::takeProgram(int index)
 {
 	obs_transition_set(m_transition, shotSource(index));
+	emit programStarting(index, "cut", 0);
 	const int old = m_program;
 	m_program = index;
 	emit programChanged(index);
@@ -141,8 +142,12 @@ void Studio::autoTransition()
 	m_manual = false;
 	m_pendingProgram = m_preview;
 	if (!obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(m_durationMs),
-				  shotSource(m_preview)))
+				  shotSource(m_preview))) {
+		m_pendingProgram = -1;
 		cut();
+		return;
+	}
+	emit programStarting(m_preview, m_transitionId, m_durationMs);
 }
 
 void Studio::setTBar(double t)
@@ -156,6 +161,7 @@ void Studio::setTBar(double t)
 		m_manual = true;
 		m_pendingProgram = m_preview;
 		obs_transition_start(m_transition, OBS_TRANSITION_MODE_MANUAL, 0, shotSource(m_preview));
+		emit programStarting(m_preview, "manuel", 0);
 	}
 	obs_transition_set_manual_time(m_transition, float(t));
 }

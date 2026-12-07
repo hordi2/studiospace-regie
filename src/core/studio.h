@@ -116,6 +116,9 @@ signals:
 	void layoutChanged(); // a view was re-framed (saved, no need to rebuild tiles)
 	void previewChanged(int index);
 	void programChanged(int index);
+	// A shot starts going on air: at once ("cut", 0 ms) or through a
+	// transition (its libobs id and length; "manuel" for the T-bar).
+	void programStarting(int index, const QString &transition, int durationMs);
 	void transitionChanged();
 	void markerAdded(const Marker &m);
 	void markersChanged(); // renamed or removed

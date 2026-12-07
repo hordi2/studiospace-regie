@@ -7,7 +7,15 @@ namespace edit {
 
 // A recording of the régie (.mkv) as a project: the file on V1 + A1, the
 // markers of <rec>.reperes.json on the ruler, the subtitles of <rec>.srt.
+// When the cameras were recorded too (<rec>.iso.json), the live is rebuilt
+// as a multicam project: V1 follows the shots that went on air, each from
+// its own camera file, and every cut can be changed afterwards.
 Project fromRecording(const QString &recording, QString *error = nullptr);
+
+// Where `other` starts in `master`'s time (ms), found by matching their
+// sound (both carry the programme sound); `guessMs` = expected value.
+// Returns guessMs when the sound cannot tell (silence).
+qint64 syncByAudio(const QString &master, const QString &other, qint64 guessMs, bool *found = nullptr);
 
 // What a "prêt à poster" clip carries.
 struct PostOptions {

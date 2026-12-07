@@ -1,6 +1,8 @@
 #include "core/bench.h"
 #include "core/engine.h"
 #include "core/studio.h"
+#include "core/isorecorder.h"
+#include "core/edit/editbridge.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
 #include "core/nettest.h"
@@ -666,6 +668,8 @@ int main(int argc, char **argv)
 		// Checks the whole recording chain, both pictures, without a window.
 		broadcaster->setRecordFolder(cli.value(report));
 		broadcaster->setRecordVertical(true);
+		// Each camera in its own file + the programme log (multicam editing).
+		IsoRecorder iso(studio, broadcaster);
 		QString err;
 		if (!broadcaster->startRecording(&err)) {
 			fprintf(stderr, "enregistrement impossible : %s\n", qPrintable(err));
@@ -674,8 +678,19 @@ int main(int argc, char **argv)
 			QElapsedTimer t;
 			t.start();
 			bool momentDone = false;
+			qint64 nextCut = 1500;
+			int cuts = 0;
 			while (t.elapsed() < cli.value(recTest).toInt() * 1000) {
 				QCoreApplication::processEvents();
+				// A change of shot every 1.5 s, cut and transition in turn.
+				if (t.elapsed() > nextCut && studio->shots().size() > 1) {
+					nextCut += 1500;
+					studio->setPreview((studio->program() + 1) % int(studio->shots().size()));
+					if (cuts++ % 2)
+						studio->autoTransition();
+					else
+						studio->cut();
+				}
 				// Halfway: a ★, which must give one clip per picture.
 				if (!momentDone && t.elapsed() > cli.value(recTest).toInt() * 500) {
 					momentDone = true;
@@ -687,9 +702,22 @@ int main(int argc, char **argv)
 			}
 			broadcaster->stopRecording();
 			t.restart();
-			while (t.elapsed() < 2000)
+			while (t.elapsed() < 5000)
 				QCoreApplication::processEvents();
 			printf("fichier : %s\n", qPrintable(broadcaster->lastRecording()));
+			printf("caméras : %s\n", qPrintable(IsoRecorder::logFileFor(broadcaster->lastRecording())));
+			// The editing project rebuilt from it (multicam).
+			const edit::Project mp = edit::fromRecording(broadcaster->lastRecording());
+			printf("montage : %d angles\n", int(mp.angles.size()));
+			for (const QString &a : mp.angles)
+				printf("  angle %s  synchro %lld ms\n", qPrintable(mp.angleName(a)),
+				       (long long)mp.mediaById(a)->syncMs);
+			for (const edit::Clip &c : mp.clips)
+				printf("  piste %d  %6lld-%6lld  %-22s in %6lld  %s %lld\n", c.track, (long long)c.start,
+				       (long long)c.end(), qPrintable(mp.angleName(c.mediaId)), (long long)c.in,
+				       qPrintable(c.transition), (long long)c.transitionMs);
+			const QString proj = QFileInfo(broadcaster->lastRecording()).absolutePath() + "/multicam.studiomontage";
+			mp.save(proj);
 			for (const Moment &m : moments->list())
 				printf("moment : %s | %s\n", qPrintable(m.path), qPrintable(m.vpath));
 		}

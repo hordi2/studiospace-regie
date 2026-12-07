@@ -85,6 +85,7 @@ private:
 	Studio *m_studio;
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
+	class IsoRecorder *m_iso = nullptr;
 	Habillage *m_habillage;
 	Modes *m_modes;
 	Vertical *m_vertical;

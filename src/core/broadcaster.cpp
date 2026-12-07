@@ -835,6 +835,17 @@ bool Broadcaster::startRecording(QString *error)
 	return true;
 }
 
+obs_encoder_t *Broadcaster::createRecordVideoEncoder(const QString &name, video_t *video, int kbps) const
+{
+	obs_data_t *s = videoSettings(m_avcId, kbps, true);
+	obs_data_set_string(s, "profile", "high");
+	obs_encoder_t *e = obs_video_encoder_create(m_avcId.toUtf8().constData(), name.toUtf8().constData(), s, nullptr);
+	obs_data_release(s);
+	if (e)
+		obs_encoder_set_video(e, video);
+	return e;
+}
+
 void Broadcaster::stopRecording()
 {
 	if (!m_recording)

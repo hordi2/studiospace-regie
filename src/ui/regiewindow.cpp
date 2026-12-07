@@ -4,6 +4,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include "core/edit/editbridge.h"
+#include "core/isorecorder.h"
 #include <functional>
 #include <QFile>
 #include <QJsonObject>
@@ -197,6 +198,8 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		if (m_transcriber->captions())
 			m_broadcaster->sendCaption(t); // CC on the platforms
 	});
+	// Each camera in its own file while recording (multicam editing).
+	m_iso = new IsoRecorder(studio, m_broadcaster, this);
 	connect(m_broadcaster, &Broadcaster::stateChanged, this, [this] {
 		// While recording, the subtitles also go to an .srt next to the video.
 		QString srt;

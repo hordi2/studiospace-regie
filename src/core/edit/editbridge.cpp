@@ -1,4 +1,5 @@
 #include "editbridge.h"
+#include "mediareader.h"
 #include "core/appsettings.h"
 #include "ui/i18n.h"
 #include <QFile>
@@ -10,6 +11,8 @@
 #include <QRegularExpression>
 #include <QTextStream>
 #include <algorithm>
+#include <cmath>
+#include <vector>
 
 namespace edit {
 
@@ -58,6 +61,212 @@ QVector<SubLine> readSrt(const QString &path)
 	return out;
 }
 
+// Loudness every 10 ms of [fromMs, fromMs + lenMs) of a file.
+static QVector<float> envelope(const QString &path, double fromMs, double lenMs)
+{
+	AudioReader r;
+	QVector<float> env;
+	if (!r.open(path))
+		return env;
+	const int bins = int(lenMs / 10);
+	std::vector<float> buf(480 * 2);
+	env.reserve(bins);
+	for (int i = 0; i < bins; ++i) {
+		r.read(fromMs + i * 10.0, 480, 1.0, false, buf.data());
+		double e = 0;
+		for (float v : buf)
+			e += double(v) * v;
+		env.push_back(float(std::sqrt(e / buf.size())));
+	}
+	return env;
+}
+
+qint64 syncByAudio(const QString &master, const QString &other, qint64 guessMs, bool *found)
+{
+	if (found)
+		*found = false;
+	Media mo;
+	if (!probe(other, mo) || !mo.hasAudio)
+		return guessMs;
+	const double t0 = std::min<double>(2000, mo.durationMs / 4.0);
+	const double len = std::min<double>(20000, mo.durationMs - t0 - 200);
+	const int search = 800; // ±8 s (a camera file can start late)
+	if (len < 2000)
+		return guessMs;
+	const QVector<float> o = envelope(other, t0, len);
+	const QVector<float> m = envelope(master, std::max(0.0, t0 + guessMs - search * 10), len + 2 * search * 10);
+	const int mShift = int(std::min(0.0, t0 + guessMs - search * 10) / 10); // < 0 when clamped at 0
+	if (o.size() < 100 || m.size() < o.size())
+		return guessMs;
+	auto stats = [](const float *x, int n, double &mean, double &sd) {
+		mean = 0;
+		for (int i = 0; i < n; ++i)
+			mean += x[i];
+		mean /= n;
+		double v = 0;
+		for (int i = 0; i < n; ++i)
+			v += (x[i] - mean) * (x[i] - mean);
+		sd = std::sqrt(v / n);
+	};
+	double om, osd;
+	stats(o.data(), o.size(), om, osd);
+	if (osd < 1e-4)
+		return guessMs; // silence: nothing to match
+	double best = -2;
+	int bestK = 0;
+	for (int k = -search; k <= search; ++k) {
+		const int at = k + search + mShift;
+		if (at < 0 || at + o.size() > m.size())
+			continue;
+		double mm, msd;
+		stats(m.data() + at, o.size(), mm, msd);
+		if (msd < 1e-6)
+			continue;
+		double c = 0;
+		for (int i = 0; i < o.size(); ++i)
+			c += (o[i] - om) * (m[at + i] - mm);
+		c /= o.size() * osd * msd;
+		if (c > best) {
+			best = c;
+			bestK = k;
+		}
+	}
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_SYNC_DEBUG"))
+		fprintf(stderr, "sync %s: best %.2f k %d\n", qPrintable(other), best, bestK);
+	if (best < 0.6)
+		return guessMs;
+	if (found)
+		*found = true;
+	return guessMs + bestK * 10;
+}
+
+// Régie transition → editing transition.
+static QString editTransition(const QString &obsId)
+{
+	if (obsId == "cut" || obsId.isEmpty())
+		return {};
+	if (obsId == "slide_transition")
+		return "glisser_gauche";
+	if (obsId == "swipe_transition")
+		return "pousser_gauche";
+	if (obsId == "studiospace_zoom")
+		return "zoom_avant";
+	if (obsId == "studiospace_ruban")
+		return "volet_droite";
+	return "fondu"; // fade, logo video, T-bar
+}
+
+// The live, camera by camera (see fromRecording). Returns false when the
+// recording has no camera files.
+static bool buildMulticam(Project &p, const QString &recording, const QString &masterId)
+{
+	QFile f(sibling(recording, ".iso.json"));
+	if (!f.open(QIODevice::ReadOnly))
+		return false;
+	const QJsonObject root = QJsonDocument::fromJson(f.readAll()).object();
+	const QJsonArray angles = root["angles"].toArray();
+	const QJsonArray prog = root["programme"].toArray();
+	if (angles.isEmpty())
+		return false;
+	const Media *master = p.mediaById(masterId);
+	const qint64 total = master->durationMs;
+	const QString dir = QFileInfo(recording).absolutePath();
+	QStringList angleIds; // by index of the régie log ("" when the file is missing)
+	for (const QJsonValue &v : angles) {
+		const QJsonObject a = v.toObject();
+		const QString file = dir + "/" + a["fichier"].toString();
+		QString id;
+		if (QFileInfo::exists(file))
+			id = p.importMedia(file);
+		if (Media *m = id.isEmpty() ? nullptr : const_cast<Media *>(p.mediaById(id))) {
+			const qint64 guess = qint64(a["decalage"].toDouble());
+			m->syncMs = syncByAudio(recording, file, guess);
+		}
+		angleIds.push_back(id);
+	}
+	p.programMedia = masterId;
+	for (const QString &id : angleIds)
+		if (!id.isEmpty())
+			p.angles.push_back(id);
+	if (p.angles.isEmpty())
+		return false;
+	master = p.mediaById(masterId);
+	// Segments of the programme: [ms, next ms) on air.
+	struct Seg {
+		qint64 a, b;
+		QString media;
+		Transform xf;
+		QString transition;
+		qint64 transitionMs;
+	};
+	QVector<Seg> segs;
+	auto add = [&](qint64 a, const QJsonObject &e) {
+		Seg s{a, total, masterId, {}, {}, 0};
+		const int ai = e["angle"].toInt(-1);
+		if (ai >= 0 && ai < angleIds.size() && !angleIds[ai].isEmpty()) {
+			s.media = angleIds[ai];
+			const QJsonObject vue = e["vue"].toObject();
+			const double z = std::max(1.0, vue["zoom"].toDouble(1));
+			s.xf.scale = z;
+			s.xf.x = (0.5 - vue["cx"].toDouble(0.5)) * z;
+			s.xf.y = (0.5 - vue["cy"].toDouble(0.5)) * z;
+		}
+		s.transition = editTransition(e["transition"].toString());
+		s.transitionMs = s.transition.isEmpty() ? 0 : std::max(200, e["duree"].toInt(500));
+		if (e["transition"].toString() == "manuel")
+			s.transitionMs = 600;
+		if (!segs.isEmpty() && segs.last().media == s.media && segs.last().xf == s.xf)
+			return; // same picture again
+		if (!segs.isEmpty())
+			segs.last().b = a;
+		segs.push_back(s);
+	};
+	if (prog.isEmpty() || qint64(prog.first().toObject()["ms"].toDouble()) > 0)
+		add(0, QJsonObject{{"angle", -1}});
+	for (const QJsonValue &v : prog) {
+		const QJsonObject e = v.toObject();
+		// A transition is centred on the cut, as in the editor.
+		const qint64 ms = qint64(e["ms"].toDouble()) + e["duree"].toInt() / 2;
+		add(std::clamp<qint64>(ms, 0, total), e);
+	}
+	for (const Seg &s : segs) {
+		if (s.b - s.a < 40)
+			continue;
+		const Media *m = p.mediaById(s.media);
+		Clip c;
+		c.id = p.newId("c");
+		c.mediaId = s.media;
+		c.track = 0;
+		c.start = s.a;
+		c.in = s.a - m->syncMs;
+		c.out = s.b - m->syncMs;
+		c.xf = c.xfEnd = s.xf;
+		c.multicam = true;
+		c.transition = segs.first().a == s.a ? QString() : s.transition;
+		c.transitionMs = c.transition.isEmpty() ? 0 : s.transitionMs;
+		// The camera file has no picture there: the programme instead.
+		if (c.in < 0 || (m->durationMs > 0 && c.out > m->durationMs + 40)) {
+			c.mediaId = masterId;
+			c.in = s.a;
+			c.out = s.b;
+			c.xf = c.xfEnd = Transform();
+		}
+		p.clips.push_back(c);
+	}
+	// The programme sound, whole, on A1.
+	if (master->hasAudio) {
+		Clip a;
+		a.id = p.newId("c");
+		a.mediaId = masterId;
+		a.track = kVideoTracks;
+		a.start = 0;
+		a.in = 0;
+		a.out = total;
+		p.clips.push_back(a);
+	}
+	return true;
+}
+
 Project fromRecording(const QString &recording, QString *error)
 {
 	Project p;
@@ -74,7 +283,8 @@ Project fromRecording(const QString &recording, QString *error)
 	}
 	if (m->fps > 1)
 		p.fps = std::clamp(m->fps, 24.0, 60.0);
-	p.addToTimeline(id, 0, 0);
+	if (!buildMulticam(p, recording, id))
+		p.addToTimeline(id, 0, 0);
 	// Markers written by the régie while recording.
 	QFile f(sibling(recording, ".reperes.json"));
 	if (f.open(QIODevice::ReadOnly))

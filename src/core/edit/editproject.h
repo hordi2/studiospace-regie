@@ -32,6 +32,9 @@ struct Media {
 	int width = 0, height = 0;
 	double fps = 0;
 	bool hasAudio = false;
+	// Multicam: time of the programme recording at which this file starts
+	// (a camera file of the régie starts a little after the programme).
+	qint64 syncMs = 0;
 	QString name() const;
 };
 
@@ -89,6 +92,7 @@ struct Clip {
 	bool reverse = false;
 	bool smoothSlow = true;   // blend frames in slow motion
 	QString link;             // a video clip and its sound share the same link
+	bool multicam = false;    // a shot of the live: its angle can be changed (keys 1-9)
 
 	// Picture.
 	Transform xf;             // at the start of the clip
@@ -143,6 +147,23 @@ struct Project {
 	QVector<Repere> reperes;
 	bool burnSubtitles = false;
 	QString subtitleStyle = "bandeau";
+	// Multicam (a live recorded camera by camera): the programme file and
+	// the camera files, in the order of the keys 1-9.
+	QString programMedia;
+	QStringList angles;
+
+	bool multicam() const { return !angles.isEmpty(); }
+	// Shows another angle (a camera, or the programme) in a multicam clip,
+	// at the same moment of the live. Returns false when the angle has no
+	// picture there.
+	bool switchAngle(const QString &clipId, const QString &mediaId);
+	// Live switching: cuts the multicam clip of V1 under `at` and shows the
+	// angle from there. Returns the id of the clip that now shows it.
+	QString cutToAngle(qint64 at, const QString &mediaId);
+	// The multicam clip of V1 under a timeline time ("" when none).
+	QString multicamClipAt(qint64 at) const;
+	// Name of an angle for the buttons ("Programme", "Caméra 2 · Grace").
+	QString angleName(const QString &mediaId) const;
 
 	qint64 duration() const;
 	const Media *mediaById(const QString &id) const;
