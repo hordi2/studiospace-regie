@@ -30,9 +30,21 @@ public:
 	QString logFile() const { return m_logFile; }
 
 	static QString logFileFor(const QString &recording);
+	// Camera files being written (for the replay on air).
+	QString angleName(int i) const { return i >= 0 && i < m_angles.size() ? m_angles[i].name : QString(); }
+	QString angleFile(int i) const { return i >= 0 && i < m_angles.size() ? m_angles[i].file : QString(); }
+	qint64 angleOffset(int i) const { return i >= 0 && i < m_angles.size() ? m_angles[i].offsetMs : 0; }
+	// A replay went on air: `fromMs` of the programme recording, shown
+	// `speed` % slow, from the camera `angle` (-1 = programme).
+	void logReplay(int angle, qint64 fromMs, int speedPercent, int durationMs);
+	// The last seconds of a camera (-1 = programme) kept in memory are
+	// written to a file; replaySaved() gives it.
+	bool saveReplay(int angle);
+	static constexpr int kReplaySeconds = 25;
 
 signals:
 	void changed();
+	void replaySaved(int angle, const QString &path);
 
 private:
 	struct Angle {
@@ -44,8 +56,19 @@ private:
 		video_t *video = nullptr;
 		obs_encoder_t *venc = nullptr;
 		obs_output_t *output = nullptr;
+		obs_output_t *replay = nullptr; // last seconds in memory (replay on air)
 		qint64 offsetMs = 0; // started this long after the programme file
 	};
+	struct ReplayCtx {
+		IsoRecorder *self;
+		int angle;
+		obs_output_t *out;
+	};
+	static void onReplaySaved(void *data, calldata_t *cd);
+	obs_output_t *makeReplay(obs_encoder_t *venc, obs_encoder_t *aenc, int angle);
+	void dropReplay(obs_output_t *&o);
+	obs_output_t *m_progReplay = nullptr;
+	QVector<ReplayCtx *> m_ctx;
 	void onRecordingState();
 	void start(const QString &recording);
 	void stop();

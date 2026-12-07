@@ -21,6 +21,7 @@ set(SOURCES
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
   src/core/isorecorder.cpp src/core/isorecorder.h
+  src/core/replay.cpp src/core/replay.h
   src/core/nettest.cpp src/core/nettest.h
   src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h

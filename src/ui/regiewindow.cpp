@@ -5,6 +5,7 @@
 #include <QUrl>
 #include "core/edit/editbridge.h"
 #include "core/isorecorder.h"
+#include "core/replay.h"
 #include <functional>
 #include <QFile>
 #include <QJsonObject>
@@ -200,6 +201,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	});
 	// Each camera in its own file while recording (multicam editing).
 	m_iso = new IsoRecorder(studio, m_broadcaster, this);
+	m_replay = new Replay(studio, m_broadcaster, m_iso, this);
 	connect(m_broadcaster, &Broadcaster::stateChanged, this, [this] {
 		// While recording, the subtitles also go to an .srt next to the video.
 		QString srt;
@@ -631,7 +633,55 @@ QWidget *RegieWindow::buildDirectorPanel()
 	list->setCursor(Qt::PointingHandCursor);
 	list->setToolTip(T("Tous les repères du direct, à nommer (touche G)."));
 	connect(list, &QPushButton::clicked, this, &RegieWindow::openReperes);
+	// Slow-motion replay on air, with its settings in the arrow menu.
+	auto *replay = new QPushButton(T("⟲  Ralenti"));
+	replay->setObjectName("marker");
+	replay->setCursor(Qt::PointingHandCursor);
+	replay->setToolTip(T("Raccourci : B. Les dernières secondes repassent au ralenti à l'antenne, puis retour au plan. "
+			     "Pendant l'enregistrement."));
+	connect(replay, &QPushButton::clicked, this, &RegieWindow::playReplay);
+	auto *replayMenu = new QPushButton(QStringLiteral("▾"));
+	replayMenu->setObjectName("markerAlt");
+	replayMenu->setCursor(Qt::PointingHandCursor);
+	replayMenu->setToolTip(T("Réglages du ralenti : caméra, durée, vitesse."));
+	connect(replayMenu, &QPushButton::clicked, this, [this, replayMenu] {
+		QMenu menu(this);
+		menu.addSection(T("Caméra"));
+		auto addAngle = [&](int a, const QString &name) {
+			QAction *act = menu.addAction(name);
+			act->setCheckable(true);
+			act->setChecked(m_replay->angle() == a);
+			connect(act, &QAction::triggered, this, [this, a] { m_replay->setAngle(a); });
+		};
+		addAngle(-1, T("Programme"));
+		for (int i = 0; i < m_iso->angleCount(); ++i)
+			addAngle(i, QString("%1 · %2").arg(i + 1).arg(m_iso->angleName(i)));
+		if (m_iso->angleCount() == 0) {
+			QAction *none = menu.addAction(T("Les caméras apparaissent pendant l'enregistrement"));
+			none->setEnabled(false);
+		}
+		menu.addSection(T("Durée rejouée"));
+		for (int sec : {5, 8, 10, 15}) {
+			QAction *act = menu.addAction(QString(T("%1 secondes")).arg(sec));
+			act->setCheckable(true);
+			act->setChecked(m_replay->seconds() == sec);
+			connect(act, &QAction::triggered, this, [this, sec] { m_replay->setSeconds(sec); });
+		}
+		menu.addSection(T("Vitesse"));
+		for (int sp : {25, 50, 75}) {
+			QAction *act = menu.addAction(QString("%1 %").arg(sp));
+			act->setCheckable(true);
+			act->setChecked(m_replay->speedPercent() == sp);
+			connect(act, &QAction::triggered, this, [this, sp] { m_replay->setSpeedPercent(sp); });
+		}
+		menu.exec(replayMenu->mapToGlobal(QPoint(0, replayMenu->height())));
+	});
+	connect(m_replay, &Replay::changed, replay, [this, replay] {
+		replay->setText(m_replay->playing() ? T("⟲  Retour au direct") : T("⟲  Ralenti"));
+	});
 	row->addWidget(hi);
+	row->addWidget(replay);
+	row->addWidget(replayMenu);
 	row->addWidget(cutm);
 	row->addWidget(chap);
 	row->addWidget(list);
@@ -1036,6 +1086,17 @@ void RegieWindow::highlight(bool automatic)
 	}
 }
 
+void RegieWindow::playReplay()
+{
+	QString err;
+	if (!m_replay->play(&err))
+		m_markerInfo->setText(err);
+	else if (m_replay->playing())
+		m_markerInfo->setText(QString(T("⟲ Ralenti : %1 s à %2 %, retour automatique au plan."))
+					      .arg(m_replay->seconds())
+					      .arg(m_replay->speedPercent()));
+}
+
 void RegieWindow::detectApplause()
 {
 	// Two averages of the programme sound: a short one (half a second) and a
@@ -1399,6 +1460,8 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		dlg.exec();
 	} else if (k == Qt::Key_X) {
 		m_studio->addMarker(Marker::Cut);
+	} else if (k == Qt::Key_B) {
+		playReplay();
 	} else if (k == Qt::Key_N) {
 		m_studio->addMarker(Marker::Chapter);
 	} else if (k == Qt::Key_G) {

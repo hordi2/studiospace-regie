@@ -2,7 +2,10 @@
 #include "appsettings.h"
 #include "broadcaster.h"
 #include "studio.h"
+#include <QDir>
 #include <QFileInfo>
+#include <QMetaObject>
+#include <QStandardPaths>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QSaveFile>
@@ -20,6 +23,7 @@ IsoRecorder::IsoRecorder(Studio *studio, Broadcaster *broadcaster, QObject *pare
 
 IsoRecorder::~IsoRecorder()
 {
+	dropReplay(m_progReplay);
 	for (Angle &a : m_angles) {
 		if (a.output && obs_output_active(a.output))
 			obs_output_force_stop(a.output);
@@ -77,6 +81,9 @@ void IsoRecorder::start(const QString &recording)
 	m_programme = QJsonArray();
 	m_endMs = 0;
 	m_enabled = appsettings::get("montage/iso", true).toBool(); // may be changed in Diffusion
+	// The programme's last seconds, for the replay on air.
+	if (!m_progReplay)
+		m_progReplay = makeReplay(m_broadcaster->recordVideoEncoder(), m_broadcaster->recordAudioEncoder(), -1);
 	obs_video_info ovi = {};
 	if (!m_enabled || !obs_get_video_info(&ovi)) {
 		emit changed();
@@ -137,6 +144,7 @@ void IsoRecorder::start(const QString &recording)
 		}
 		// About where the file starts; the editing studio refines it with the sound.
 		a.offsetMs = m_broadcaster->recordMs();
+		a.replay = makeReplay(a.venc, aenc, int(m_angles.size()));
 		m_angles.push_back(a);
 	}
 	// What is on air when the recording starts.
@@ -153,9 +161,12 @@ void IsoRecorder::stop()
 	if (m_endMs <= 0 && !m_programme.isEmpty())
 		m_endMs = qint64(m_programme.last().toObject().value("ms").toDouble());
 	writeLog();
-	for (Angle &a : m_angles)
+	for (Angle &a : m_angles) {
 		if (a.output && obs_output_active(a.output))
 			obs_output_stop(a.output);
+		dropReplay(a.replay);
+	}
+	dropReplay(m_progReplay);
 	// The files are closed in the background: free the pictures a bit later.
 	QVector<Angle> old = m_angles;
 	m_angles.clear();
@@ -169,6 +180,7 @@ void IsoRecorder::stop()
 
 void IsoRecorder::release(Angle &a)
 {
+	dropReplay(a.replay);
 	if (a.output) {
 		if (obs_output_active(a.output))
 			obs_output_force_stop(a.output);
@@ -201,6 +213,93 @@ void IsoRecorder::logProgram(int shot, const QString &transition, int durationMs
 	if (s.layout.kind == "single")
 		e["vue"] = QJsonObject{{"zoom", s.layout.zoom}, {"cx", s.layout.cx}, {"cy", s.layout.cy}};
 	m_programme.push_back(e);
+	writeLog();
+}
+
+obs_output_t *IsoRecorder::makeReplay(obs_encoder_t *venc, obs_encoder_t *aenc, int angle)
+{
+	if (!venc || !aenc)
+		return nullptr;
+	const QString dir = QStandardPaths::writableLocation(QStandardPaths::TempLocation) + "/StudioSpace ralentis";
+	QDir().mkpath(dir);
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, "directory", dir.toUtf8().constData());
+	obs_data_set_string(s, "format", QString("Ralenti %1 %CCYY-%MM-%DD %hh-%mm-%ss").arg(angle + 1).toUtf8().constData());
+	obs_data_set_string(s, "extension", "mkv");
+	obs_data_set_bool(s, "allow_spaces", true);
+	obs_data_set_int(s, "max_time_sec", kReplaySeconds);
+	obs_data_set_int(s, "max_size_mb", 1024);
+	obs_output_t *o = obs_output_create("replay_buffer", "StudioSpace ralenti", s, nullptr);
+	obs_data_release(s);
+	if (!o)
+		return nullptr;
+	obs_output_set_video_encoder(o, venc);
+	obs_output_set_audio_encoder(o, aenc, 0);
+	if (!obs_output_start(o)) {
+		obs_output_release(o);
+		return nullptr;
+	}
+	auto *ctx = new ReplayCtx{this, angle, o};
+	m_ctx.push_back(ctx);
+	signal_handler_connect(obs_output_get_signal_handler(o), "saved", &IsoRecorder::onReplaySaved, ctx);
+	return o;
+}
+
+void IsoRecorder::dropReplay(obs_output_t *&o)
+{
+	if (!o)
+		return;
+	for (int i = 0; i < m_ctx.size(); ++i)
+		if (m_ctx[i]->out == o) {
+			signal_handler_disconnect(obs_output_get_signal_handler(o), "saved", &IsoRecorder::onReplaySaved, m_ctx[i]);
+			delete m_ctx[i];
+			m_ctx.remove(i);
+			break;
+		}
+	if (obs_output_active(o))
+		obs_output_stop(o);
+	obs_output_release(o);
+	o = nullptr;
+}
+
+bool IsoRecorder::saveReplay(int angle)
+{
+	obs_output_t *o = angle >= 0 && angle < m_angles.size() ? m_angles[angle].replay : m_progReplay;
+	if (angle >= m_angles.size())
+		o = nullptr;
+	if (!o || !obs_output_active(o))
+		return false;
+	calldata_t cd = {};
+	proc_handler_call(obs_output_get_proc_handler(o), "save", &cd);
+	calldata_free(&cd);
+	return true;
+}
+
+// From a libobs thread, once the replay file is written.
+void IsoRecorder::onReplaySaved(void *data, calldata_t *)
+{
+	auto *ctx = static_cast<ReplayCtx *>(data);
+	calldata_t r = {};
+	proc_handler_call(obs_output_get_proc_handler(ctx->out), "get_last_replay", &r);
+	const QString path = QString::fromUtf8(calldata_string(&r, "path"));
+	calldata_free(&r);
+	IsoRecorder *self = ctx->self;
+	const int angle = ctx->angle;
+	QMetaObject::invokeMethod(self, [self, angle, path] { emit self->replaySaved(angle, path); }, Qt::QueuedConnection);
+}
+
+void IsoRecorder::logReplay(int angle, qint64 fromMs, int speedPercent, int durationMs)
+{
+	if (m_recording.isEmpty())
+		return;
+	m_programme.push_back(QJsonObject{{"ms", double(m_broadcaster->recordMs())},
+					  {"plan", "Ralenti"},
+					  {"type", "ralenti"},
+					  {"angle", angle},
+					  {"source", double(fromMs)},
+					  {"vitesse", speedPercent},
+					  {"transition", "fade_transition"},
+					  {"duree", durationMs}});
 	writeLog();
 }
 

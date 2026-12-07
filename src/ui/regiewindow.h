@@ -86,6 +86,8 @@ private:
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
 	class IsoRecorder *m_iso = nullptr;
+	class Replay *m_replay = nullptr;
+	void playReplay();
 	Habillage *m_habillage;
 	Modes *m_modes;
 	Vertical *m_vertical;

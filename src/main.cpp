@@ -2,6 +2,7 @@
 #include "core/engine.h"
 #include "core/studio.h"
 #include "core/isorecorder.h"
+#include "core/replay.h"
 #include "core/edit/editbridge.h"
 #include "core/audiomixer.h"
 #include "core/broadcaster.h"
@@ -670,6 +671,9 @@ int main(int argc, char **argv)
 		broadcaster->setRecordVertical(true);
 		// Each camera in its own file + the programme log (multicam editing).
 		IsoRecorder iso(studio, broadcaster);
+		Replay replay(studio, broadcaster, &iso);
+		replay.setAngle(1);
+		replay.setSeconds(4);
 		QString err;
 		if (!broadcaster->startRecording(&err)) {
 			fprintf(stderr, "enregistrement impossible : %s\n", qPrintable(err));
@@ -680,10 +684,26 @@ int main(int argc, char **argv)
 			bool momentDone = false;
 			qint64 nextCut = 1500;
 			int cuts = 0;
+			bool replayDone = false, replayShot = false;
+			qint64 replayAt = 0;
 			while (t.elapsed() < cli.value(recTest).toInt() * 1000) {
 				QCoreApplication::processEvents();
-				// A change of shot every 1.5 s, cut and transition in turn.
-				if (t.elapsed() > nextCut && studio->shots().size() > 1) {
+				// At 60 %: a 4 s replay of camera 2, half speed; picture 1.5 s later.
+				if (!replayDone && t.elapsed() > cli.value(recTest).toInt() * 600) {
+					replayDone = true;
+					QString rerr;
+					if (!replay.play(&rerr))
+						fprintf(stderr, "ralenti : %s\n", qPrintable(rerr));
+					replayAt = t.elapsed();
+				}
+				if (replayDone && !replayShot && t.elapsed() > replayAt + 1500) {
+					replayShot = true;
+					engine.grabProgram(false).save(cli.value(report) + "/ralenti.png");
+					printf("ralenti à l'antenne : %s\n", studio->insertOnAir() ? "oui" : "non");
+					fflush(stdout);
+				}
+				// A change of shot every 1.5 s, cut and transition in turn (not during the replay).
+				if (t.elapsed() > nextCut && studio->shots().size() > 1 && !replay.playing()) {
 					nextCut += 1500;
 					studio->setPreview((studio->program() + 1) % int(studio->shots().size()));
 					if (cuts++ % 2)

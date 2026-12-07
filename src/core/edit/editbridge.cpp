@@ -198,6 +198,8 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		Transform xf;
 		QString transition;
 		qint64 transitionMs;
+		qint64 replayFrom = -1; // slow-motion replay: programme time shown
+		double speed = 1;
 	};
 	QVector<Seg> segs;
 	auto add = [&](qint64 a, const QJsonObject &e) {
@@ -215,7 +217,12 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		s.transitionMs = s.transition.isEmpty() ? 0 : std::max(200, e["duree"].toInt(500));
 		if (e["transition"].toString() == "manuel")
 			s.transitionMs = 600;
-		if (!segs.isEmpty() && segs.last().media == s.media && segs.last().xf == s.xf)
+		if (e["type"].toString() == "ralenti") {
+			s.replayFrom = qint64(e["source"].toDouble());
+			s.speed = std::clamp(e["vitesse"].toInt(50) / 100.0, 0.1, 1.0);
+		}
+		if (!segs.isEmpty() && s.replayFrom < 0 && segs.last().replayFrom < 0 && segs.last().media == s.media &&
+		    segs.last().xf == s.xf)
 			return; // same picture again
 		if (!segs.isEmpty())
 			segs.last().b = a;
@@ -240,6 +247,12 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		c.start = s.a;
 		c.in = s.a - m->syncMs;
 		c.out = s.b - m->syncMs;
+		if (s.replayFrom >= 0) {
+			// The replay shows earlier seconds, slowed down.
+			c.speed = s.speed;
+			c.in = s.replayFrom - m->syncMs;
+			c.out = c.in + qint64((s.b - s.a) * s.speed);
+		}
 		c.xf = c.xfEnd = s.xf;
 		c.multicam = true;
 		c.transition = segs.first().a == s.a ? QString() : s.transition;
@@ -247,8 +260,8 @@ static bool buildMulticam(Project &p, const QString &recording, const QString &m
 		// The camera file has no picture there: the programme instead.
 		if (c.in < 0 || (m->durationMs > 0 && c.out > m->durationMs + 40)) {
 			c.mediaId = masterId;
-			c.in = s.a;
-			c.out = s.b;
+			c.in = s.replayFrom >= 0 ? s.replayFrom : s.a;
+			c.out = c.in + qint64((s.b - s.a) * c.speed);
 			c.xf = c.xfEnd = Transform();
 		}
 		p.clips.push_back(c);
