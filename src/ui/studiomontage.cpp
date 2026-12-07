@@ -338,6 +338,9 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 	tl->addLayout(tools);
 	m_timeline = new StudioTimeline(this);
 	tl->addWidget(m_timeline, 1);
+	// Fixed share of the height, whatever page is shown (panels must not push the timeline).
+	m_timelineBox->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
+	m_viewer->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
 	root->addWidget(m_timelineBox, 2);
 	connect(selectBtn, &QPushButton::clicked, this, [this] { m_timeline->setBlade(false); });
 	connect(m_bladeBtn, &QPushButton::clicked, this, [this] { m_timeline->setBlade(true); });

@@ -622,7 +622,8 @@ void Renderer::applyEffects(QImage &img, const QVector<Effect> &fx, qint64 ms)
 			});
 		} else if (e.id == "bandes_cinema") {
 			const double ratio = 1.85 + a * (2.39 - 1.85);
-			const int band = std::max(0, int((H - W / ratio) / 2));
+			// Wide frames get true scope bars; tall frames (9:16, 4:5) a lighter letterbox.
+			const int band = W >= H ? std::max(0, int((H - W / ratio) / 2)) : int(H * (0.06 + 0.06 * a));
 			if (band > 0) {
 				QPainter pa(&img);
 				pa.fillRect(0, 0, W, band, Qt::black);
@@ -749,12 +750,13 @@ QImage Renderer::mediaFrame(const Media &m, qint64 ms, int w, int h)
 }
 
 // The clip's own picture (before transform), graded, at pw×ph.
-QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int pw, int ph)
+QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int pw, int ph, QRect crop)
 {
 	const Media *m = p.mediaById(c.mediaId);
 	if (!m)
 		return {};
 	QImage img;
+	bool alreadyCut = false;
 	if (m->kind == Media::Image) {
 		img = stillAt(m->path, pw, ph, false);
 		if (img.isNull())
@@ -767,10 +769,16 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 		double local = (ms - c.start) * c.speed;
 		double src = c.reverse ? c.out - local : c.in + local;
 		src = std::clamp(src, 0.0, double(std::max<qint64>(0, m->durationMs - 1)));
+		// Cropped and enlarged (a landscape clip filling a 9:16 frame): decode at the
+		// file's own size, keep the visible part, and only enlarge that.
+		const QSize native = r->size();
+		const QRect want = crop & QRect(0, 0, pw, ph);
+		const bool cut = want.isValid() && want.size() != QSize(pw, ph) && pw > native.width() && native.width() > 0;
+		const int dw = cut ? native.width() : pw, dh = cut ? native.height() : ph;
 		if (c.speed < 0.99 && c.smoothSlow) {
 			QImage next;
 			double frac = 0;
-			img = r->frameAt(src, pw, ph, &next, &frac);
+			img = r->frameAt(src, dw, dh, &next, &frac);
 			if (!next.isNull() && frac > 0.02 && frac < 0.98 && next.size() == img.size()) {
 				const int f = int(frac * 256);
 				(void)img.bits();
@@ -786,14 +794,35 @@ QImage Renderer::sourcePicture(const Project &p, const Clip &c, double ms, int p
 				});
 			}
 		} else {
-			img = r->frameAt(src, pw, ph);
+			img = r->frameAt(src, dw, dh);
+		}
+		if (cut && !img.isNull()) {
+			const double sx = double(img.width()) / pw, sy = double(img.height()) / ph;
+			const QRect nc = QRectF(want.x() * sx, want.y() * sy, want.width() * sx, want.height() * sy).toAlignedRect() & img.rect();
+			img = img.copy(nc).scaled(want.size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+			alreadyCut = true;
 		}
 	}
 	if (img.isNull())
 		return img;
+	Window win = c.window;
+	if (!alreadyCut)
+		crop &= img.rect();
+	else
+		crop &= QRect(0, 0, pw, ph);
+	if (crop.isValid() && (alreadyCut || crop.size() != img.size())) {
+		// The window stays where it was drawn on the whole picture.
+		const double W = pw, H = ph;
+		win.cx = (win.cx * W - crop.x()) / crop.width();
+		win.cy = (win.cy * H - crop.y()) / crop.height();
+		win.w *= W / crop.width();
+		win.h *= H / crop.height();
+		if (!alreadyCut)
+			img = img.copy(crop);
+	}
 	m_grainSeed = quint32(ms / 40) * 2654435761u + 1;
 	applyGrade(img, c.grade);
-	applyWindow(img, c.window);
+	applyWindow(img, win);
 	applyEffects(img, c.effects, qint64(ms));
 	return img;
 }
@@ -847,6 +876,7 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 		return out;
 
 	QImage pic;
+	QRect crop;
 	double pw = w, ph = h;
 	if (c.kind == "media") {
 		const Media *m = p.mediaById(c.mediaId);
@@ -857,8 +887,15 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 		const double cover = c.track == 0 ? std::max(w / sw, h / sh) : std::min(w / sw, h / sh);
 		pw = sw * cover * scale;
 		ph = sh * cover * scale;
-		// Decode no bigger than needed (the visible part at most twice the canvas).
-		pic = sourcePicture(p, c, ms, std::max(2, int(std::lround(pw))), std::max(2, int(std::lround(ph))));
+		const int ipw = std::max(2, int(std::lround(pw))), iph = std::max(2, int(std::lround(ph)));
+		// Only the part inside the frame is graded (a landscape clip in 9:16 is mostly hidden).
+		if (std::abs(rot) < 0.01 && st.blur <= 0) {
+			const double left = w / 2.0 + dx - pw / 2, top = h / 2.0 + dy - ph / 2;
+			const QRect vis = QRectF(-left, -top, w, h).toAlignedRect() & QRect(0, 0, ipw, iph);
+			if (vis.isValid() && (vis.width() < ipw || vis.height() < iph))
+				crop = vis;
+		}
+		pic = sourcePicture(p, c, ms, ipw, iph, crop);
 	} else {
 		pic = generated(p, c, ms, w, h);
 		pw = w * scale;
@@ -882,7 +919,12 @@ Renderer::Layer Renderer::clipLayer(const Project &p, const Clip &c, double ms, 
 	pa.translate(w / 2.0 + dx, h / 2.0 + dy);
 	if (std::abs(rot) > 0.01)
 		pa.rotate(rot);
-	const QRectF target(-pw / 2, -ph / 2, pw, ph);
+	QRectF target(-pw / 2, -ph / 2, pw, ph);
+	if (crop.isValid()) {
+		target = QRectF(-pw / 2 + crop.x(), -ph / 2 + crop.y(), crop.width(), crop.height());
+		pa.drawImage(target.topLeft(), pic);
+		return out;
+	}
 	if (pic.width() == int(std::lround(pw)) && pic.height() == int(std::lround(ph)))
 		pa.drawImage(target.topLeft(), pic);
 	else

@@ -45,7 +45,8 @@ private:
 	};
 	Layer clipLayer(const Project &p, const Clip &c, double ms, int w, int h);
 	Layer trackLayer(const Project &p, int track, double ms, int w, int h);
-	QImage sourcePicture(const Project &p, const Clip &c, double ms, int pw, int ph);
+	// crop (optional): the visible part, cut before grading so hidden pixels cost nothing.
+	QImage sourcePicture(const Project &p, const Clip &c, double ms, int pw, int ph, QRect crop = QRect());
 	QImage generated(const Project &p, const Clip &c, double ms, int w, int h);
 	VideoReader *reader(const QString &path);
 	QImage still(const QString &path);
