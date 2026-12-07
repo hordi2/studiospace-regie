@@ -226,7 +226,11 @@ private:
 	void newProject();
 	void openProject();
 	bool saveProject(bool ask = false);
-	void startExport();
+	void startExport();          // the film now (one job)
+	void queueExport();          // adds the current timeline and settings to the queue
+	void runJobs(bool wholeQueue);
+	QString exportPath(const edit::Project &p, const QString &codec) const;
+	void refreshChapters();
 	void autoSave();
 	edit::Clip *sel();
 
@@ -344,6 +348,16 @@ private:
 	QCheckBox *m_burn = nullptr;
 	QComboBox *m_subStyle = nullptr;
 	QLineEdit *m_outName = nullptr;
+	QComboBox *m_codec = nullptr;
+	QCheckBox *m_gpu = nullptr;
+	class QPlainTextEdit *m_chapters = nullptr;
+	class QListWidget *m_queueList = nullptr;
+	struct ExportJob {
+		edit::Project project;
+		QString codec, path, label;
+		bool gpu = true;
+	};
+	QVector<ExportJob> m_queue;
 	QPushButton *m_exportBtn = nullptr, *m_cancelBtn = nullptr;
 	QProgressBar *m_progress = nullptr;
 	QLabel *m_exportInfo = nullptr;

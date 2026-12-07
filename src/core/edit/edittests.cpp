@@ -3,6 +3,7 @@
 #include <cmath>
 #include "edittrack.h"
 #include "editaudio.h"
+#include "editexport.h"
 #include <cmath>
 #include "editrender.h"
 #include <QSet>
@@ -365,6 +366,18 @@ int runEditTests()
 		check(r.mixer.value(kA1 + 1).gainDb == -6 && r.trackRole(kA1 + 1) == "musique" && r.trackRole(kA1) == "voix" &&
 			      r.master.target == -16 && (!c || on(r, kA1, 1000)->fx.denoise == 0.8),
 		      "mixeur : réglages des pistes et du master enregistrés");
+	}
+	{
+		// Item 13: YouTube chapters.
+		Project p = twoClips();
+		p.reperes = {{4000, "chapitre", "Accueil"}, {9000, "chapitre", "Trop proche"}, {30000, "chapitre", "Message"}, {60000, "chapitre", ""}};
+		const QString yt = youtubeChapters(p);
+		check(yt == "00:00 Accueil\n00:30 Message\n01:00 Chapitre 3\n", "chapitres YouTube : 0:00 d'abord, 10 s d'écart, titres");
+		p.reperes = {{0, "chapitre", "A"}, {20000, "chapitre", "B"}};
+		check(youtubeChapters(p).isEmpty(), "chapitres YouTube : rien sous 3 chapitres");
+		check(encoderCandidates("h265", false).first() == "libx265" && encoderCandidates("prores").first() == "prores_ks" &&
+			      codecExtension("prores") == "mov",
+		      "export : encodeurs H.265 et ProRes");
 	}
 	std::printf("%s : %d échec(s)\n", g_fail ? "ÉCHEC" : "TOUT EST BON", g_fail);
 	return g_fail ? 1 : 0;

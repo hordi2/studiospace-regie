@@ -6,6 +6,7 @@
 #include "editaudio.h"
 #include <cmath>
 #include <QDir>
+#include <QFileInfo>
 #include <QElapsedTimer>
 #include <cstdio>
 
@@ -205,6 +206,38 @@ int runSoundTest(const QString &dir, const QStringList &files)
 	p.mixer[kA1 + 1].gainDb = -4;
 	p.mixer[kA1 + 1].fx.low = 3;
 	p.save(dir + "/son.studiomontage");
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
+
+int runExportTest(const QString &dir, const QStringList &files)
+{
+	if (files.isEmpty())
+		return 1;
+	QDir().mkpath(dir);
+	Project p;
+	p.fps = 30;
+	p.setFormat("16:9", 720);
+	for (const QString &f : files) {
+		const QString id = p.importMedia(f);
+		if (!id.isEmpty())
+			p.addToTimeline(id, p.mediaById(id)->kind == Media::Audio ? kA1 : 0);
+	}
+	const qint64 d = p.duration();
+	p.reperes.push_back({0, "chapitre", "Accueil"});
+	p.reperes.push_back({d / 3, "chapitre", "Le message"});
+	p.reperes.push_back({d * 2 / 3, "chapitre", "La prière"});
+	printf("chapitres YouTube :\n%s", qPrintable(youtubeChapters(p)));
+	int bad = 0;
+	for (const QString codec : {"h264", "h265", "prores"}) {
+		ExportSettings s;
+		s.codec = codec;
+		s.path = QString("%1/test_%2.%3").arg(dir, codec, codecExtension(codec));
+		const ExportResult r = exportProject(p, s);
+		printf("%-7s %s  %s  %.1f s (%.1fx)  %lld Ko\n", qPrintable(codec), r.ok ? "ok" : qPrintable(r.error), qPrintable(r.encoder),
+		       r.seconds, r.realtime, (long long)(QFileInfo(s.path).size() / 1024));
+		bad += !r.ok;
+	}
 	printf(bad ? "ÉCHEC\n" : "OK\n");
 	return bad ? 1 : 0;
 }

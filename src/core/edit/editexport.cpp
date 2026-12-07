@@ -2,6 +2,8 @@
 #include "editaudio.h"
 #include "editrender.h"
 #include <QElapsedTimer>
+#include <algorithm>
+#include <cmath>
 #include <QFile>
 #include <condition_variable>
 #include <deque>
@@ -18,15 +20,67 @@ extern "C" {
 
 namespace edit {
 
-QStringList videoEncoderCandidates()
+QStringList encoderCandidates(const QString &codec, bool gpu)
 {
+	if (codec == "prores")
+		return {"prores_ks", "prores"};
+	const bool hevc = codec == "h265";
+	const QString v = hevc ? "hevc" : "h264";
+	QStringList hw, sw;
 #if defined(__APPLE__)
-	return {"h264_videotoolbox", "libx264", "h264"};
+	hw = {v + "_videotoolbox"};
 #elif defined(_WIN32)
-	return {"h264_nvenc", "h264_qsv", "h264_amf", "libx264", "h264_mf", "h264"};
+	hw = {v + "_nvenc", v + "_qsv", v + "_amf"};
 #else
-	return {"libx264", "h264_nvenc", "h264_vaapi", "h264"};
+	hw = {v + "_nvenc"};
 #endif
+	sw = {hevc ? QStringLiteral("libx265") : QStringLiteral("libx264")};
+#if defined(_WIN32)
+	sw << v + "_mf";
+#endif
+	if (!hevc)
+		sw << "h264";
+	return gpu ? hw + sw : sw + hw;
+}
+
+QStringList videoEncoderCandidates() { return encoderCandidates("h264", true); }
+
+QString codecExtension(const QString &codec) { return codec == "prores" ? QStringLiteral("mov") : QStringLiteral("mp4"); }
+
+QString youtubeChapters(const Project &p)
+{
+	QVector<Repere> ch;
+	for (const Repere &r : p.reperes)
+		if (r.kind == "chapitre")
+			ch.push_back(r);
+	std::sort(ch.begin(), ch.end(), [](const Repere &a, const Repere &b) { return a.ms < b.ms; });
+	// YouTube: the first at 0:00, each at least 10 s after the previous.
+	QVector<Repere> keep;
+	for (const Repere &r : ch) {
+		if (!keep.isEmpty() && r.ms - keep.last().ms < 10000)
+			continue;
+		keep.push_back(r);
+	}
+	if (keep.isEmpty())
+		return QString();
+	if (keep.first().ms > 0) {
+		if (keep.first().ms < 10000)
+			keep.first().ms = 0;
+		else
+			keep.prepend({0, "chapitre", QStringLiteral("Introduction")});
+	}
+	if (keep.size() < 3)
+		return QString();
+	const bool hours = p.duration() >= 3600000;
+	QStringList lines;
+	for (int i = 0; i < keep.size(); ++i) {
+		const qint64 s = keep[i].ms / 1000;
+		const QString t = hours ? QString("%1:%2:%3").arg(s / 3600).arg(s / 60 % 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'))
+					: QString("%1:%2").arg(s / 60, 2, 10, QChar('0')).arg(s % 60, 2, 10, QChar('0'));
+		const QString title = keep[i].title.trimmed().isEmpty() ? QStringLiteral("Chapitre %1").arg(i + 1) : keep[i].title.trimmed();
+		lines << t + " " + title;
+	}
+	return lines.join('\n') + '\n';
 }
 
 namespace {
@@ -71,10 +125,11 @@ struct Encoder {
 		}
 	}
 
-	bool openVideo(int w, int h, double fps, double mbps, QString *err)
+	bool openVideo(int w, int h, double fps, double mbps, const QString &codecId, bool gpu, QString *err)
 	{
 		const AVRational rate = av_d2q(fps, 100000);
-		for (const QString &name : videoEncoderCandidates()) {
+		const bool prores = codecId == "prores";
+		for (const QString &name : encoderCandidates(codecId, gpu)) {
 			const AVCodec *codec = avcodec_find_encoder_by_name(name.toUtf8().constData());
 			if (!codec)
 				continue;
@@ -85,17 +140,24 @@ struct Encoder {
 			c->framerate = rate;
 			c->gop_size = int(fps * 2);
 			c->max_b_frames = 2;
-			c->pix_fmt = AV_PIX_FMT_YUV420P;
-			if (codec->pix_fmts) {
+			c->pix_fmt = prores ? AV_PIX_FMT_YUV422P10LE : AV_PIX_FMT_YUV420P;
+			if (!prores && codec->pix_fmts) {
 				bool has420 = false;
 				for (const AVPixelFormat *f = codec->pix_fmts; *f != AV_PIX_FMT_NONE; ++f)
 					has420 |= *f == AV_PIX_FMT_YUV420P;
 				if (!has420)
 					c->pix_fmt = codec->pix_fmts[0];
 			}
-			c->bit_rate = int64_t(mbps * 1e6);
-			c->rc_max_rate = int64_t(mbps * 1.5e6);
-			c->rc_buffer_size = int(mbps * 2e6);
+			if (prores) {
+				c->max_b_frames = 0;
+				c->gop_size = 0;
+			} else {
+				// H.265 gives the same picture for about 60 % of the bits.
+				const double m = codecId == "h265" ? mbps * 0.6 : mbps;
+				c->bit_rate = int64_t(m * 1e6);
+				c->rc_max_rate = int64_t(m * 1.5e6);
+				c->rc_buffer_size = int(m * 2e6);
+			}
 			c->color_primaries = AVCOL_PRI_BT709;
 			c->color_trc = AVCOL_TRC_BT709;
 			c->colorspace = AVCOL_SPC_BT709;
@@ -107,11 +169,19 @@ struct Encoder {
 			if (name == "libx264") {
 				av_dict_set(&opts, "preset", "veryfast", 0);
 				av_dict_set(&opts, "profile", "high", 0);
-			} else if (name == "h264_nvenc") {
+			} else if (name == "libx265") {
+				av_dict_set(&opts, "preset", "fast", 0);
+				av_dict_set(&opts, "x265-params", "log-level=error", 0);
+			} else if (name.endsWith("_nvenc")) {
 				av_dict_set(&opts, "preset", "p5", 0);
-			} else if (name == "h264_videotoolbox") {
+			} else if (name.endsWith("_videotoolbox")) {
 				av_dict_set(&opts, "allow_sw", "1", 0);
+			} else if (name == "prores_ks") {
+				av_dict_set(&opts, "profile", "3", 0); // 422 HQ
+				av_dict_set(&opts, "vendor", "apl0", 0);
 			}
+			if (codecId == "h265")
+				c->codec_tag = MKTAG('h', 'v', 'c', '1'); // plays on Apple devices
 			const int r = avcodec_open2(c, codec, &opts);
 			av_dict_free(&opts);
 			if (r < 0) {
@@ -124,7 +194,7 @@ struct Encoder {
 		}
 		if (!venc) {
 			if (err)
-				*err = QStringLiteral("no H.264 encoder");
+				*err = QStringLiteral("no %1 encoder").arg(codecId);
 			return false;
 		}
 		vst = avformat_new_stream(fmt, nullptr);
@@ -142,9 +212,9 @@ struct Encoder {
 		return sws != nullptr;
 	}
 
-	bool openAudio(QString *err)
+	bool openAudio(bool pcm, QString *err)
 	{
-		const AVCodec *codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
+		const AVCodec *codec = avcodec_find_encoder(pcm ? AV_CODEC_ID_PCM_S16LE : AV_CODEC_ID_AAC);
 		if (!codec) {
 			if (err)
 				*err = QStringLiteral("no AAC encoder");
@@ -154,8 +224,9 @@ struct Encoder {
 		aenc->sample_rate = 48000;
 		AVChannelLayout stereo = AV_CHANNEL_LAYOUT_STEREO;
 		av_channel_layout_copy(&aenc->ch_layout, &stereo);
-		aenc->sample_fmt = AV_SAMPLE_FMT_FLTP;
-		aenc->bit_rate = 192000;
+		aenc->sample_fmt = pcm ? AV_SAMPLE_FMT_S16 : AV_SAMPLE_FMT_FLTP;
+		if (!pcm)
+			aenc->bit_rate = 192000;
 		aenc->time_base = {1, 48000};
 		if (fmt->oformat->flags & AVFMT_GLOBALHEADER)
 			aenc->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
@@ -168,7 +239,7 @@ struct Encoder {
 		ast->time_base = aenc->time_base;
 		avcodec_parameters_from_context(ast->codecpar, aenc);
 		aframe = av_frame_alloc();
-		aframe->format = AV_SAMPLE_FMT_FLTP;
+		aframe->format = aenc->sample_fmt;
 		aframe->nb_samples = aenc->frame_size > 0 ? aenc->frame_size : 1024;
 		aframe->sample_rate = 48000;
 		av_channel_layout_copy(&aframe->ch_layout, &stereo);
@@ -191,11 +262,17 @@ struct Encoder {
 	bool writeAudio(const float *interleaved)
 	{
 		av_frame_make_writable(aframe);
-		float *l = reinterpret_cast<float *>(aframe->data[0]);
-		float *r = reinterpret_cast<float *>(aframe->data[1]);
-		for (int i = 0; i < aframe->nb_samples; ++i) {
-			l[i] = interleaved[i * 2];
-			r[i] = interleaved[i * 2 + 1];
+		if (aframe->format == AV_SAMPLE_FMT_S16) {
+			auto *d = reinterpret_cast<int16_t *>(aframe->data[0]);
+			for (int i = 0; i < aframe->nb_samples * 2; ++i)
+				d[i] = int16_t(std::lround(std::clamp(interleaved[i], -1.f, 1.f) * 32767));
+		} else {
+			float *l = reinterpret_cast<float *>(aframe->data[0]);
+			float *r = reinterpret_cast<float *>(aframe->data[1]);
+			for (int i = 0; i < aframe->nb_samples; ++i) {
+				l[i] = interleaved[i * 2];
+				r[i] = interleaved[i * 2 + 1];
+			}
 		}
 		aframe->pts = apts;
 		apts += aframe->nb_samples;
@@ -234,12 +311,31 @@ ExportResult exportProject(const Project &source, const ExportSettings &s, const
 
 	Encoder enc;
 	const QByteArray path = s.path.toUtf8();
-	if (avformat_alloc_output_context2(&enc.fmt, nullptr, "mp4", path.constData()) < 0 || !enc.fmt) {
+	const bool prores = s.codec == "prores";
+	if (avformat_alloc_output_context2(&enc.fmt, nullptr, prores ? "mov" : "mp4", path.constData()) < 0 || !enc.fmt) {
 		res.error = QStringLiteral("cannot create file");
 		return res;
 	}
-	if (!enc.openVideo(w, h, fps, mbps, &res.error) || !enc.openAudio(&res.error))
+	if (!enc.openVideo(w, h, fps, mbps, s.codec, s.gpu, &res.error) || !enc.openAudio(prores, &res.error))
 		return res;
+	// Chapters (players and YouTube read them from the file).
+	if (s.chapters) {
+		QVector<Repere> ch;
+		for (const Repere &r : p.reperes)
+			if (r.kind == "chapitre" && r.ms >= from && r.ms < to)
+				ch.push_back(r);
+		std::sort(ch.begin(), ch.end(), [](const Repere &a, const Repere &b) { return a.ms < b.ms; });
+		for (int i = 0; i < ch.size(); ++i) {
+			AVChapter *c = static_cast<AVChapter *>(av_mallocz(sizeof(AVChapter)));
+			c->id = i + 1;
+			c->time_base = {1, 1000};
+			c->start = ch[i].ms - from;
+			c->end = (i + 1 < ch.size() ? ch[i + 1].ms : to) - from;
+			const QString title = ch[i].title.isEmpty() ? QStringLiteral("Chapitre %1").arg(i + 1) : ch[i].title;
+			av_dict_set(&c->metadata, "title", title.toUtf8().constData(), 0);
+			av_dynarray_add(&enc.fmt->chapters, reinterpret_cast<int *>(&enc.fmt->nb_chapters), c);
+		}
+	}
 	res.encoder = enc.encoderName;
 	enc.pkt = av_packet_alloc();
 	if (avio_open(&enc.fmt->pb, path.constData(), AVIO_FLAG_WRITE) < 0) {

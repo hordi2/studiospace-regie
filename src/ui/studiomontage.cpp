@@ -51,6 +51,7 @@
 #include <QRegularExpression>
 #include <QLinearGradient>
 #include <functional>
+#include <QPlainTextEdit>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSlider>
@@ -715,7 +716,28 @@ StudioMontage::StudioMontage(QWidget *parent, const QString &projectFile) : QDia
 		l->addWidget(m_cancelBtn);
 		auto *open = pill(T("Ouvrir le dossier des exports"));
 		l->addWidget(open);
+		l->addWidget(section(T("File d'attente")));
+		l->addWidget(hint(T("Prépare plusieurs versions (16:9 YouTube, 9:16 Reels, une autre timeline…) puis lance-les d'un coup, par exemple la nuit.")));
+		m_queueList = new QListWidget;
+		m_queueList->setMinimumHeight(150);
+		l->addWidget(m_queueList);
+		auto *qr = new QHBoxLayout;
+		auto *addQ = pill(T("＋ Ajouter cette version"));
+		auto *runQ = pill(T("Lancer la file"), "autoButton");
+		qr->addWidget(addQ, 1);
+		qr->addWidget(runQ, 1);
+		l->addLayout(qr);
+		auto *clearQ = pill(T("Vider la file"));
+		l->addWidget(clearQ);
 		l->addStretch();
+		connect(addQ, &QPushButton::clicked, this, &StudioMontage::queueExport);
+		connect(runQ, &QPushButton::clicked, this, [this] { runJobs(true); });
+		connect(clearQ, &QPushButton::clicked, this, [this] {
+			if (m_exporting)
+				return;
+			m_queue.clear();
+			m_queueList->clear();
+		});
 		connect(m_exportBtn, &QPushButton::clicked, this, &StudioMontage::startExport);
 		connect(m_cancelBtn, &QPushButton::clicked, this, [this] { m_cancel = true; });
 		connect(open, &QPushButton::clicked, this, [] {
@@ -2303,7 +2325,15 @@ QWidget *StudioMontage::buildExportPage()
 	f->addRow(T("Images par seconde"), m_fps);
 	m_outName = new QLineEdit;
 	f->addRow(T("Nom du fichier"), m_outName);
+	m_codec = new QComboBox;
+	m_codec->addItem(T("H.264 · lu partout"), "h264");
+	m_codec->addItem(T("H.265 · même image, fichier plus léger"), "h265");
+	m_codec->addItem(T("ProRes 422 HQ · pour retoucher ailleurs"), "prores");
+	f->addRow(T("Fichier"), m_codec);
 	l->addLayout(f);
+	m_gpu = new QCheckBox(T("Utiliser la carte graphique (plus rapide)"));
+	m_gpu->setChecked(true);
+	l->addWidget(m_gpu);
 	l->addWidget(section(T("Sous-titres")));
 	m_burn = new QCheckBox(T("Incruster les sous-titres dans l'image"));
 	l->addWidget(m_burn);
@@ -2313,6 +2343,19 @@ QWidget *StudioMontage::buildExportPage()
 	l->addWidget(m_subStyle);
 	auto *srt = pill(T("Importer des sous-titres (.srt)…"));
 	l->addWidget(srt);
+	l->addWidget(section(T("Chapitres YouTube")));
+	l->addWidget(hint(T("Faits avec les repères « chapitre » (posés en direct ou sur la timeline). Ils sont aussi écrits dans le fichier.")));
+	m_chapters = new QPlainTextEdit;
+	m_chapters->setReadOnly(true);
+	m_chapters->setFixedHeight(110);
+	m_chapters->setStyleSheet("QPlainTextEdit { background: #0b1030; color: #E6EBFF; border: 1px solid #22306e; border-radius: 8px; padding: 6px; }");
+	l->addWidget(m_chapters);
+	auto *copyCh = pill(T("Copier pour la description YouTube"));
+	l->addWidget(copyCh);
+	connect(copyCh, &QPushButton::clicked, this, [this] {
+		QGuiApplication::clipboard()->setText(m_chapters->toPlainText());
+		m_exportInfo->setText(T("Chapitres copiés : colle-les dans la description de la vidéo."));
+	});
 	l->addStretch();
 
 	auto applySettings = [this] {
@@ -2341,7 +2384,7 @@ QWidget *StudioMontage::buildExportPage()
 		m_p.burnSubtitles = true;
 		changed(false);
 	});
-	return w;
+	return scrollWrap(w);
 }
 
 // --- Behaviour -----------------------------------------------------------------------------------
@@ -2374,6 +2417,7 @@ void StudioMontage::showPage(int page)
 		m_subStyle->setCurrentIndex(std::max(0, m_subStyle->findData(m_p.subtitleStyle)));
 		if (m_outName->text().isEmpty())
 			m_outName->setText(m_p.name.isEmpty() ? T("Mon film") : m_p.name);
+		refreshChapters();
 		m_syncing = false;
 		m_exportInfo->setText(T("%1 × %2 · %3 i/s · %4 · %5 sous-titres")
 					      .arg(m_p.width)
@@ -3274,57 +3318,144 @@ void StudioMontage::autoSave()
 	}
 }
 
-void StudioMontage::startExport()
+QString StudioMontage::exportPath(const Project &p, const QString &codec) const
 {
-	if (m_exporting || m_p.clips.isEmpty())
-		return;
-	stopPlay();
 	const QString dir = QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + "/StudioSpace";
 	QDir().mkpath(dir);
 	QString name = m_outName->text().trimmed();
 	if (name.isEmpty())
 		name = T("Mon film");
+	if (p.timelineId != "t1")
+		name += "_" + p.timelineName;
 	name.replace(QRegularExpression(R"([\\/:*?"<>|])"), "_");
-	const QString path = QString("%1/%2_%3_%4p.mp4").arg(dir, name, QString(m_p.format).replace(':', 'x')).arg(std::min(m_p.width, m_p.height));
+	QString path = QString("%1/%2_%3_%4p%5.%6")
+			       .arg(dir, name, QString(p.format).replace(':', 'x'))
+			       .arg(std::min(p.width, p.height))
+			       .arg(codec == "h264" ? QString() : "_" + codec, codecExtension(codec));
+	return path;
+}
+
+void StudioMontage::refreshChapters()
+{
+	if (!m_chapters)
+		return;
+	const QString yt = youtubeChapters(m_p);
+	int n = 0;
+	for (const Repere &r : m_p.reperes)
+		n += r.kind == "chapitre";
+	m_chapters->setPlainText(!yt.isEmpty() ? yt
+				 : n == 0 ? T("Pas encore de repère « chapitre ». Pose-en avec Repères ▾ sur la timeline.")
+					  : T("YouTube demande au moins 3 chapitres espacés de 10 s ou plus (il y en a %1).").arg(n));
+}
+
+void StudioMontage::queueExport()
+{
+	if (m_p.clips.isEmpty())
+		return;
+	ExportJob j;
+	j.project = m_p;
+	j.codec = m_codec->currentData().toString();
+	j.gpu = m_gpu->isChecked();
+	j.path = exportPath(m_p, j.codec);
+	j.label = QString("%1 · %2 · %3p · %4").arg(m_p.timelineName, m_p.format).arg(std::min(m_p.width, m_p.height)).arg(m_codec->currentText().section(QStringLiteral(" · "), 0, 0));
+	m_queue.push_back(j);
+	m_queueList->addItem(QStringLiteral("○  ") + j.label);
+}
+
+void StudioMontage::startExport()
+{
+	if (m_exporting || m_p.clips.isEmpty())
+		return;
+	runJobs(false);
+}
+
+void StudioMontage::runJobs(bool wholeQueue)
+{
+	if (m_exporting)
+		return;
+	QVector<ExportJob> jobs;
+	if (wholeQueue) {
+		jobs = m_queue;
+	} else {
+		ExportJob j;
+		j.project = m_p;
+		j.codec = m_codec->currentData().toString();
+		j.gpu = m_gpu->isChecked();
+		j.path = exportPath(m_p, j.codec);
+		jobs.push_back(j);
+	}
+	if (jobs.isEmpty())
+		return;
+	stopPlay();
 	m_exporting = true;
 	m_cancel = false;
 	m_exportBtn->setEnabled(false);
 	m_cancelBtn->setEnabled(true);
 	m_progress->setValue(0);
 	m_exportInfo->setText(T("Export en cours…"));
-	const Project snapshotP = m_p;
-	auto *timer = new QElapsedTimer;
-	timer->start();
-	std::thread([this, snapshotP, path, timer] {
-		ExportSettings s;
-		s.path = path;
-		const ExportResult r = exportProject(snapshotP, s, [this, timer, &snapshotP](double f) {
-			QMetaObject::invokeMethod(this, [this, f, timer, d = snapshotP.duration()] {
-				m_progress->setValue(int(f * 1000));
-				const double el = timer->elapsed() / 1000.0;
-				const double speed = el > 0 ? f * d / 1000.0 / el : 0;
-				const double left = f > 0.01 ? el * (1 - f) / f : 0;
-				m_exportInfo->setText(T("Export : %1 % · %2× le temps réel · encore %3 s")
-							      .arg(int(f * 100))
-							      .arg(speed, 0, 'f', 1)
-							      .arg(int(left)));
+	std::thread([this, jobs, wholeQueue] {
+		QStringList done;
+		QString lastError;
+		for (int k = 0; k < jobs.size() && !m_cancel; ++k) {
+			const ExportJob &job = jobs[k];
+			if (wholeQueue)
+				QMetaObject::invokeMethod(this, [this, k] {
+					if (QListWidgetItem *it = m_queueList->item(k))
+						it->setText(QStringLiteral("◐  ") + it->text().mid(3));
+				});
+			ExportSettings s;
+			s.path = job.path;
+			s.codec = job.codec;
+			s.gpu = job.gpu;
+			QElapsedTimer timer;
+			timer.start();
+			const qint64 d = job.project.duration();
+			const int total = int(jobs.size());
+			const ExportResult r = exportProject(job.project, s, [this, &timer, d, k, total](double f) {
+				const double el = timer.elapsed() / 1000.0;
+				QMetaObject::invokeMethod(this, [this, f, el, d, k, total] {
+					m_progress->setValue(int((k + f) / total * 1000));
+					const double speed = el > 0 ? f * d / 1000.0 / el : 0;
+					const double left = f > 0.01 ? el * (1 - f) / f : 0;
+					QString t = T("Export : %1 % · %2× le temps réel · encore %3 s").arg(int(f * 100)).arg(speed, 0, 'f', 1).arg(int(left));
+					if (total > 1)
+						t = T("Version %1 sur %2 · ").arg(k + 1).arg(total) + t;
+					m_exportInfo->setText(t);
+				});
+				return !m_cancel.load();
 			});
-			return !m_cancel.load();
-		});
-		QMetaObject::invokeMethod(this, [this, r, path, timer] {
-			delete timer;
+			// YouTube chapters next to the film.
+			const QString yt = youtubeChapters(job.project);
+			if (r.ok && !yt.isEmpty()) {
+				QFile f(QFileInfo(job.path).absolutePath() + "/" + QFileInfo(job.path).completeBaseName() + "_chapitres_youtube.txt");
+				if (f.open(QIODevice::WriteOnly | QIODevice::Text))
+					f.write(yt.toUtf8());
+			}
+			if (r.ok)
+				done << T("%1 (%2 s, %3, %4)").arg(QFileInfo(job.path).fileName().toHtmlEscaped()).arg(r.seconds, 0, 'f', 0).arg(r.encoder)
+						.arg(r.loudness < 0 && r.loudness > -60 ? QString("%1 LUFS").arg(r.loudness, 0, 'f', 1) : T("son tel quel"));
+			else
+				lastError = r.error;
+			if (wholeQueue)
+				QMetaObject::invokeMethod(this, [this, k, ok = r.ok] {
+					if (QListWidgetItem *it = m_queueList->item(k))
+						it->setText((ok ? QStringLiteral("✓  ") : QStringLiteral("✕  ")) + it->text().mid(3));
+				});
+			if (!r.ok)
+				break;
+		}
+		QMetaObject::invokeMethod(this, [this, done, lastError, wholeQueue] {
 			m_exporting = false;
 			m_exportBtn->setEnabled(true);
 			m_cancelBtn->setEnabled(false);
-			if (r.ok) {
+			if (lastError.isEmpty() && !m_cancel) {
 				m_progress->setValue(1000);
-				m_exportInfo->setText(T("Terminé en %1 s (%2× le temps réel, encodeur %3).<br>%4")
-							      .arg(r.seconds, 0, 'f', 0)
-							      .arg(r.realtime, 0, 'f', 1)
-							      .arg(r.encoder, path.toHtmlEscaped()));
+				m_exportInfo->setText(T("Terminé :") + "<br>" + done.join("<br>"));
+				if (wholeQueue)
+					m_queue.clear();
 			} else {
 				m_progress->setValue(0);
-				m_exportInfo->setText(r.error == "cancelled" ? T("Export annulé.") : T("L'export a échoué : %1").arg(r.error));
+				m_exportInfo->setText(lastError == "cancelled" || m_cancel ? T("Export annulé.") : T("L'export a échoué : %1").arg(lastError));
 			}
 		});
 	}).detach();
@@ -4029,6 +4160,35 @@ int StudioMontage::captureTour(const QString &dir)
 		m_compare->setCurrentIndex(m_compare->findData(3));
 		wait(2500);
 		grab().save(dir + "/3e_masque.png");
+	}
+	// Export queue: three versions waiting, YouTube chapters ready.
+	{
+		const qint64 d = m_p.duration();
+		int ch = 0;
+		for (const Repere &r : std::as_const(m_p.reperes))
+			ch += r.kind == "chapitre";
+		if (ch < 3 && d > 30000) {
+			m_p.reperes.push_back({0, "chapitre", T("Accueil et louange")});
+			m_p.reperes.push_back({d / 3, "chapitre", T("Le message")});
+			m_p.reperes.push_back({d * 2 / 3, "chapitre", T("Prière et annonces")});
+		}
+		m_pages->button(4)->setChecked(true);
+		showPage(4);
+		const QString fmt0 = m_p.format;
+		const int side0 = std::min(m_p.width, m_p.height);
+		m_codec->setCurrentIndex(0);
+		queueExport();
+		m_p.setFormat("9:16", 1080);
+		queueExport();
+		m_p.setFormat(fmt0, side0);
+		m_codec->setCurrentIndex(2);
+		queueExport();
+		m_codec->setCurrentIndex(1);
+		if (m_queueList->count() > 0)
+			m_queueList->item(0)->setText(QStringLiteral("✓  ") + m_queueList->item(0)->text().mid(3));
+		showPage(4);
+		wait(1500);
+		grab().save(dir + "/5b_file_attente.png");
 	}
 	// A ★ moment opened as its own sequence (vertical, for Reels).
 	for (int i = 0; i < m_p.reperes.size(); ++i)
