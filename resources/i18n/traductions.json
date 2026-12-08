@@ -6046,5 +6046,13 @@
  "Continuer": {
   "en": "Continue",
   "es": "Continuar"
+ },
+ "Scannez le QR code avec un téléphone ou une tablette branchés sur le même Wi-Fi que la régie : images des caméras, switch, son de chaque micro, caméras PTZ, habillage, enregistrement et direct, au bout des doigts.": {
+  "en": "Scan the QR code with a phone or tablet on the same Wi-Fi as the control room: camera pictures, switching, each mic's sound, PTZ cameras, graphics, recording and going live, at your fingertips.",
+  "es": "Escanee el código QR con un teléfono o tableta en la misma Wi-Fi que la régie: imágenes de las cámaras, conmutación, sonido de cada micro, cámaras PTZ, gráficos, grabación y directo, al alcance de la mano."
+ },
+ "   (couper / remettre le micro 1)": {
+  "en": "   (mute / unmute mic 1)",
+  "es": "   (silenciar / activar el micro 1)"
  }
 }

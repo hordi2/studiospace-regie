@@ -436,6 +436,8 @@ int main(int argc, char **argv)
 	} else if (cli.isSet(remoteTest)) {
 		appsettings::set("telecommande/code", "0000"); // the test needs a known code
 		Remote remote(studio, habillage, broadcaster);
+		remote.setEngine(&engine);
+		remote.setMixer(mixer);
 		QString why;
 		if (!remote.setEnabled(true, &why)) {
 			fprintf(stderr, "télécommande : %s\n", qPrintable(why));

@@ -461,6 +461,8 @@ QWidget *RegieWindow::buildTopBar()
 	h->addWidget(undoBtn);
 	h->addWidget(redoBtn);
 	m_remote = new Remote(m_studio, m_habillage, m_broadcaster, this);
+	m_remote->setEngine(m_engine);
+	m_remote->setMixer(m_mixer);
 	auto *remote = new QPushButton(T("Télécommande"));
 	remote->setObjectName("topChip");
 	remote->setCursor(Qt::PointingHandCursor);
@@ -1198,7 +1200,8 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 	};
 	v->addWidget(label(T("Télécommande"), "h1"));
 	v->addWidget(label(T("Scannez le QR code avec un téléphone ou une tablette branchés sur le même Wi-Fi que la "
-			     "régie : plans, CUT, AUTO, habillage et enregistrement au bout des doigts."),
+			     "régie : images des caméras, switch, son de chaque micro, caméras PTZ, habillage, "
+			     "enregistrement et direct, au bout des doigts."),
 			   "muted"));
 	auto *on = new QCheckBox(T("Activer la télécommande sur le réseau local"));
 	on->setChecked(m_remote->enabled());
@@ -1245,7 +1248,9 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 		const QString k = "?pin=" + m_remote->pin();
 		api->setText(base + "cut" + k + "\n" + base + "auto" + k + "\n" + base + "plan/1" + k + T("   (plan 1 à l'antenne)") +
 			     "\n" + base + "apercu/2" + k + "\n" + base + "graphique/1" + k + T("   (afficher / retirer)") + "\n" +
-			     base + "enregistrer" + k + "\n" + base + "marqueur" + k);
+			     base + "enregistrer" + k + "\n" + base + "marqueur" + k + "\n" + base + "son/1/muet" + k +
+			     T("   (couper / remettre le micro 1)") + "\n" + base + "son/1/volume/-6" + k + "\n" + base +
+			     "direct/demarrer" + k + "\n" + base + "direct/arreter" + k + "\n" + base + "ptz/1/position/2" + k);
 	};
 	refresh();
 	connect(on, &QCheckBox::toggled, &dlg, [this, on, refresh, &dlg](bool c) {

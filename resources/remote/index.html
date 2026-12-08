@@ -2,96 +2,388 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0A0E28">
-<title>StudioSpace · Télécommande</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070B24">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>StudioSpace · Régie de poche</title>
 <style>
-  :root { --night:#0A0E28; --blue:#1B5BFF; --red:#FF3B4E; --green:#18C37E; --muted:#8A95C9; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html { background:var(--night); }
-  body { margin:0; min-height:100vh; color:#fff; font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-         background:radial-gradient(140% 900px at 10% 0%, #1A2E7A 0%, var(--night) 70%) no-repeat var(--night); padding:16px 14px 40px; }
-  header { display:flex; align-items:center; justify-content:space-between; margin-bottom:14px; }
-  h1 { font-family:"Sora",system-ui,sans-serif; font-weight:300; font-size:20px; margin:0; }
-  .pill { border-radius:999px; padding:4px 12px; font-size:11px; font-weight:700; letter-spacing:1.5px; background:rgba(255,255,255,.08); color:var(--muted); }
-  .pill.live { background:var(--red); color:#fff; }
-  h2 { font-size:11px; letter-spacing:2px; color:#7EA6FF; font-weight:700; margin:22px 2px 10px; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; }
-  button { font:inherit; color:#fff; border:0; border-radius:16px; padding:14px 10px; background:rgba(255,255,255,.07);
-           border:1px solid rgba(126,166,255,.18); cursor:pointer; text-align:left; transition:transform .08s; }
-  button:active { transform:scale(.97); }
-  .shot b { display:block; font-family:"Sora",sans-serif; font-weight:600; font-size:14px; }
-  .shot span { font-size:11px; color:var(--muted); }
-  .shot.pvw { border-color:var(--green); box-shadow:inset 0 0 0 2px var(--green); }
-  .shot.pgm { background:linear-gradient(135deg,#D9283A,var(--red)); border-color:transparent; }
-  .shot.pgm span { color:#FFD6DA; }
-  .big { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; }
-  .big button { text-align:center; font-family:"Sora",sans-serif; font-weight:700; font-size:18px; padding:20px; letter-spacing:2px; }
-  .cut { background:linear-gradient(135deg,#D9283A,var(--red)); border:0; }
-  .auto { background:linear-gradient(135deg,#1240C8,var(--blue)); border:0; }
-  .gfx { display:flex; justify-content:space-between; align-items:center; gap:8px; width:100%; margin-bottom:8px; }
+  :root { --night:#070B24; --card:#0F1640; --line:rgba(126,166,255,.16); --blue:#1A5BFF; --sky:#7EA6FF; --red:#FF3B4E;
+          --green:#18C37E; --muted:#8A95C9; --safe-b:env(safe-area-inset-bottom, 0px); }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
+  html, body { background:var(--night); }
+  body { margin:0; min-height:100vh; color:#fff; font-family:"DM Sans",system-ui,-apple-system,"Segoe UI",sans-serif; }
+  h1, h2, .sora { font-family:"Sora",system-ui,sans-serif; }
+  button { font:inherit; color:#fff; border:1px solid var(--line); background:var(--card); border-radius:16px; cursor:pointer;
+           transition:transform .08s, background .15s; }
+  button:active { transform:scale(.96); }
+
+  /* top bar */
+  header { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:10px; padding:12px 14px;
+           background:rgba(7,11,36,.92); backdrop-filter:blur(10px); border-bottom:1px solid var(--line); }
+  header h1 { font-weight:300; font-size:17px; margin:0; flex:1; white-space:nowrap; }
+  header h1 b { font-weight:700; }
+  .pill { border-radius:999px; padding:5px 11px; font-size:11px; font-weight:700; letter-spacing:1.2px; background:rgba(255,255,255,.08);
+          color:var(--muted); white-space:nowrap; }
+  .pill.red { background:var(--red); color:#fff; }
+  .pill.dot::before { content:"●"; margin-right:5px; }
+  .pill.off { opacity:.45; }
+
+  main { padding:12px 14px calc(96px + var(--safe-b)); max-width:1400px; margin:0 auto; }
+  section.tab { display:none; }
+  section.tab.on { display:block; }
+  h2 { font-size:11px; letter-spacing:2px; color:var(--sky); font-weight:700; margin:20px 2px 10px; }
+
+  /* programme */
+  .pgm { position:relative; border-radius:18px; overflow:hidden; aspect-ratio:16/9; background:#000; border:2px solid var(--red); }
+  .pgm img { width:100%; height:100%; object-fit:cover; display:block; }
+  .pgm .tag { position:absolute; left:10px; top:10px; }
+  /* shots */
+  .shots { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+  .shot { padding:0; overflow:hidden; text-align:left; position:relative; border-width:2px; }
+  .shot .pic { aspect-ratio:16/9; background:#05081C center/cover no-repeat; }
+  .shot .cap { display:flex; align-items:center; gap:8px; padding:8px 10px; }
+  .shot .n { font-family:"Sora",sans-serif; font-weight:700; font-size:12px; width:22px; height:22px; border-radius:7px;
+             display:grid; place-items:center; background:rgba(255,255,255,.1); flex:none; }
+  .shot b { font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .shot.pvw { border-color:var(--green); }
+  .shot.pvw .n { background:var(--green); color:#04210F; }
+  .shot.pgmon { border-color:var(--red); }
+  .shot.pgmon .n { background:var(--red); }
+  .shot .badge { position:absolute; right:8px; top:8px; font-size:10px; font-weight:700; letter-spacing:1px; border-radius:999px; padding:3px 8px; }
+  .shot.pgmon .badge { background:var(--red); }
+  .shot.pvw .badge { background:var(--green); color:#04210F; }
+  .take { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:12px; position:sticky; bottom:calc(74px + var(--safe-b)); z-index:4;
+          padding:8px 0; background:linear-gradient(transparent, var(--night) 30%); }
+  .take button { font-family:"Sora",sans-serif; font-weight:700; font-size:19px; letter-spacing:2px; padding:20px 10px; border:0; }
+  .b-red { background:var(--red); }
+  .b-blue { background:var(--blue); }
+  .hint { color:var(--muted); font-size:12px; margin:8px 2px 0; }
+
+  /* sound */
+  .strips { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+  .strip { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px; }
+  .strip .top { display:flex; flex-direction:column; gap:1px; min-width:0; }
+  .strip b { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .strip small { color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .meter { height:8px; border-radius:6px; background:rgba(255,255,255,.07); overflow:hidden; margin:10px 0 8px; }
+  .meter i { display:block; height:100%; width:0; border-radius:6px; background:linear-gradient(90deg,#18C37E 0%,#18C37E 55%,#F5D90A 100%);
+             transition:width .12s linear; }
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:34px; background:transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height:6px; border-radius:6px; background:rgba(126,166,255,.25); }
+  input[type=range]::-moz-range-track { height:6px; border-radius:6px; background:rgba(126,166,255,.25); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; margin-top:-10px; border-radius:50%; background:#fff;
+             box-shadow:0 2px 8px rgba(0,0,0,.4); }
+  input[type=range]::-moz-range-thumb { width:26px; height:26px; border-radius:50%; background:#fff; border:0; }
+  .strip .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+  .strip .db { font-family:"Sora",sans-serif; font-size:13px; color:var(--sky); }
+  .mute { padding:7px 12px; font-size:12px; font-weight:700; border-radius:999px; }
+  .mute.on { background:var(--red); border-color:transparent; }
+  .strip.muted .meter i { opacity:.25; }
+  .master { display:flex; align-items:center; gap:12px; background:var(--card); border:1px solid var(--line); border-radius:16px; padding:12px 14px; }
+  .master .meter { flex:1; margin:0; height:12px; }
+
+  /* cameras */
+  .pad { display:grid; grid-template-columns:repeat(3,64px); grid-template-rows:repeat(3,64px); gap:8px; justify-content:center; margin:6px 0 14px; }
+  .pad button { font-size:22px; }
+  .pad .c { background:transparent; border-style:dashed; font-size:12px; color:var(--muted); }
+  .camsel { display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; }
+  .camsel button { padding:9px 14px; border-radius:999px; white-space:nowrap; font-size:13px; }
+  .camsel button.on { background:var(--blue); border-color:transparent; }
+  .zoom { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .zoom button, .presets button { padding:14px; font-weight:700; }
+  .presets { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .empty { color:var(--muted); background:var(--card); border:1px dashed var(--line); border-radius:16px; padding:18px; font-size:14px; line-height:1.5; }
+
+  /* graphics */
+  .gfx { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; margin-bottom:8px; padding:13px 14px; text-align:left; }
   .gfx small { display:block; color:var(--muted); font-size:10px; letter-spacing:1.5px; text-transform:uppercase; }
-  .gfx em { font-style:normal; font-size:11px; font-weight:700; border-radius:999px; padding:4px 10px; border:1px solid rgba(126,166,255,.45); white-space:nowrap; }
-  .gfx.on { background:linear-gradient(135deg,#132A78,#1B4BD8); }
+  .gfx em { font-style:normal; font-size:11px; font-weight:700; border-radius:999px; padding:5px 10px; border:1px solid rgba(126,166,255,.45); white-space:nowrap; }
+  .gfx.on { background:var(--blue); border-color:transparent; }
   .gfx.on em { background:#fff; color:var(--night); border-color:#fff; }
-  .row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; }
-  .row button { text-align:center; font-size:13px; }
-  .rec.on { background:var(--red); border-color:transparent; }
-  #pin { display:none; text-align:center; margin-top:30vh; }
-  #pin input { font-size:28px; width:160px; text-align:center; border-radius:14px; border:1px solid rgba(126,166,255,.4);
-               background:rgba(255,255,255,.06); color:#fff; padding:10px; letter-spacing:8px; }
-  #err { color:#FFB3BB; font-size:13px; min-height:18px; margin-top:10px; }
+  .three { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .three button { padding:14px 6px; font-size:13px; font-weight:600; text-align:center; }
+
+  /* live */
+  .bigact { width:100%; padding:22px; font-family:"Sora",sans-serif; font-weight:700; font-size:18px; letter-spacing:1px; border:0; margin-bottom:10px; }
+  .bigact.on { background:#fff; color:var(--red); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; color:var(--muted); font-size:13px; line-height:1.5; }
+
+  /* bottom nav */
+  nav { position:fixed; left:0; right:0; bottom:0; z-index:6; display:grid; grid-template-columns:repeat(5,1fr);
+        background:rgba(7,11,36,.96); border-top:1px solid var(--line); padding:6px 6px calc(6px + var(--safe-b)); backdrop-filter:blur(10px); }
+  nav button { border:0; background:transparent; border-radius:12px; padding:8px 2px 6px; color:var(--muted); font-size:11px; font-weight:600; }
+  nav button span { display:block; font-size:20px; line-height:24px; }
+  nav button.on { color:#fff; background:rgba(26,91,255,.22); }
+
+  /* confirm */
+  #sheet { position:fixed; inset:0; z-index:9; background:rgba(3,5,18,.7); display:none; align-items:flex-end; justify-content:center; }
+  #sheet .box { width:100%; max-width:520px; background:#0C1238; border-radius:22px 22px 0 0; padding:22px 18px calc(22px + var(--safe-b)); border-top:1px solid var(--line); }
+  #sheet h3 { font-family:"Sora",sans-serif; font-weight:600; margin:0 0 6px; font-size:19px; }
+  #sheet p { color:var(--muted); margin:0 0 16px; font-size:14px; }
+  #sheet .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  #sheet .two button { padding:16px; font-weight:700; }
+  #toast { position:fixed; left:50%; bottom:calc(90px + var(--safe-b)); transform:translateX(-50%); background:#FFE3E6; color:#5A0812;
+           border-radius:12px; padding:10px 14px; font-size:13px; display:none; z-index:10; max-width:90vw; }
+
+  /* code */
+  #pin { display:none; text-align:center; padding:28vh 20px 0; }
+  #pin h1 { font-weight:300; font-size:24px; margin:0 0 8px; }
+  #pin input { font-size:30px; width:180px; text-align:center; border-radius:16px; border:1px solid rgba(126,166,255,.4);
+               background:rgba(255,255,255,.06); color:#fff; padding:12px; letter-spacing:10px; -webkit-user-select:text; user-select:text; }
+  #err { color:#FFB3BB; font-size:13px; min-height:18px; margin-top:12px; }
+
+  /* tablet: everything side by side, no tabs */
+  @media (min-width: 900px) {
+    main { display:grid; grid-template-columns:1.25fr 1fr; gap:0 22px; padding-bottom:30px; }
+    section.tab { display:block; }
+    #t-regie { grid-row:span 3; }
+    .shots { grid-template-columns:repeat(3,1fr); }
+    nav { display:none; }
+    .take { position:static; background:none; padding:0; }
+    h2:first-child { margin-top:8px; }
+  }
+  @media (min-width: 1250px) {
+    main { grid-template-columns:1.3fr 1fr 1fr; grid-template-areas:"regie son live" "regie son cam" "regie hab cam"; align-items:start; }
+    #t-regie { grid-area:regie; grid-row:auto; } #t-son { grid-area:son; } #t-live { grid-area:live; } #t-cam { grid-area:cam; } #t-hab { grid-area:hab; }
+  }
 </style>
 </head>
 <body>
 <div id="pin">
-  <h1>Code de la télécommande</h1>
-  <p style="color:var(--muted)">Il est affiché dans la régie, avec le QR code.</p>
+  <h1>Régie de <b>poche</b></h1>
+  <p style="color:var(--muted)">Tapez le code affiché dans la régie, à côté du QR code (touche T).</p>
   <input id="code" inputmode="numeric" maxlength="4" autocomplete="off">
   <div id="err"></div>
 </div>
-<main id="app" style="display:none">
-  <header><h1>Télécommande</h1><span id="state" class="pill">PRÊT</span></header>
-  <h2>PLANS · TOUCHER = APERÇU</h2>
-  <div class="grid" id="shots"></div>
-  <div class="big"><button class="cut" onclick="act('cut')">CUT</button><button class="auto" onclick="act('auto')">AUTO</button></div>
-  <h2>HABILLAGE</h2>
-  <div id="gfx"></div>
-  <div class="row" style="margin-top:4px">
-    <button onclick="act('verset/precedent')">‹ Verset</button>
-    <button onclick="act('verset/suivant')">Verset ›</button>
-    <button onclick="act('marqueur')">★ Moment</button>
-  </div>
-  <h2>ENREGISTREMENT</h2>
-  <button class="rec" id="rec" style="width:100%;text-align:center" onclick="act('enregistrer')">● Enregistrer</button>
+
+<div id="app" style="display:none">
+<header>
+  <h1>Régie de <b>poche</b></h1>
+  <span id="p-rec" class="pill dot off">REC</span>
+  <span id="p-live" class="pill dot off">DIRECT</span>
+</header>
+<main>
+  <section class="tab on" id="t-regie">
+    <h2>À L'ANTENNE</h2>
+    <div class="pgm"><img id="pgmimg" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span class="pill red tag" id="pgmname">PROGRAMME</span></div>
+    <h2>CAMÉRAS · TOUCHER = APERÇU · TOUCHER DEUX FOIS = ANTENNE</h2>
+    <div class="shots" id="shots"></div>
+    <div class="take"><button class="b-red" onclick="act('cut')">COUPER</button><button class="b-blue" onclick="act('auto')">TRANSITION</button></div>
+  </section>
+
+  <section class="tab" id="t-son">
+    <h2>SON GÉNÉRAL</h2>
+    <div class="master"><span class="sora" style="font-size:13px">Sortie</span><div class="meter"><i id="mastermeter"></i></div><span class="db" id="masterdb" style="color:var(--sky);font-size:12px;width:52px;text-align:right">–</span></div>
+    <h2>MICROS ET SOURCES</h2>
+    <div class="strips" id="strips"></div>
+  </section>
+
+  <section class="tab" id="t-cam">
+    <h2>PILOTER UNE CAMÉRA</h2>
+    <div class="camsel" id="camsel"></div>
+    <div id="ptzbox"></div>
+  </section>
+
+  <section class="tab" id="t-hab">
+    <h2>HABILLAGE</h2>
+    <div id="gfx"></div>
+    <div class="three" style="margin-top:4px">
+      <button onclick="act('verset/precedent')">‹ Verset</button>
+      <button onclick="act('verset/suivant')">Verset ›</button>
+      <button onclick="act('marqueur')">★ Moment</button>
+    </div>
+    <div class="three" style="margin-top:8px">
+      <button onclick="act('couper')">✂ À couper</button>
+      <button onclick="act('chapitre')">▣ Chapitre</button>
+      <button style="visibility:hidden"></button>
+    </div>
+  </section>
+
+  <section class="tab" id="t-live">
+    <h2>DIRECT</h2>
+    <button class="bigact b-red" id="livebtn" onclick="askLive()">Lancer le direct</button>
+    <h2>ENREGISTREMENT</h2>
+    <button class="bigact b-blue" id="recbtn" onclick="act('enregistrer')">● Enregistrer</button>
+    <div class="card">Le direct part vers les destinations réglées dans la régie (YouTube, Facebook, TikTok…). Le téléphone demande toujours une confirmation avant de lancer ou d'arrêter.</div>
+  </section>
 </main>
+<nav>
+  <button class="on" data-t="t-regie"><span>▣</span>Régie</button>
+  <button data-t="t-son"><span>♪</span>Son</button>
+  <button data-t="t-cam"><span>◎</span>Caméras</button>
+  <button data-t="t-hab"><span>✦</span>Habillage</button>
+  <button data-t="t-live"><span>●</span>Direct</button>
+</nav>
+</div>
+
+<div id="sheet"><div class="box"><h3 id="sh-t"></h3><p id="sh-p"></p>
+  <div class="two"><button onclick="closeSheet()">Annuler</button><button class="b-red" id="sh-ok" style="border:0">Oui</button></div></div></div>
+<div id="toast"></div>
+
 <script>
 let pin = new URLSearchParams(location.search).get('pin') || localStorage.getItem('ss-pin') || '';
+let S = null, cam = -1, dragging = -1, lastTap = { i: -1, t: 0 };
 const $ = id => document.getElementById(id);
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const vib = () => { if (navigator.vibrate) navigator.vibrate(12); };
+const pct = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
+
 async function call(path) {
   const r = await fetch('/api/' + path + '?pin=' + encodeURIComponent(pin), { method: path === 'etat' ? 'GET' : 'POST' });
   if (r.status === 403) { askPin('Code incorrect.'); throw 0; }
-  return r.json();
+  const j = await r.json();
+  if (!r.ok) { toast(j.erreur && j.erreur !== 'ptz' ? j.erreur : "Action impossible."); throw 0; }
+  return j;
 }
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
 function askPin(msg) { $('app').style.display = 'none'; $('pin').style.display = 'block'; $('err').textContent = msg || ''; $('code').focus(); }
 $('code').addEventListener('input', e => { if (e.target.value.length === 4) { pin = e.target.value; e.target.value = ''; localStorage.setItem('ss-pin', pin); refresh(); } });
+
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === b.dataset.t));
+  window.scrollTo(0, 0);
+});
+
+function img(n, w) { return `/api/image/${n}?pin=${encodeURIComponent(pin)}&l=${w}&t=${Date.now()}`; }
+
+function tapShot(i) {
+  const now = Date.now();
+  if (lastTap.i === i && now - lastTap.t < 450) { act('plan/' + (i + 1)); lastTap.i = -1; return; }
+  lastTap = { i, t: now };
+  act('apercu/' + (i + 1));
+}
+
+let shotSig = '', stripSig = '', camSig = '';
 function render(s) {
+  S = s;
   $('pin').style.display = 'none'; $('app').style.display = 'block';
-  $('shots').innerHTML = s.plans.map((p, i) =>
-    `<button class="shot ${i === s.programme ? 'pgm' : ''} ${i === s.apercu ? 'pvw' : ''}" onclick="act('apercu/${i + 1}')"><b>${esc(p.nom)}</b><span>${i + 1} · ${esc(p.sous || '')}</span></button>`).join('');
+  // shots (rebuilt only when the list changes, so the pictures don't flicker)
+  const sig = s.plans.map(p => p.nom + '|' + p.sous).join(';');
+  if (sig !== shotSig) {
+    shotSig = sig;
+    $('shots').innerHTML = s.plans.map((p, i) =>
+      `<button class="shot" id="sh${i}" onclick="tapShot(${i})"><div class="pic" id="pic${i}"></div><span class="badge"></span>
+       <div class="cap"><span class="n">${i + 1}</span><b>${esc(p.nom)}</b></div></button>`).join('');
+  }
+  s.plans.forEach((p, i) => {
+    const el = $('sh' + i); if (!el) return;
+    el.classList.toggle('pgmon', i === s.programme);
+    el.classList.toggle('pvw', i === s.apercu && i !== s.programme);
+    el.querySelector('.badge').textContent = i === s.programme ? 'ANTENNE' : i === s.apercu ? 'APERÇU' : '';
+  });
+  $('pgmname').textContent = s.plans[s.programme] ? s.plans[s.programme].nom.toUpperCase() : 'PROGRAMME';
+
+  // sound
+  const ss = s.son.map(x => x.nom).join(';');
+  if (ss !== stripSig) {
+    stripSig = ss;
+    $('strips').innerHTML = s.son.length ? s.son.map((x, i) =>
+      `<div class="strip" id="st${i}"><div class="top"><b>${esc(x.nom)}</b><small>${esc(x.type)}</small></div>
+       <div class="meter"><i id="lv${i}"></i></div>
+       <input type="range" min="-60" max="10" step="0.5" id="vol${i}"
+         oninput="dragging=${i};$('db${i}').textContent=fmt(this.value)" onchange="setVol(${i},this.value)">
+       <div class="row"><span class="db" id="db${i}"></span><button class="mute" id="mu${i}" onclick="act('son/${i + 1}/muet')">Couper</button></div></div>`).join('')
+      : '<div class="empty">Aucun micro pour l\'instant. Ajoutez-les dans la console de la régie.</div>';
+  }
+  s.son.forEach((x, i) => {
+    const st = $('st' + i); if (!st) return;
+    st.classList.toggle('muted', x.muet);
+    $('lv' + i).style.width = (x.muet ? 0 : pct(x.niveau)) + '%';
+    const m = $('mu' + i); m.classList.toggle('on', x.muet); m.textContent = x.muet ? 'Coupé' : 'Couper';
+    if (dragging !== i) { $('vol' + i).value = x.db; $('db' + i).textContent = fmt(x.db); }
+  });
+  $('mastermeter').style.width = pct(s.general) + '%';
+  $('masterdb').textContent = s.general > -59 ? s.general.toFixed(0) + ' dB' : '–';
+
+  // cameras that move
+  const ptz = s.plans.map((p, i) => ({ p, i })).filter(o => o.p.ptz);
+  const cs = ptz.map(o => o.i).join(',');
+  if (cam < 0 || !ptz.some(o => o.i === cam)) cam = ptz.length ? ptz[0].i : -1;
+  if (cs + '/' + cam !== camSig) {
+    camSig = cs + '/' + cam;
+    $('camsel').innerHTML = ptz.map(o => `<button class="${o.i === cam ? 'on' : ''}" onclick="cam=${o.i};camSig='';render(S)">${o.i + 1} · ${esc(o.p.nom)}</button>`).join('');
+    $('ptzbox').innerHTML = cam < 0
+      ? '<div class="empty">Aucune caméra motorisée (PTZ) pour l\'instant. Les caméras NDI PTZ et VISCA ajoutées dans la régie apparaissent ici : on les bouge, on zoome et on rappelle leurs positions.</div>'
+      : `<div class="pad">
+          <span></span><button data-x="0" data-y="1">▲</button><span></span>
+          <button data-x="-1" data-y="0">◀</button><button class="c" onclick="ptz('mise-au-point')">Netteté</button><button data-x="1" data-y="0">▶</button>
+          <span></span><button data-x="0" data-y="-1">▼</button><span></span></div>
+         <div class="zoom"><button data-z="-1">− Large</button><button data-z="1">+ Serré</button></div>
+         <h2>POSITIONS · APPUI LONG = MÉMORISER</h2>
+         <div class="presets">${[1,2,3,4,5,6,7,8].map(k => `<button data-p="${k}">${k}</button>`).join('')}</div>`;
+    bindPtz();
+  }
+
+  // live and recording
+  $('p-rec').className = 'pill dot' + (s.enregistrement ? ' red' : ' off');
+  $('p-live').className = 'pill dot' + (s.direct ? ' red' : ' off');
+  const lb = $('livebtn'); lb.textContent = s.direct ? '■ Arrêter le direct' : '● Lancer le direct'; lb.classList.toggle('on', s.direct);
+  const rb = $('recbtn'); rb.textContent = s.enregistrement ? "■ Arrêter l'enregistrement" : '● Enregistrer'; rb.classList.toggle('on', s.enregistrement);
+
+  // graphics
   $('gfx').innerHTML = s.graphiques.map((g, i) =>
     `<button class="gfx ${g.antenne ? 'on' : ''}" onclick="act('graphique/${i + 1}')"><span><small>${esc(g.type)}</small>${esc(g.nom)}</span><em>${g.antenne ? "À L'ANTENNE" : 'AFFICHER'}</em></button>`).join('');
-  const st = $('state');
-  st.textContent = s.direct ? 'EN DIRECT' : s.enregistrement ? 'ENREGISTRE' : 'PRÊT';
-  st.className = 'pill' + (s.direct || s.enregistrement ? ' live' : '');
-  $('rec').className = 'rec' + (s.enregistrement ? ' on' : '');
-  $('rec').textContent = s.enregistrement ? "■ Arrêter l'enregistrement" : '● Enregistrer';
 }
-async function act(a) { try { render(await call(a)); if (navigator.vibrate) navigator.vibrate(15); } catch (e) {} }
+const fmt = v => (v > 0 ? '+' : '') + Number(v).toFixed(1) + ' dB';
+async function setVol(i, v) { dragging = -1; await act(`son/${i + 1}/volume/${v}`); }
+
+function bindPtz() {
+  const hold = (el, start, stop) => {
+    el.addEventListener('pointerdown', e => { e.preventDefault(); el.setPointerCapture(e.pointerId); start(); vib(); });
+    ['pointerup', 'pointercancel'].forEach(t => el.addEventListener(t, stop));
+  };
+  document.querySelectorAll('#ptzbox [data-x]').forEach(b =>
+    hold(b, () => ptz('bouger/' + b.dataset.x * 0.6 + '/' + b.dataset.y * 0.6), () => ptz('bouger/0/0')));
+  document.querySelectorAll('#ptzbox [data-z]').forEach(b =>
+    hold(b, () => ptz('zoom/' + b.dataset.z * 0.6), () => ptz('zoom/0')));
+  document.querySelectorAll('#ptzbox [data-p]').forEach(b => {
+    let t = 0;
+    b.addEventListener('pointerdown', () => { t = Date.now(); });
+    b.addEventListener('pointerup', () => {
+      const store = Date.now() - t > 700;
+      ptz('position/' + b.dataset.p + (store ? '/memoriser' : ''));
+      if (store) toast('Position ' + b.dataset.p + ' mémorisée.');
+    });
+  });
+}
+function ptz(cmd) { if (cam >= 0) fetch(`/api/ptz/${cam + 1}/${cmd}?pin=${encodeURIComponent(pin)}`, { method: 'POST' }); }
+
+function askLive() {
+  const on = S && S.direct;
+  $('sh-t').textContent = on ? 'Arrêter le direct ?' : 'Lancer le direct ?';
+  $('sh-p').textContent = on ? 'Le direct s\'arrête sur toutes les plateformes.' : 'Le direct part tout de suite vers les destinations réglées dans la régie.';
+  $('sh-ok').textContent = on ? 'Arrêter' : 'Lancer';
+  $('sh-ok').onclick = () => { closeSheet(); act(on ? 'direct/arreter' : 'direct/demarrer'); };
+  $('sheet').style.display = 'flex';
+}
+function closeSheet() { $('sheet').style.display = 'none'; }
+
+async function act(a) { try { render(await call(a)); vib(); } catch (e) {} }
 async function refresh() { try { render(await call('etat')); } catch (e) {} }
+
+// pictures: programme often, the shots one after the other (light on the Wi-Fi)
+let next = 0, turn = 0, busy = false;
+function pictures() {
+  if (!S || $('app').style.display === 'none' || document.hidden) return;
+  const regie = $('t-regie');
+  if (getComputedStyle(regie).display === 'none') return;
+  // one picture at a time, the programme every other turn
+  if (busy) return;
+  busy = true;
+  const done = () => { busy = false; };
+  if (turn++ % 2 === 0) {
+    const p = new Image(); p.onload = () => { $('pgmimg').src = p.src; done(); }; p.onerror = done; p.src = img('programme', 640);
+  } else if (S.plans.length) {
+    const i = next++ % S.plans.length, el = $('pic' + i);
+    if (el) { const q = new Image(); q.onload = () => { el.style.backgroundImage = `url(${q.src})`; done(); }; q.onerror = done; q.src = img(i + 1, 320); }
+    else done();
+  } else done();
+}
 if (!pin) askPin(); else refresh();
-setInterval(() => { if ($('app').style.display !== 'none') refresh(); }, 1000);
+setInterval(() => { if ($('app').style.display !== 'none' && !document.hidden) refresh(); }, 500);
+setInterval(pictures, 250);
 </script>
 </body>
 </html>

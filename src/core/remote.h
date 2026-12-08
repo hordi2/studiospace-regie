@@ -4,6 +4,9 @@
 class Studio;
 class Habillage;
 class Broadcaster;
+class Engine;
+class AudioMixer;
+class Ptz;
 
 // Télécommande: a small web server on the local network. A phone or tablet
 // opens the page (QR code in the régie) and drives the shots, the cut, the
@@ -22,14 +25,28 @@ public:
 	void newPin();
 	// http://<address on the network>:8788/?pin=1234
 	QString url() const;
+	// Optional parts: camera pictures (engine), sound strips (mixer).
+	void setEngine(Engine *e) { m_engine = e; }
+	void setMixer(AudioMixer *m) { m_mixer = m; }
+	// A shot's picture, small JPEG for the phone (n from 1, 0 = programme).
+	QByteArray picture(int n, int width);
 	// Request handling, also used by the tests.
 	QByteArray handle(const QString &method, const QString &path, const QString &pin, int *code);
+
+	~Remote() override;
 
 protected:
 	void incomingConnection(qintptr fd) override;
 
 private:
-	QByteArray state() const;
+	QByteArray state();
+	void syncLevels();
+	static void onLevels(void *data, const float magnitude[], const float peak[], const float inputPeak[]);
+	struct Tap;
+	QVector<Tap *> m_taps;
+	Engine *m_engine = nullptr;
+	AudioMixer *m_mixer = nullptr;
+	Ptz *m_ptz = nullptr;
 	Studio *m_studio;
 	Habillage *m_h;
 	Broadcaster *m_b;

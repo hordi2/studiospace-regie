@@ -190,9 +190,11 @@ QString Engine::graphicsName() const
 	return n;
 }
 
-QImage Engine::grabProgram(bool clean)
+QImage Engine::grabProgram(bool clean, uint32_t outW, uint32_t outH)
 {
-	const uint32_t w = m_settings.width, h = m_settings.height;
+	// The picture is drawn at the programme size, then read back at outW × outH (smaller = quicker).
+	const uint32_t fw = m_settings.width, fh = m_settings.height;
+	const uint32_t w = outW && outH ? outW : fw, h = outW && outH ? outH : fh;
 	QImage img(int(w), int(h), QImage::Format_RGBA8888);
 	bool ok = false;
 	obs_source_t *program = clean ? obs_get_output_source(0) : nullptr;
@@ -203,7 +205,7 @@ QImage Engine::grabProgram(bool clean)
 		vec4 clear;
 		vec4_zero(&clear);
 		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
-		gs_ortho(0.0f, float(w), 0.0f, float(h), -100.0f, 100.0f);
+		gs_ortho(0.0f, float(fw), 0.0f, float(fh), -100.0f, 100.0f);
 		if (clean) {
 			if (program)
 				obs_source_video_render(program);
@@ -228,10 +230,13 @@ QImage Engine::grabProgram(bool clean)
 	return ok ? img : QImage();
 }
 
-QImage Engine::grabSource(obs_source_t *source, uint32_t w, uint32_t h)
+QImage Engine::grabSource(obs_source_t *source, uint32_t w, uint32_t h, bool fit)
 {
 	if (!source || !w || !h)
 		return {};
+	// fit: the whole source shrunk into w × h (otherwise drawn at its own size from the top left).
+	const uint32_t sw = fit && obs_source_get_width(source) ? obs_source_get_width(source) : w;
+	const uint32_t sh = fit && obs_source_get_height(source) ? obs_source_get_height(source) : h;
 	QImage img(int(w), int(h), QImage::Format_RGBA8888);
 	bool ok = false;
 	obs_enter_graphics();
@@ -241,7 +246,7 @@ QImage Engine::grabSource(obs_source_t *source, uint32_t w, uint32_t h)
 		vec4 clear;
 		vec4_zero(&clear);
 		gs_clear(GS_CLEAR_COLOR, &clear, 0.0f, 0);
-		gs_ortho(0.0f, float(w), 0.0f, float(h), -100.0f, 100.0f);
+		gs_ortho(0.0f, float(sw), 0.0f, float(sh), -100.0f, 100.0f);
 		obs_source_video_render(source);
 		gs_texrender_end(tr);
 		gs_stage_texture(stage, gs_texrender_get_texture(tr));

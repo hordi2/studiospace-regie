@@ -3,6 +3,14 @@
 #include "broadcaster.h"
 #include "habillage.h"
 #include "studio.h"
+#include "audiomixer.h"
+#include "engine.h"
+#include "ptz.h"
+#include <obs.h>
+#include <QBuffer>
+#include <QImage>
+#include <atomic>
+#include <cmath>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -22,6 +30,81 @@ Remote::Remote(Studio *studio, Habillage *habillage, Broadcaster *broadcaster, Q
 		newPin();
 	if (appsettings::get("telecommande/active", false).toBool())
 		setEnabled(true);
+}
+
+// One sound strip listened to for the phone's meters (level in dBFS).
+struct Remote::Tap {
+	obs_source_t *source = nullptr;
+	obs_volmeter_t *meter = nullptr;
+	std::atomic<float> db{-100.0f};
+};
+
+Remote::~Remote()
+{
+	for (Tap *t : m_taps) {
+		obs_volmeter_remove_callback(t->meter, &Remote::onLevels, t);
+		obs_volmeter_destroy(t->meter);
+		delete t;
+	}
+}
+
+void Remote::onLevels(void *data, const float *, const float *peak, const float *)
+{
+	auto *t = static_cast<Tap *>(data);
+	float p = -100.0f;
+	for (int i = 0; i < MAX_AUDIO_CHANNELS; ++i)
+		if (std::isfinite(peak[i]))
+			p = std::max(p, peak[i]);
+	t->db.store(p);
+}
+
+// Keeps one meter per strip of the console, in the same order.
+void Remote::syncLevels()
+{
+	if (!m_mixer)
+		return;
+	const auto strips = m_mixer->strips();
+	bool same = strips.size() == m_taps.size();
+	for (int i = 0; same && i < strips.size(); ++i)
+		same = strips[i].source == m_taps[i]->source;
+	if (same)
+		return;
+	for (Tap *t : m_taps) {
+		obs_volmeter_remove_callback(t->meter, &Remote::onLevels, t);
+		obs_volmeter_destroy(t->meter);
+		delete t;
+	}
+	m_taps.clear();
+	for (const auto &st : strips) {
+		auto *t = new Tap;
+		t->source = st.source;
+		t->meter = obs_volmeter_create(OBS_FADER_LOG);
+		obs_volmeter_attach_source(t->meter, st.source);
+		obs_volmeter_add_callback(t->meter, &Remote::onLevels, t);
+		m_taps.append(t);
+	}
+}
+
+QByteArray Remote::picture(int n, int width)
+{
+	if (!m_engine)
+		return {};
+	width = std::clamp(width, 160, 960);
+	const int height = width * 9 / 16;
+	QImage img;
+	if (n == 0) {
+		img = m_engine->grabProgram(false, uint32_t(width), uint32_t(height));
+	} else if (n >= 1 && n <= m_studio->shots().size()) {
+		obs_source_t *src = obs_scene_get_source(m_studio->shots()[n - 1].scene);
+		img = m_engine->grabSource(src, width, height, true);
+	}
+	if (img.isNull())
+		return {};
+	QByteArray out;
+	QBuffer buf(&out);
+	buf.open(QIODevice::WriteOnly);
+	img.convertToFormat(QImage::Format_RGB888).save(&buf, "JPG", 72);
+	return out;
 }
 
 void Remote::newPin()
@@ -86,6 +169,21 @@ void Remote::incomingConnection(qintptr fd)
 			f.open(QIODevice::ReadOnly);
 			body = f.readAll();
 			type = "text/html; charset=utf-8";
+		} else if (method == "GET" && u.path().startsWith("/api/image/")) {
+			const QUrlQuery q(u);
+			if (q.queryItemValue("pin") != m_pin) {
+				code = 403;
+				body = R"({"erreur":"code"})";
+			} else {
+				const QString which = u.path().section('/', 3, 3);
+				body = picture(which == "programme" ? 0 : which.toInt(), q.queryItemValue("l").toInt());
+				if (body.isEmpty()) {
+					code = 404;
+					body = R"({"erreur":"image"})";
+				} else {
+					type = "image/jpeg";
+				}
+			}
 		} else {
 			body = handle(method, u.path(), QUrlQuery(u).queryItemValue("pin"), &code);
 		}
@@ -97,11 +195,24 @@ void Remote::incomingConnection(qintptr fd)
 	});
 }
 
-QByteArray Remote::state() const
+QByteArray Remote::state()
 {
 	QJsonArray shots;
 	for (const Shot &sh : m_studio->shots())
-		shots.append(QJsonObject{{"nom", sh.name}, {"sous", sh.subtitle}});
+		shots.append(QJsonObject{{"nom", sh.name}, {"sous", sh.subtitle}, {"ptz", Ptz::controllable(sh.input)}});
+	QJsonArray sound;
+	syncLevels();
+	if (m_mixer) {
+		const auto strips = m_mixer->strips();
+		for (int i = 0; i < strips.size(); ++i) {
+			const float lvl = i < m_taps.size() ? m_taps[i]->db.load() : -100.0f;
+			sound.append(QJsonObject{{"nom", strips[i].name},
+						 {"type", strips[i].kind},
+						 {"db", std::round(double(AudioMixer::volumeDb(strips[i].source)) * 10) / 10},
+						 {"muet", obs_source_muted(strips[i].source)},
+						 {"niveau", std::round(double(std::max(lvl, -60.0f)) * 10) / 10}});
+		}
+	}
 	QJsonArray gfx;
 	for (const Graphic &g : m_h->graphics()) {
 		QString name = g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Text ? g.text : g.title;
@@ -115,6 +226,8 @@ QByteArray Remote::state() const
 					 {"apercu", m_studio->preview()},
 					 {"plans", shots},
 					 {"graphiques", gfx},
+					 {"son", sound},
+					 {"general", m_mixer ? std::round(double(std::max(m_mixer->masterPeakDb(), -60.0f)) * 10) / 10 : -60.0},
 					 {"direct", m_b->streaming()},
 					 {"enregistrement", m_b->recording()}})
 		.toJson(QJsonDocument::Compact);
@@ -162,6 +275,54 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 		m_h->stepVerse(p.value(2) == "precedent" ? -1 : 1);
 	} else if (a == "marqueur") {
 		m_studio->addMarker(Marker::Highlight);
+	} else if (a == "couper") { // ✂ start or end of a passage to cut
+		m_studio->addMarker(Marker::Cut);
+	} else if (a == "chapitre") {
+		m_studio->addMarker(Marker::Chapter);
+	} else if (a == "son" && m_mixer && ok && n >= 1 && n <= m_mixer->strips().size()) {
+		obs_source_t *src = m_mixer->strips()[n - 1].source;
+		const QString what = p.value(3);
+		if (what == "volume") {
+			bool good = false;
+			const float db = p.value(4).toFloat(&good);
+			if (good)
+				AudioMixer::setVolumeDb(src, std::clamp(db, -60.0f, 10.0f));
+		} else if (what == "muet") {
+			const QString mode = p.value(4);
+			obs_source_set_muted(src, mode == "on" ? true : mode == "off" ? false : !obs_source_muted(src));
+		} else {
+			*code = 404;
+			return R"({"erreur":"son"})";
+		}
+	} else if (a == "direct") { // explicit start / stop, never a toggle (a double tap must not cut the live)
+		if (p.value(2) == "demarrer" && !m_b->streaming()) {
+			QString err;
+			if (!m_b->startStreaming(&err)) {
+				*code = 409;
+				return QJsonDocument(QJsonObject{{"erreur", err}}).toJson(QJsonDocument::Compact);
+			}
+		} else if (p.value(2) == "arreter" && m_b->streaming()) {
+			m_b->stopStreaming();
+		}
+	} else if (a == "ptz" && ok && n >= 1 && n <= count) {
+		obs_source_t *cam = m_studio->shots()[n - 1].input;
+		if (!Ptz::controllable(cam)) {
+			*code = 409;
+			return R"({"erreur":"ptz"})";
+		}
+		if (!m_ptz)
+			m_ptz = new Ptz(this);
+		m_ptz->setCamera(cam);
+		const QString what = p.value(3);
+		const float x = std::clamp(p.value(4).toFloat(), -1.0f, 1.0f), y = std::clamp(p.value(5).toFloat(), -1.0f, 1.0f);
+		if (what == "bouger")
+			m_ptz->move(x, y);
+		else if (what == "zoom")
+			m_ptz->zoom(x);
+		else if (what == "position")
+			m_ptz->preset(std::clamp(p.value(4).toInt(), 1, 64) - 1, p.value(5) == "memoriser");
+		else if (what == "mise-au-point")
+			m_ptz->autoFocus();
 	} else if (a == "enregistrer") {
 		if (m_b->recording())
 			m_b->stopRecording();

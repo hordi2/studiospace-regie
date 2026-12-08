@@ -30,9 +30,9 @@ public:
 	// Renders the current program into an image file (PNG), outside any window.
 	bool snapshot(const QString &path);
 	// The program as an image. clean = without the habillage on top.
-	QImage grabProgram(bool clean = false);
+	QImage grabProgram(bool clean = false, uint32_t outW = 0, uint32_t outH = 0);
 	// Any source drawn at the given size (the vertical picture, a shot…).
-	QImage grabSource(obs_source_t *source, uint32_t w, uint32_t h);
+	QImage grabSource(obs_source_t *source, uint32_t w, uint32_t h, bool fit = false);
 
 private:
 	EngineSettings m_settings;
