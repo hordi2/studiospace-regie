@@ -6054,5 +6054,37 @@
  "   (couper / remettre le micro 1)": {
   "en": "   (mute / unmute mic 1)",
   "es": "   (silenciar / activar el micro 1)"
+ },
+ "Aussi en 4G ou depuis un autre réseau (par Internet)": {
+  "en": "Also over 4G or from another network (over the internet)",
+  "es": "También por 4G o desde otra red (por Internet)"
+ },
+ "Le téléphone peut être en 4G, à l'autre bout de la ville ou du pays. Il passe par notre relais sécurisé, puis se relie directement à la régie. Le même code est demandé.": {
+  "en": "The phone can be on 4G, across town or across the country. It goes through our secure relay, then links straight to the control room. The same code is asked.",
+  "es": "El teléfono puede estar en 4G, al otro lado de la ciudad o del país. Pasa por nuestro relé seguro y luego se conecta directamente con la régie. Se pide el mismo código."
+ },
+ "Copier le lien 4G": {
+  "en": "Copy the 4G link",
+  "es": "Copiar el enlace 4G"
+ },
+ "Nouveau lien": {
+  "en": "New link",
+  "es": "Nuevo enlace"
+ },
+ "Les anciens liens ne marchent plus.": {
+  "en": "Old links stop working.",
+  "es": "Los enlaces anteriores dejan de funcionar."
+ },
+ "En attente d'un téléphone…": {
+  "en": "Waiting for a phone…",
+  "es": "Esperando un teléfono…"
+ },
+ "1 téléphone relié par Internet.": {
+  "en": "1 phone linked over the internet.",
+  "es": "1 teléfono conectado por Internet."
+ },
+ "%1 téléphones reliés par Internet.": {
+  "en": "%1 phones linked over the internet.",
+  "es": "%1 teléfonos conectados por Internet."
  }
 }
