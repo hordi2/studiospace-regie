@@ -137,6 +137,7 @@
   .bars i:nth-child(2) { animation-delay:.15s; } .bars i:nth-child(3) { animation-delay:.3s; }
   @keyframes bar { 0%,100% { height:3px; } 50% { height:10px; } }
   .wallbtn { background:var(--blue); border:0; border-radius:999px; padding:7px 13px; font-size:12px; font-weight:700; }
+  @media (max-width: 520px) { header { gap:6px; padding:10px 12px; } header .pill { padding:4px 8px; font-size:10px; } .wallbtn { padding:7px 10px; font-size:11px; white-space:nowrap; } .wallbtn .wl { display:none; } }
 
   /* wall of screens */
   #wall { position:fixed; inset:0; z-index:8; background:#03051A; display:none; flex-direction:column; padding:10px 12px calc(10px + var(--safe-b)); gap:10px; }
@@ -159,6 +160,11 @@
   #pin h1 { font-weight:300; font-size:24px; margin:0 0 8px; }
   #pin input { font-size:30px; width:180px; text-align:center; border-radius:16px; border:1px solid rgba(126,166,255,.4);
                background:rgba(255,255,255,.06); color:#fff; padding:12px; letter-spacing:10px; -webkit-user-select:text; user-select:text; }
+  #link { display:none; text-align:center; padding:30vh 24px 0; }
+  #link h1 { font-weight:300; font-size:24px; margin:0 0 10px; }
+  #link .spin { width:34px; height:34px; margin:18px auto; border-radius:50%; border:3px solid rgba(126,166,255,.25); border-top-color:#7EA6FF; animation:sp 1s linear infinite; }
+  @keyframes sp { to { transform:rotate(360deg); } }
+  #net { display:none; font-size:10px; letter-spacing:1px; padding:3px 8px; margin-left:6px; vertical-align:middle; background:rgba(34,197,94,.18); color:#7CF0A6; }
   #err { color:#FFB3BB; font-size:13px; min-height:18px; margin-top:12px; }
 
   /* tablet: everything side by side, no tabs */
@@ -185,10 +191,16 @@
   <div id="err"></div>
 </div>
 
+<div id="link">
+  <h1>Régie de <b>poche</b></h1>
+  <p style="color:var(--muted)" id="link-t">Connexion à la régie par Internet…</p>
+  <div class="spin"></div>
+</div>
+
 <div id="app" style="display:none">
 <header>
-  <h1>Régie de <b>poche</b></h1>
-  <button class="wallbtn" onclick="openWall()">▦ Mur d'écrans</button>
+  <h1>Régie de <b>poche</b><span id="net" class="pill">4G</span></h1>
+  <button class="wallbtn" onclick="openWall()">▦<span class="wl"> Mur d'écrans</span></button>
   <span id="p-rec" class="pill dot off">REC</span>
   <span id="p-live" class="pill dot off">DIRECT</span>
 </header>
@@ -266,23 +278,120 @@
 <div id="toast"></div>
 
 <script>
-let pin = new URLSearchParams(location.search).get('pin') || localStorage.getItem('ss-pin') || '';
+// Wi-Fi: the page comes from the régie and calls it directly.
+// 4G / another network: https://studiospace.me/telecommande/#<salle>.<code> — the
+// page meets the régie in a room of the relay, then talks over a WebRTC data channel.
+const HASH = decodeURIComponent(location.hash.slice(1));
+const ROOM = HASH.startsWith('tc-') ? HASH.split('.')[0] : '';
+const RELAY = (new URLSearchParams(location.search).get('relais') || 'https://br-spring-leaf-b56qqvmo-rtc.compute.c-7.us-east-2.aws.neon.tech').replace(/\/+$/, '');
+let pin = (ROOM && HASH.split('.')[1]) || new URLSearchParams(location.search).get('pin') || localStorage.getItem('ss-pin') || '';
 let S = null, cam = -1, dragging = -1, lastTap = { i: -1, t: 0 };
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const vib = () => { if (navigator.vibrate) navigator.vibrate(12); };
 const pct = db => Math.max(0, Math.min(100, (db + 60) / 60 * 100));
 
+// --- link to the régie over the internet ---------------------------------
+const L = { pc: null, dc: null, sid: '', seq: 0, id: 0, wait: new Map(), up: false, timer: 0, hello: 0 };
+function linkScreen(t) { if (L.up) return; $('link').style.display = 'block'; $('app').style.display = 'none'; $('pin').style.display = 'none'; if (t) $('link-t').textContent = t; }
+async function relayPost(msg) {
+  await fetch(`${RELAY}/rtc/${ROOM}/regie`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(msg) });
+}
+async function connectLink() {
+  clearTimeout(L.timer); clearInterval(L.hello);
+  if (L.pc) try { L.pc.close(); } catch (e) {}
+  L.pc = L.dc = null; L.up = false;
+  for (const w of L.wait.values()) w.no(); L.wait.clear();
+  linkScreen('Connexion à la régie par Internet…');
+  L.sid = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  let ice = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] };
+  try { const r = await fetch(RELAY + '/rtc/ice'); const j = await r.json(); if (j.iceServers) ice = j; } catch (e) {}
+  try { // skip what is already in our box
+    const r = await fetch(`${RELAY}/rtc/${ROOM}/invite?after=0`); const a = await r.json();
+    for (const m of a) L.seq = Math.max(L.seq, m.seq);
+  } catch (e) {}
+  const sid = L.sid, t0 = Date.now();
+  const hello = () => relayPost({ type: 'hello', sid }).catch(() => {});
+  hello(); L.hello = setInterval(hello, 4000);
+  // wait for the régie's offer
+  while (L.sid === sid && !L.pc) {
+    try {
+      const r = await fetch(`${RELAY}/rtc/${ROOM}/invite?after=${L.seq}`); const a = await r.json();
+      for (const m of a) {
+        L.seq = Math.max(L.seq, m.seq);
+        if (m.msg.sid === sid && m.msg.type === 'offer' && !L.pc) answer(ice, m.msg.sdp, sid);
+      }
+    } catch (e) {}
+    if (Date.now() - t0 > 15000) linkScreen("La régie ne répond pas. Vérifiez qu'elle est ouverte et que « Aussi en 4G » est coché dans la télécommande (touche T).");
+    await new Promise(r => setTimeout(r, 1200));
+  }
+}
+async function answer(ice, sdp, sid) {
+  clearInterval(L.hello);
+  const pc = L.pc = new RTCPeerConnection(ice);
+  pc.ondatachannel = e => {
+    const dc = L.dc = e.channel; dc.binaryType = 'arraybuffer';
+    dc.onopen = () => { L.up = true; $('link').style.display = 'none'; $('net').style.display = 'inline-block'; refresh(); };
+    dc.onclose = () => { if (L.sid === sid) lost(); };
+    dc.onmessage = ev => {
+      if (typeof ev.data === 'string') {
+        const j = JSON.parse(ev.data), w = L.wait.get(j.i);
+        if (w) { L.wait.delete(j.i); w.ok({ status: j.c, body: j.b }); }
+      } else {
+        const v = new DataView(ev.data), id = v.getUint32(0, true), w = L.wait.get(id);
+        if (w) { L.wait.delete(id); w.ok({ status: 200, blob: new Blob([ev.data.slice(4)], { type: 'image/jpeg' }) }); }
+      }
+    };
+  };
+  pc.onconnectionstatechange = () => { if (['failed', 'closed'].includes(pc.connectionState) && L.sid === sid) lost(); };
+  await pc.setRemoteDescription({ type: 'offer', sdp });
+  await pc.setLocalDescription(await pc.createAnswer());
+  await new Promise(r => { if (pc.iceGatheringState === 'complete') r(); else { pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 4000); } });
+  relayPost({ type: 'answer', sid, sdp: pc.localDescription.sdp }).catch(() => {});
+  L.timer = setTimeout(() => { if (!L.up && L.sid === sid) connectLink(); }, 20000);
+}
+function lost() {
+  if (!L.up && L.pc && L.pc.connectionState === 'connecting') return;
+  L.up = false; $('net').style.display = 'none';
+  linkScreen('Liaison perdue, reconnexion…');
+  L.sid = ''; setTimeout(connectLink, 1500);
+}
+function rq(m, p) {
+  return new Promise((ok, no) => {
+    if (!L.up || !L.dc || L.dc.readyState !== 'open') return no(0);
+    const i = ++L.id; L.wait.set(i, { ok, no });
+    L.dc.send(JSON.stringify({ i, m, p, pin }));
+    setTimeout(() => { if (L.wait.delete(i)) no(0); }, 10000);
+  });
+}
+window.addEventListener('pagehide', () => { if (ROOM && L.sid) navigator.sendBeacon && navigator.sendBeacon(`${RELAY}/rtc/${ROOM}/regie`, new Blob([JSON.stringify({ type: 'bye', sid: L.sid })], { type: 'application/json' })); });
+
+// --- requests, the same on the Wi-Fi and over the internet ----------------
+async function send(path) {
+  const m = path === 'etat' ? 'GET' : 'POST';
+  if (ROOM) { const r = await rq(m, '/api/' + path); return { status: r.status, j: JSON.parse(r.body || '{}') }; }
+  const r = await fetch('/api/' + path + '?pin=' + encodeURIComponent(pin), { method: m });
+  return { status: r.status, j: await r.json() };
+}
 async function call(path) {
-  const r = await fetch('/api/' + path + '?pin=' + encodeURIComponent(pin), { method: path === 'etat' ? 'GET' : 'POST' });
+  const r = await send(path);
   if (r.status === 403) { askPin('Code incorrect.'); throw 0; }
-  const j = await r.json();
-  if (!r.ok) { toast(j.erreur && j.erreur !== 'ptz' ? j.erreur : "Action impossible."); throw 0; }
-  return j;
+  if (r.status >= 300) { toast(r.j.erreur && r.j.erreur !== 'ptz' ? r.j.erreur : "Action impossible."); throw 0; }
+  return r.j;
+}
+// A picture as a URL for <img> or a background (n from 1, or 'programme').
+const blobs = {};
+function loadPic(n, w, key) {
+  if (ROOM) return rq('GET', `/api/image/${n}?l=${w}`).then(r => {
+    const u = URL.createObjectURL(r.blob);
+    if (blobs[key]) { const old = blobs[key]; setTimeout(() => URL.revokeObjectURL(old), 2000); }
+    blobs[key] = u; return u;
+  });
+  return new Promise((ok, no) => { const q = new Image(); q.onload = () => ok(q.src); q.onerror = no; q.src = img(n, w); });
 }
 function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 3500); }
-function askPin(msg) { $('app').style.display = 'none'; $('pin').style.display = 'block'; $('err').textContent = msg || ''; $('code').focus(); }
-$('code').addEventListener('input', e => { if (e.target.value.length === 4) { pin = e.target.value; e.target.value = ''; localStorage.setItem('ss-pin', pin); refresh(); } });
+function askPin(msg) { $('link').style.display = 'none'; $('app').style.display = 'none'; $('pin').style.display = 'block'; $('err').textContent = msg || ''; $('code').focus(); }
+$('code').addEventListener('input', e => { if (e.target.value.length === 4) { pin = e.target.value; e.target.value = ''; localStorage.setItem('ss-pin', pin); if (ROOM && !L.up) { if (!L.sid) connectLink(); } else refresh(); } });
 
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
@@ -395,7 +504,7 @@ function bindPtz() {
     });
   });
 }
-function ptz(cmd) { if (cam >= 0) fetch(`/api/ptz/${cam + 1}/${cmd}?pin=${encodeURIComponent(pin)}`, { method: 'POST' }); }
+function ptz(cmd) { if (cam >= 0) send(`ptz/${cam + 1}/${cmd}`).catch(() => {}); }
 
 function askLive() {
   const on = S && S.direct;
@@ -421,10 +530,10 @@ function pictures() {
   busy = true;
   const done = () => { busy = false; };
   if (turn++ % 2 === 0) {
-    const p = new Image(); p.onload = () => { $('pgmimg').src = p.src; done(); }; p.onerror = done; p.src = img('programme', 640);
+    loadPic('programme', 640, 'pgm').then(u => { $('pgmimg').src = u; }).catch(() => {}).finally(done);
   } else if (S.plans.length) {
     const i = next++ % S.plans.length, el = $('pic' + i);
-    if (el) { const q = new Image(); q.onload = () => { el.style.backgroundImage = `url(${q.src})`; done(); }; q.onerror = done; q.src = img(i + 1, 320); }
+    if (el) loadPic(i + 1, 320, 'pic' + i).then(u => { el.style.backgroundImage = `url(${u})`; }).catch(() => {}).finally(done);
     else done();
   } else done();
 }
@@ -463,19 +572,20 @@ function wallPictures() {
   wbusy++;
   const done = () => { wbusy--; };
   const k = wturn++ % 4;
-  let src, apply;
-  if (k === 0) { src = img('programme', 960); apply = u => { $('wpgm').src = u; }; }
-  else if (k === 2 && S.apercu >= 0) { src = img(S.apercu + 1, 960); apply = u => { $('wpvw').src = u; }; }
+  let n, w, key, apply;
+  if (k === 0) { n = 'programme'; w = 960; key = 'wpgm'; apply = u => { $('wpgm').src = u; }; }
+  else if (k === 2 && S.apercu >= 0) { n = S.apercu + 1; w = 960; key = 'wpvw'; apply = u => { $('wpvw').src = u; }; }
   else {
     const i = wnext++ % S.plans.length, el = $('wpic' + i);
     if (!el) { done(); return; }
-    src = img(i + 1, 480); apply = u => { el.style.backgroundImage = `url(${u})`; };
+    n = i + 1; w = ROOM ? 400 : 480; key = 'wpic' + i; apply = u => { el.style.backgroundImage = `url(${u})`; };
   }
-  const q = new Image(); q.onload = () => { apply(q.src); done(); }; q.onerror = done; q.src = src;
+  loadPic(n, w, key).then(apply).catch(() => {}).finally(done);
 }
 setInterval(wallPictures, 150);
-if (!pin) askPin(); else refresh();
-setInterval(() => { if ($('app').style.display !== 'none' && !document.hidden) refresh(); }, 500);
+if (!pin) askPin(); else if (ROOM) connectLink(); else refresh();
+// (over the internet, also while the first answer is awaited after the link opens)
+setInterval(() => { if (!document.hidden && ($('app').style.display !== 'none' || (ROOM && L.up && $('pin').style.display !== 'block'))) refresh(); }, ROOM ? 700 : 500);
 setInterval(pictures, 250);
 </script>
 </body>

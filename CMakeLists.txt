@@ -40,7 +40,7 @@ set(SOURCES
   src/ui/sourcetunedialog.cpp src/ui/sourcetunedialog.h
   src/core/virtualcam.cpp src/core/virtualcam.h
   src/core/sdiout.cpp src/core/sdiout.h
-  src/core/remote.cpp src/core/remote.h
+  src/core/remote.cpp src/core/remote.h src/core/remotelink.cpp src/core/remotelink.h
   src/core/undo.cpp src/core/undo.h
   src/core/scripts.cpp src/core/scripts.h src/ui/scriptsdialog.cpp src/ui/scriptsdialog.h
   src/core/livechat.cpp src/core/livechat.h src/ui/chatdialog.cpp src/ui/chatdialog.h

@@ -7,6 +7,7 @@
 #include "autodirector.h"
 #include "engine.h"
 #include "ptz.h"
+#include "remotelink.h"
 #include <obs.h>
 #include <QBuffer>
 #include <QImage>
@@ -31,6 +32,7 @@ Remote::Remote(Studio *studio, Habillage *habillage, Broadcaster *broadcaster, Q
 		newPin();
 	if (appsettings::get("telecommande/active", false).toBool())
 		setEnabled(true);
+	m_link = new RemoteLink(this, this);
 }
 
 // One sound strip listened to for the phone's meters (level in dBFS).

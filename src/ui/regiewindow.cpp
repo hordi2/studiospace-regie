@@ -41,6 +41,7 @@
 #include "core/virtualcam.h"
 #include "core/sdiout.h"
 #include "core/remote.h"
+#include "core/remotelink.h"
 #include "core/livechat.h"
 #include "core/undo.h"
 #include "core/scripts.h"
@@ -1265,9 +1266,68 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 		dlg.adjustSize();
 	});
 	connect(copy, &QPushButton::clicked, &dlg, [this] { QGuiApplication::clipboard()->setText(m_remote->url()); });
-	connect(renew, &QPushButton::clicked, &dlg, [this, refresh] {
+
+	// The same régie de poche from anywhere: 4G, another Wi-Fi.
+	RemoteLink *net = m_remote->link();
+	auto *netOn = new QCheckBox(T("Aussi en 4G ou depuis un autre réseau (par Internet)"));
+	netOn->setChecked(net->enabled());
+	v->addSpacing(6);
+	v->addWidget(netOn);
+	auto *netBody = new QWidget;
+	auto *nb = new QHBoxLayout(netBody);
+	nb->setContentsMargins(0, 8, 0, 0);
+	nb->setSpacing(22);
+	auto *netQr = new QLabel;
+	nb->addWidget(netQr, 0, Qt::AlignTop);
+	auto *netRight = new QVBoxLayout;
+	netRight->addWidget(label(T("Le téléphone peut être en 4G, à l'autre bout de la ville ou du pays. Il passe par notre "
+				    "relais sécurisé, puis se relie directement à la régie. Le même code est demandé."),
+				  "muted"));
+	auto *netState = label(QString(), "muted");
+	netRight->addWidget(netState);
+	auto *netLink = label(QString(), "link");
+	netLink->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	netRight->addWidget(netLink);
+	auto *netButtons = new QHBoxLayout;
+	auto *netCopy = new QPushButton(T("Copier le lien 4G"));
+	netCopy->setObjectName("pill");
+	auto *netRenew = new QPushButton(T("Nouveau lien"));
+	netRenew->setObjectName("pill");
+	netRenew->setToolTip(T("Les anciens liens ne marchent plus."));
+	netButtons->addWidget(netCopy);
+	netButtons->addWidget(netRenew);
+	netButtons->addStretch();
+	netRight->addLayout(netButtons);
+	netRight->addStretch();
+	nb->addLayout(netRight, 1);
+	v->addWidget(netBody);
+	auto netRefresh = [this, net, netBody, netQr, netLink, netState] {
+		netBody->setVisible(net->enabled());
+		const QString l = net->link(m_remote->pin());
+		netQr->setPixmap(QPixmap::fromImage(qrImage(l, 200)));
+		netLink->setText(l);
+		const int n = net->phones();
+		netState->setText(n == 0 ? T("En attente d'un téléphone…")
+				  : n == 1 ? T("1 téléphone relié par Internet.")
+					   : QString(T("%1 téléphones reliés par Internet.")).arg(n));
+	};
+	netRefresh();
+	connect(net, &RemoteLink::changed, &dlg, netRefresh);
+	connect(netOn, &QCheckBox::toggled, &dlg, [net, netRefresh, &dlg](bool c) {
+		net->setEnabled(c);
+		netRefresh();
+		dlg.adjustSize();
+	});
+	connect(netCopy, &QPushButton::clicked, &dlg,
+		[this, net] { QGuiApplication::clipboard()->setText(net->link(m_remote->pin())); });
+	connect(netRenew, &QPushButton::clicked, &dlg, [net, netRefresh] {
+		net->newRoom();
+		netRefresh();
+	});
+	connect(renew, &QPushButton::clicked, &dlg, [this, refresh, netRefresh] {
 		m_remote->newPin();
 		refresh();
+		netRefresh();
 	});
 	auto *close = new QPushButton(T("Fermer"));
 	close->setObjectName("pill");

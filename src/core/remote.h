@@ -8,6 +8,7 @@ class Engine;
 class AudioMixer;
 class Ptz;
 class AutoDirector;
+class RemoteLink;
 
 // Télécommande: a small web server on the local network. A phone or tablet
 // opens the page (QR code in the régie) and drives the shots, the cut, the
@@ -35,6 +36,9 @@ public:
 	// Request handling, also used by the tests.
 	QByteArray handle(const QString &method, const QString &path, const QString &pin, int *code);
 
+	// The same régie de poche over the internet (4G): see remotelink.h.
+	RemoteLink *link() const { return m_link; }
+
 	~Remote() override;
 
 protected:
@@ -54,4 +58,5 @@ private:
 	Habillage *m_h;
 	Broadcaster *m_b;
 	QString m_pin;
+	RemoteLink *m_link = nullptr;
 };

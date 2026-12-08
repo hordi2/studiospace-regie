@@ -13,6 +13,7 @@
 #include <QDir>
 #include "core/sdiout.h"
 #include "core/remote.h"
+#include "core/remotelink.h"
 #include "core/undo.h"
 #include "core/scripts.h"
 #include "core/appsettings.h"
@@ -448,6 +449,17 @@ int main(int argc, char **argv)
 			code = 1;
 		} else {
 			printf("télécommande : %s\n", qPrintable(remote.url()));
+			// STUDIOSPACE_TEST_4G=1: the internet link too, through the relay built in the app.
+			if (qEnvironmentVariableIsSet("STUDIOSPACE_TEST_4G")) {
+				guestHub->useLocalRelay();
+				appsettings::set("telecommande/relais", guestHub->relayUrl());
+				remote.link()->setEnabled(true);
+				printf("4G : %s\n", qPrintable(remote.link()->link(remote.pin())));
+				QObject::connect(remote.link(), &RemoteLink::changed, [&remote] {
+					printf("4G : %d téléphone(s)\n", remote.link()->phones());
+					fflush(stdout);
+				});
+			}
 			fflush(stdout);
 			QElapsedTimer t;
 			t.start();
