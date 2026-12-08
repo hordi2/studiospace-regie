@@ -1,0 +1,35 @@
+# Compilation Mac on Codemagic (500 free macOS M2 minutes a month on a personal
+# account), used while GitHub Actions is blocked by billing. Same steps as the
+# macOS job of .github/workflows/build.yml, through scripts/build-mac.sh.
+# Result: StudioSpace-Mac.zip in the build's "Artifacts".
+workflows:
+  studiospace-mac:
+    name: Compilation Mac
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+      vars:
+        QT_VERSION: "6.11.1"
+    # libobs takes ~30-60 min the first time; kept between builds.
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/obs-install
+        - $HOME/Qt
+    scripts:
+      - name: Outils (ninja, Qt)
+        script: |
+          brew install ninja || true
+          if [ ! -x "$HOME/Qt/$QT_VERSION/macos/bin/macdeployqt" ]; then
+            python3 -m venv "$HOME/aqt-venv"
+            "$HOME/aqt-venv/bin/pip" install -q git+https://github.com/miurahr/aqtinstall.git
+            "$HOME/aqt-venv/bin/aqt" install-qt mac desktop "$QT_VERSION" clang_64 -O "$HOME/Qt"
+          fi
+          xcodebuild -version
+      - name: Compilation + paquet
+        script: |
+          export QT_ROOT_DIR="$HOME/Qt/$QT_VERSION/macos"
+          export GITHUB_SHA="$(git rev-parse HEAD)"
+          ./scripts/build-mac.sh
+    artifacts:
+      - dist/*.zip
