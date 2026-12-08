@@ -15,6 +15,7 @@
   /* Thème Noir : le noir domine, le bleu et le rouge de la charte restent pour les boutons */
   html[data-theme=noir] { --night:#050505; --card:#141414; --line:rgba(255,255,255,.09); --sky:#C9D3EE; --muted:#8C8C8C;
           --bar:rgba(5,5,5,.92); --deep:#000; --sheet:#111; --wall:#000; --track:rgba(255,255,255,.18); --edge:rgba(255,255,255,.35); --tab:rgba(255,255,255,.10); }
+  .col3 { display:contents; }
   .themebtn { width:32px; height:32px; padding:0; border-radius:50%; font-size:15px; flex:0 0 auto; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; }
   html, body { background:var(--night); }
@@ -184,9 +185,71 @@
     h2:first-child { margin-top:8px; }
   }
   @media (min-width: 1250px) {
-    main { grid-template-columns:1.3fr 1fr 1fr; grid-template-areas:"regie son live" "regie son cam" "regie hab cam"; align-items:start; }
-    #t-regie { grid-area:regie; grid-row:auto; } #t-son { grid-area:son; } #t-live { grid-area:live; } #t-cam { grid-area:cam; } #t-hab { grid-area:hab; }
+    main { grid-template-columns:1.3fr 1fr 1fr; grid-template-areas:"regie son side"; align-items:start; }
+    #t-regie { grid-area:regie; grid-row:auto; } #t-son { grid-area:son; } .col3 { grid-area:side; display:flex; flex-direction:column; gap:14px; }
   }
+
+  /* ── Forme « studio sur tablette » : barres flottantes en capsule, contour fin ── */
+  :root { --edge:rgba(198,214,255,.66); --line:rgba(126,166,255,.22); --card:#0D1846; --capsule:rgba(10,17,52,.95); --glow:0 0 22px rgba(255,255,255,.10); }
+  html[data-theme=noir] { --night:#000; --card:#0E0E11; --sheet:#0E0E11; --line:rgba(255,255,255,.12); --edge:rgba(255,255,255,.62);
+          --muted:#8E8E98; --capsule:rgba(10,10,12,.94); --tab:rgba(255,255,255,.08); --deep:#17171C; }
+  header { position:sticky; top:10px; margin:10px 10px 0; border:1px solid var(--edge); border-radius:20px; background:var(--capsule);
+           box-shadow:var(--glow); }
+  header h1 { font-size:16px; }
+  header .pill { background:var(--tab); }
+  header .pill.red { background:var(--red); }
+  .themebtn { background:transparent; border-color:var(--line); display:grid; place-items:center; }
+  svg.ic { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; vertical-align:-3px; }
+  .wallbtn { display:inline-flex; align-items:center; gap:6px; }
+  .wallbtn { background:transparent; border:1px solid var(--edge); }
+  h2 { color:var(--muted); font-size:10px; letter-spacing:1.6px; }
+  .pgm { border-width:2px; border-radius:16px; }
+  .shot { background:var(--card); border-radius:14px; }
+  .shot .pic { border-radius:10px 10px 0 0; }
+  .shot .n { background:var(--tab); border-radius:6px; }
+  button { border-radius:14px; }
+  .take button { border-radius:16px; }
+  .strip, .master, .card, .empty { border-radius:16px; }
+  .meter { height:8px; }
+  nav { left:10px; right:10px; bottom:calc(10px + var(--safe-b)); border:1px solid var(--edge); border-radius:22px; background:var(--capsule);
+        box-shadow:var(--glow); padding:6px; }
+  nav button { padding:7px 2px 5px; font-size:10px; font-weight:700; letter-spacing:.4px; text-transform:uppercase; }
+  nav button svg { display:block; margin:0 auto 3px; width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  nav button.on { background:var(--tab); box-shadow:inset 0 0 0 1px var(--edge); }
+  .take { bottom:calc(84px + var(--safe-b)); }
+  main { padding-bottom:calc(110px + var(--safe-b)); }
+  #sheet .box { border:1px solid var(--edge); border-bottom:0; }
+  .wbar .pill { background:var(--tab); }
+  .wbar .pill.red { background:var(--red); }
+  /* tablette : rail d'icônes à gauche, chaque bloc dans un panneau */
+  @media (min-width: 900px) {
+    nav { display:flex; flex-direction:column; gap:4px; position:fixed; left:10px; right:auto; top:84px; bottom:auto; width:68px; padding:8px 6px; }
+    nav button { padding:8px 0 6px; font-size:8px; }
+    header { margin-left:10px; }
+    main { padding:12px 14px 30px 92px; gap:14px 14px; max-width:none; }
+    section.tab { background:var(--card); border:1px solid var(--line); border-radius:20px; padding:2px 14px 14px; align-self:start; }
+    .take { margin-top:14px; }
+  }
+
+  /* bandes en capsule comme sur l'ordinateur : commandes, son, sortie */
+  .take { background:var(--capsule); border:1px solid var(--edge); border-radius:22px; padding:8px; box-shadow:var(--glow); }
+  .take button { font-size:17px; padding:16px 10px; border-radius:14px; }
+  .master { background:var(--capsule); border:1px solid var(--edge); border-radius:20px; }
+  .strips { background:var(--capsule); border:1px solid var(--edge); border-radius:20px; padding:4px 14px; grid-template-columns:1fr; gap:0; }
+  .strip { background:none; border:0; border-bottom:1px solid var(--line); border-radius:0; padding:10px 0 8px; }
+  .strip:last-child { border-bottom:0; }
+  .strip b { font-size:10px; font-weight:700; letter-spacing:1.4px; text-transform:uppercase; }
+  .strip small { font-size:10px; }
+  .strip .meter { margin:7px 0 2px; height:6px; }
+  .strip input[type=range] { height:28px; }
+  .mute { background:transparent; border:1px solid var(--edge); padding:5px 12px; font-size:11px; }
+  .gfx, .three button, .zoom button, .presets button, .camsel button { background:var(--capsule); border-color:var(--line); }
+  .gfx.on { background:var(--blue); }
+  .bigact { border-radius:16px; }
+  .card, .empty { background:var(--capsule); }
+  .shot .badge { font-size:9px; padding:2px 7px; }
+  @media (min-width: 900px) { .strips { grid-template-columns:1fr 1fr; column-gap:18px; } .strip:nth-last-child(2) { border-bottom:0; }
+    .take { box-shadow:none; } }
 </style>
 </head>
 <body>
@@ -206,8 +269,8 @@
 <div id="app" style="display:none">
 <header>
   <h1>Régie de <b>poche</b><span id="net" class="pill">4G</span></h1>
-  <button class="themebtn" onclick="nextTheme()" title="Thème noir ou bleu">◐</button>
-  <button class="wallbtn" onclick="openWall()">▦<span class="wl"> Mur d'écrans</span></button>
+  <button class="themebtn" onclick="nextTheme()" title="Thème noir ou bleu"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor"/></svg></button>
+  <button class="wallbtn" onclick="openWall()"><svg class="ic" viewBox="0 0 24 24"><rect x="2.5" y="4" width="8.5" height="7" rx="1.5"/><rect x="13" y="4" width="8.5" height="7" rx="1.5"/><rect x="2.5" y="13" width="8.5" height="7" rx="1.5"/><rect x="13" y="13" width="8.5" height="7" rx="1.5"/></svg><span class="wl"> Mur d'écrans</span></button>
   <span id="p-rec" class="pill dot off">REC</span>
   <span id="p-live" class="pill dot off">DIRECT</span>
 </header>
@@ -227,6 +290,14 @@
     <div class="strips" id="strips"></div>
   </section>
 
+  <div class="col3">
+  <section class="tab" id="t-live">
+    <h2>DIRECT</h2>
+    <button class="bigact b-red" id="livebtn" onclick="askLive()">Lancer le direct</button>
+    <h2>ENREGISTREMENT</h2>
+    <button class="bigact b-blue" id="recbtn" onclick="act('enregistrer')">● Enregistrer</button>
+    <div class="card">Le direct part vers les destinations réglées dans la régie (YouTube, Facebook, TikTok…). Le téléphone demande toujours une confirmation avant de lancer ou d'arrêter.</div>
+  </section>
   <section class="tab" id="t-cam">
     <h2>PILOTER UNE CAMÉRA</h2>
     <div class="camsel" id="camsel"></div>
@@ -248,20 +319,14 @@
     </div>
   </section>
 
-  <section class="tab" id="t-live">
-    <h2>DIRECT</h2>
-    <button class="bigact b-red" id="livebtn" onclick="askLive()">Lancer le direct</button>
-    <h2>ENREGISTREMENT</h2>
-    <button class="bigact b-blue" id="recbtn" onclick="act('enregistrer')">● Enregistrer</button>
-    <div class="card">Le direct part vers les destinations réglées dans la régie (YouTube, Facebook, TikTok…). Le téléphone demande toujours une confirmation avant de lancer ou d'arrêter.</div>
-  </section>
+  </div>
 </main>
 <nav>
-  <button class="on" data-t="t-regie"><span>▣</span>Régie</button>
-  <button data-t="t-son"><span>♪</span>Son</button>
-  <button data-t="t-cam"><span>◎</span>Caméras</button>
-  <button data-t="t-hab"><span>✦</span>Habillage</button>
-  <button data-t="t-live"><span>●</span>Direct</button>
+  <button class="on" data-t="t-regie"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="13" height="14" rx="2"/><rect x="17" y="5" width="5" height="6" rx="1.2"/><rect x="17" y="13" width="5" height="6" rx="1.2"/></svg>Régie</button>
+  <button data-t="t-son"><svg viewBox="0 0 24 24"><path d="M6 3v18M12 3v18M18 3v18"/><rect x="3.5" y="13" width="5" height="3" rx="1.5"/><rect x="9.5" y="7" width="5" height="3" rx="1.5"/><rect x="15.5" y="15" width="5" height="3" rx="1.5"/></svg>Son</button>
+  <button data-t="t-cam"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="11" rx="3"/><circle cx="12" cy="8.5" r="3"/><path d="M12 14v5M7 21h10"/></svg>Caméras</button>
+  <button data-t="t-hab"><svg viewBox="0 0 24 24"><path d="M12 2q1.5 8.5 10 10q-8.5 1.5-10 10q-1.5-8.5-10-10q8.5-1.5 10-10z"/></svg>Habillage</button>
+  <button data-t="t-live"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg>Direct</button>
 </nav>
 </div>
 
@@ -408,7 +473,9 @@ $('code').addEventListener('input', e => { if (e.target.value.length === 4) { pi
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('section.tab').forEach(s => s.classList.toggle('on', s.id === b.dataset.t));
-  window.scrollTo(0, 0);
+  // Tablette : tout est visible, le rail amène au bloc.
+  if (matchMedia('(min-width: 900px)').matches) $(b.dataset.t).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  else window.scrollTo(0, 0);
 });
 
 function img(n, w) { return `/api/image/${n}?pin=${encodeURIComponent(pin)}&l=${w}&t=${Date.now()}`; }
