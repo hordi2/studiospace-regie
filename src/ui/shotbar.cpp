@@ -6,6 +6,8 @@
 #include "sourcedisplay.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
+#include <QGridLayout>
+#include <cmath>
 #include <algorithm>
 #include <QLabel>
 #include <QMouseEvent>
@@ -70,6 +72,9 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 		}
 	}
 	row->addLayout(texts, 1);
+	m_badge = new QLabel;
+	m_badge->hide();
+	row->addWidget(m_badge, 0, Qt::AlignTop);
 	auto *num = new QLabel(QString::number(index + 1));
 	num->setObjectName("tileNumber");
 	row->addWidget(num, 0, Qt::AlignTop);
@@ -81,6 +86,20 @@ void ShotTile::setState(const QString &state)
 	setProperty("state", state);
 	style()->unpolish(this);
 	style()->polish(this);
+	m_badge->setVisible(!state.isEmpty() && !m_compact);
+	m_badge->setText(state == "program" ? T("● ANTENNE") : T("APERÇU"));
+	m_badge->setObjectName(state == "program" ? "programBadge" : "previewBadge");
+	m_badge->style()->unpolish(m_badge);
+	m_badge->style()->polish(m_badge);
+}
+
+void ShotTile::setCompact(bool on)
+{
+	m_compact = on;
+	setMinimumWidth(on ? 100 : 150);
+	m_display->setMinimumHeight(on ? 56 : 84);
+	if (on)
+		m_badge->hide();
 }
 
 void ShotTile::mousePressEvent(QMouseEvent *e)
@@ -117,7 +136,7 @@ ShotBar::ShotBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio(stu
 	m_tabs = new QHBoxLayout;
 	m_tabs->setSpacing(8);
 	v->addLayout(m_tabs);
-	m_tiles = new QHBoxLayout;
+	m_tiles = new QGridLayout;
 	m_tiles->setSpacing(10);
 	v->addLayout(m_tiles, 1);
 	m_tabGroup = new QButtonGroup(this);
@@ -138,8 +157,12 @@ void ShotBar::rebuild()
 		}
 	};
 	clear(m_tabs);
-	clear(m_tiles);
+	while (QLayoutItem *it = m_tiles->takeAt(0))
+		delete it; // the tiles of other pages are not in the layout: deleted here
+	qDeleteAll(m_tileWidgets);
 	m_tileWidgets.clear();
+	delete m_add;
+	m_add = nullptr;
 
 	QStringList tabs{T("Tous")};
 	tabs << m_studio->groups();
@@ -151,6 +174,7 @@ void ShotBar::rebuild()
 		b->setCursor(Qt::PointingHandCursor);
 		m_tabGroup->addButton(b);
 		connect(b, &QPushButton::clicked, this, [this, g] { filter(g == T("Tous") ? QString() : g); });
+		b->setVisible(m_layout != Column); // too narrow beside the programme
 		m_tabs->addWidget(b);
 	}
 	m_tabs->addStretch();
@@ -180,6 +204,10 @@ void ShotBar::rebuild()
 	auto *hint = new QLabel(T("1-9 aperçu · Espace couper · Entrée auto"));
 	hint->setObjectName("muted");
 	m_tabs->addWidget(hint);
+	m_compose = compose;
+	m_hint = hint;
+	compose->setVisible(m_layout != Column);
+	hint->setVisible(m_layout == Row);
 
 	for (int i = 0; i < m_studio->shots().size(); ++i) {
 		auto *t = new ShotTile(m_studio, i);
@@ -214,21 +242,23 @@ void ShotBar::rebuild()
 					emit frameRequested(n);
 			}, Qt::QueuedConnection);
 		});
-		t->setMaximumWidth(300);
-		m_tiles->addWidget(t, 1);
+		if (m_layout == Row)
+			t->setMaximumWidth(300);
+		t->setCompact(m_layout != Grid);
 		m_tileWidgets.push_back(t);
 	}
 	auto *add = new QPushButton(T("+\nAjouter\nune source"));
 	add->setObjectName("addTile");
 	add->setCursor(Qt::PointingHandCursor);
-	add->setMinimumWidth(120);
-	add->setMaximumWidth(m_tileWidgets.isEmpty() ? 16777215 : 150);
-	add->setMinimumHeight(110);
+	add->setMinimumWidth(m_layout == Row ? 120 : 80);
+	if (m_layout == Row)
+		add->setMaximumWidth(m_tileWidgets.isEmpty() ? 16777215 : 150);
+	add->setMinimumHeight(m_layout == Row ? 110 : 54);
 	add->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+	if (m_layout != Row)
+		add->setText(T("+  Ajouter une source"));
 	connect(add, &QPushButton::clicked, this, &ShotBar::addRequested);
-	m_tiles->addWidget(add, m_tileWidgets.isEmpty() ? 1 : 0);
-	if (!m_tileWidgets.isEmpty())
-		m_tiles->addStretch(1);
+	m_add = add;
 	filter(m_group);
 	refreshStates();
 }
@@ -249,8 +279,46 @@ void ShotBar::filter(const QString &group)
 	const int per = perPage();
 	const int pages = std::max(1, int((shown.size() + per - 1) / per));
 	m_page = std::clamp(m_page, 0, pages - 1);
-	for (int i = 0; i < shown.size(); ++i)
+	// Lay the page out: one row, one column, or a grid.
+	while (QLayoutItem *it = m_tiles->takeAt(0))
+		delete it;
+	for (int r = 0; r < m_tiles->rowCount(); ++r)
+		m_tiles->setRowStretch(r, 0);
+	for (int c = 0; c < m_tiles->columnCount(); ++c)
+		m_tiles->setColumnStretch(c, 0);
+	QVector<QWidget *> page;
+	for (int i = 0; i < shown.size(); ++i) {
 		shown[i]->setVisible(i / per == m_page);
+		if (i / per == m_page)
+			page << shown[i];
+	}
+	if (m_add && (m_page == pages - 1 || shown.isEmpty()))
+		page << m_add;
+	if (m_add)
+		m_add->setVisible(page.contains(m_add));
+	const int n = page.size();
+	int cols = 1;
+	if (m_layout == Row)
+		cols = std::max(n, 1);
+	else if (m_layout == Column)
+		cols = 2;
+	else if (m_layout == Grid)
+		cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
+	for (int i = 0; i < n; ++i)
+		m_tiles->addWidget(page[i], i / cols, i % cols);
+	const int rows = (n + cols - 1) / std::max(cols, 1);
+	if (m_layout == Row) {
+		for (int c = 0; c < cols; ++c)
+			m_tiles->setColumnStretch(c, page.value(c) == m_add ? 0 : 1);
+		m_tiles->setColumnStretch(cols, shown.isEmpty() ? 0 : 1);
+	} else {
+		for (int c = 0; c < cols; ++c)
+			m_tiles->setColumnStretch(c, 1);
+		for (int r = 0; r < rows; ++r)
+			m_tiles->setRowStretch(r, m_layout == Column ? 0 : 1);
+		if (m_layout == Column)
+			m_tiles->setRowStretch(rows, 1);
+	}
 	if (m_prev) {
 		m_prev->setVisible(pages > 1);
 		m_next->setVisible(pages > 1);
@@ -263,8 +331,24 @@ void ShotBar::filter(const QString &group)
 
 int ShotBar::perPage() const
 {
+	if (m_layout == Grid)
+		return 25;
+	if (m_layout == Column) {
+		// Two across: 16:9 picture plus its caption, 10 px apart.
+		const int tileH = int((width() - 10) / 2.0 * 9.0 / 16.0) + 46;
+		return std::max(2, 2 * ((height() - 40 - 60) / (tileH + 10)));
+	}
 	// Tiles are 150 to 300 px wide, 10 px apart, plus the "Ajouter" tile.
 	return std::max(1, (width() - 150) / 160);
+}
+
+void ShotBar::setLayoutMode(Layout l)
+{
+	if (l == m_layout)
+		return;
+	m_layout = l;
+	m_page = 0;
+	rebuild();
 }
 
 void ShotBar::resizeEvent(QResizeEvent *e)

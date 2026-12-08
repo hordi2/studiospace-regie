@@ -13,6 +13,7 @@ public:
 	void attach(obs_source_t *source); // listens to a source's audio; nullptr = silent
 	void setLevelDb(float db) { m_peakDb = db; } // for levels computed elsewhere (master)
 	QSize sizeHint() const override { return {14, 200}; }
+	float level() const { return m_shown; } // 0..1 as drawn
 
 protected:
 	void paintEvent(QPaintEvent *) override;

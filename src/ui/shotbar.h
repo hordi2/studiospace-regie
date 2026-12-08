@@ -6,6 +6,7 @@ class Studio;
 class SourceDisplay;
 class QLabel;
 class QHBoxLayout;
+class QGridLayout;
 class QButtonGroup;
 
 // One shot in the bottom bar: live image, name, number, program/preview border.
@@ -14,6 +15,8 @@ class ShotTile : public QFrame {
 public:
 	ShotTile(Studio *studio, int index, QWidget *parent = nullptr);
 	void setState(const QString &state); // "program", "preview" or ""
+	// Narrow tiles (beside the programme): no badge, the outline tells the state.
+	void setCompact(bool on);
 	int index() const { return m_index; }
 signals:
 	void clicked(int index);
@@ -29,8 +32,10 @@ protected:
 	void mouseDoubleClickEvent(class QMouseEvent *e) override;
 private:
 	int m_index;
+	bool m_compact = false;
 	bool m_single;
 	SourceDisplay *m_display;
+	QLabel *m_badge = nullptr;
 };
 
 // Bottom of the régie: group tabs + every shot as a tile.
@@ -39,6 +44,11 @@ class ShotBar : public QFrame {
 	Q_OBJECT
 public:
 	explicit ShotBar(Studio *studio, QWidget *parent = nullptr);
+	// Row: under the picture. Column: beside the programme (Réalisateur view).
+	// Grid: every shot the same size (Grille view).
+	enum Layout { Row, Column, Grid };
+	void setLayoutMode(Layout l);
+	Layout layoutMode() const { return m_layout; }
 signals:
 	void addRequested();
 	void composeRequested();
@@ -54,7 +64,9 @@ private:
 	class QPushButton *m_prev = nullptr, *m_next = nullptr;
 	class QLabel *m_pageLabel = nullptr;
 	QHBoxLayout *m_tabs;
-	QHBoxLayout *m_tiles;
+	QGridLayout *m_tiles;
+	Layout m_layout = Row;
+	QWidget *m_compose = nullptr, *m_hint = nullptr, *m_add = nullptr;
 	QButtonGroup *m_tabGroup;
 	QVector<ShotTile *> m_tileWidgets;
 	QString m_group;

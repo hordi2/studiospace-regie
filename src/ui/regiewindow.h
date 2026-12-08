@@ -39,8 +39,24 @@ private:
 	QWidget *buildTopBar();
 	QWidget *buildProgram();
 	QWidget *buildPreview();
-	QWidget *buildDirectorPanel();
-	QWidget *buildTransitionPanel();
+	QWidget *buildDirectorPanel(); // drawer page: réalisateur auto
+	QWidget *buildHabillagePanel(); // drawer page: graphics
+	QWidget *buildControlBar();     // bottom capsule: transition, repères, couper / auto
+	QWidget *buildRail();           // thin left rail: views, drawers, tools
+	QPushButton *railButton(const QString &glyph, const QString &text, const QString &tip);
+	void setView(int view);         // 0 une caméra, 1 grille, 2 réalisateur
+	void showDrawer(int page);      // -1 closed, 0 habillage, 1 réalisateur auto
+	void toggleTheme();
+	class QVBoxLayout *m_railTools = nullptr;
+	class QGridLayout *m_center = nullptr;
+	QWidget *m_programW = nullptr, *m_previewW = nullptr;
+	class QStackedWidget *m_drawer = nullptr;
+	class QFrame *m_drawerBox = nullptr;
+	class ShotBar *m_bar = nullptr;
+	QVector<QPushButton *> m_viewButtons;
+	QPushButton *m_habBtn = nullptr, *m_dirBtn = nullptr, *m_transBtn = nullptr;
+	QLabel *m_programInfo = nullptr;
+	int m_view = 2;
 	QWidget *buildAudioPanel();
 	void refreshTitles();
 	void rebuildAudio();

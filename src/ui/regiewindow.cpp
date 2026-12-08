@@ -60,6 +60,7 @@
 #include <QStyle>
 #include "core/audiomixer.h"
 #include "shotbar.h"
+#include "railbutton.h"
 #include "sourcedisplay.h"
 #include "theme.h"
 #include "vumeter.h"
@@ -67,6 +68,9 @@
 #include <QCheckBox>
 #include <QDir>
 #include <QGridLayout>
+#include <QGraphicsDropShadowEffect>
+#include <QStackedWidget>
+#include <QScrollArea>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
@@ -93,6 +97,39 @@ static QFrame *panel()
 	return f;
 }
 
+// A floating capsule: thin light outline and a soft glow around it.
+static QFrame *capsule()
+{
+	auto *f = new QFrame;
+	f->setObjectName("capsule");
+	auto *glow = new QGraphicsDropShadowEffect(f);
+	glow->setColor(QColor(255, 255, 255, 46));
+	glow->setBlurRadius(22);
+	glow->setOffset(0, 0);
+	f->setGraphicsEffect(glow);
+	return f;
+}
+
+// A cell of a capsule: tiny caps label over its value.
+static QWidget *cell(const QString &micro, QWidget *value)
+{
+	auto *w = new QWidget;
+	auto *v = new QVBoxLayout(w);
+	v->setContentsMargins(0, 0, 0, 0);
+	v->setSpacing(2);
+	v->addWidget(label(micro, "micro"));
+	v->addWidget(value);
+	return w;
+}
+
+static QFrame *separator()
+{
+	auto *f = new QFrame;
+	f->setObjectName("sep");
+	f->setFixedWidth(1);
+	return f;
+}
+
 RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broadcaster *broadcaster,
 			 Habillage *habillage, Modes *modes, Vertical *vertical, Moments *moments,
 			 Transcriber *transcriber, AutoDirector *director, QWidget *parent)
@@ -107,26 +144,36 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 
 	auto *root = new QWidget;
 	root->setObjectName("root");
-	auto *v = new QVBoxLayout(root);
-	v->setContentsMargins(16, 14, 16, 14);
-	v->setSpacing(14);
+	auto *outer = new QHBoxLayout(root);
+	outer->setContentsMargins(0, 0, 0, 0);
+	outer->setSpacing(0);
+	outer->addWidget(buildRail());
+	auto *mainW = new QWidget;
+	auto *v = new QVBoxLayout(mainW);
+	v->setContentsMargins(14, 12, 14, 12);
+	v->setSpacing(10);
 	v->addWidget(buildTopBar());
+	// The tools created with the top bar went to the rail; then the theme and the settings.
+	m_railTools->addStretch(1);
 
-	auto *grid = new QGridLayout;
-	grid->setSpacing(14);
-	grid->addWidget(buildProgram(), 0, 0, 2, 1);
-	grid->addWidget(buildPreview(), 0, 1);
-	grid->addWidget(buildDirectorPanel(), 0, 2);
-	grid->addWidget(buildTransitionPanel(), 1, 1);
-	grid->addWidget(buildAudioPanel(), 1, 2);
-	grid->setColumnStretch(0, 62);
-	grid->setColumnStretch(1, 19);
-	grid->setColumnStretch(2, 19);
-	grid->setRowStretch(0, 3);
-	grid->setRowStretch(1, 5);
-	v->addLayout(grid, 1);
+	// Centre: the programme big, the preview and the cameras beside it,
+	// a drawer (habillage, réalisateur auto) that opens between them.
+	m_center = new QGridLayout;
+	m_center->setSpacing(10);
+	m_programW = buildProgram();
+	m_previewW = buildPreview();
+	m_drawerBox = panel();
+	m_drawerBox->setFixedWidth(330);
+	auto *dv = new QVBoxLayout(m_drawerBox);
+	dv->setContentsMargins(14, 12, 14, 12);
+	m_drawer = new QStackedWidget;
+	m_drawer->addWidget(buildHabillagePanel());
+	m_drawer->addWidget(buildDirectorPanel());
+	dv->addWidget(m_drawer);
+	m_drawerBox->hide();
 
-	auto *bar = new ShotBar(studio);
+	m_bar = new ShotBar(studio);
+	auto *bar = m_bar;
 	connect(bar, &ShotBar::addRequested, this, &RegieWindow::openAddSource);
 	connect(bar, &ShotBar::composeRequested, this, &RegieWindow::openCompose);
 	connect(bar, &ShotBar::frameRequested, this, &RegieWindow::openViewEditor);
@@ -134,10 +181,15 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		rebuildAudio();
 		refreshTitles();
 	});
-	bar->setMinimumHeight(170);
-	bar->setMaximumHeight(200);
-	v->addWidget(bar);
+	v->addLayout(m_center, 1);
+	v->addWidget(buildAudioPanel());
+	v->addWidget(buildControlBar());
+	outer->addWidget(mainW, 1);
 	setCentralWidget(root);
+	setView(appsettings::get("regie/vue", 2).toInt());
+	// Captures: STUDIOSPACE_TIROIR=0|1 opens a drawer at start.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
+		showDrawer(qEnvironmentVariableIntValue("STUDIOSPACE_TIROIR"));
 
 	connect(studio, &Studio::previewChanged, this, &RegieWindow::refreshTitles);
 	// A PTZ shot put in preview: its camera goes to the shot's position,
@@ -264,7 +316,7 @@ void RegieWindow::paintEvent(QPaintEvent *)
 	// Night background with the StudioSpace ribbon, very faint, behind everything.
 	QPainter p(this);
 	p.fillRect(rect(), theme::Night);
-	if (!m_ribbon.isNull()) {
+	if (!m_ribbon.isNull() && theme::variant() == "bleu") {
 		p.setOpacity(0.05);
 		const int h = int(height() * 1.1);
 		const QPixmap r = m_ribbon.scaledToHeight(h, Qt::SmoothTransformation);
@@ -274,19 +326,18 @@ void RegieWindow::paintEvent(QPaintEvent *)
 
 QWidget *RegieWindow::buildTopBar()
 {
-	auto *top = new QWidget;
-	top->setObjectName("topbar");
-	top->setAttribute(Qt::WA_StyledBackground);
+	auto *top = capsule();
 	auto *h = new QHBoxLayout(top);
-	h->setContentsMargins(14, 8, 14, 8);
-	h->setSpacing(10);
+	h->setContentsMargins(14, 7, 14, 7);
+	h->setSpacing(14);
 
 	auto *logo = new QLabel;
 	logo->setPixmap(QPixmap(":/images/logo_bleu_texteblanc_capsule.png")
-				.scaledToHeight(30, Qt::SmoothTransformation));
+				.scaledToHeight(26, Qt::SmoothTransformation));
 	h->addWidget(logo);
-	h->addSpacing(8);
-	h->addWidget(label(T("Nouvelle émission"), "chip"));
+	h->addWidget(separator());
+	h->addWidget(cell(T("ÉMISSION"), label(T("Nouvelle émission"), "value")));
+	h->addWidget(separator());
 	m_modeButton = new QPushButton;
 	m_modeButton->setObjectName("modeChip");
 	m_modeButton->setCursor(Qt::PointingHandCursor);
@@ -303,13 +354,12 @@ QWidget *RegieWindow::buildTopBar()
 		menu.addAction(T("Gérer les modes…  (O)"), this, &RegieWindow::openModes);
 		menu.exec(m_modeButton->mapToGlobal(QPoint(0, m_modeButton->height() + 4)));
 	});
-	h->addWidget(m_modeButton);
-	auto *mv = new QPushButton(T("Multiview"));
-	mv->setObjectName("modeChip");
-	mv->setCursor(Qt::PointingHandCursor);
-	mv->setToolTip(T("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W)."));
+	h->addWidget(cell(T("MODE"), m_modeButton));
+	h->addWidget(separator());
+	m_markerInfo = label(T("Aucun repère pour l'instant"), "muted");
+	h->addWidget(cell(T("REPÈRES"), m_markerInfo), 1);
+	auto *mv = railButton(QStringLiteral("⧉"), T("MULTIVIEW"), T("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W)."));
 	connect(mv, &QPushButton::clicked, this, &RegieWindow::toggleMultiview);
-	h->addWidget(mv);
 	// Shown when a newer version is published.
 	auto *update = new QPushButton(T("Nouvelle version"));
 	update->setObjectName("modeChip");
@@ -318,7 +368,7 @@ QWidget *RegieWindow::buildTopBar()
 	update->hide();
 	connect(update, &QPushButton::clicked, this,
 		[] { QDesktopServices::openUrl(QUrl(updates::downloadPage())); });
-	h->addWidget(update);
+	h->addWidget(update, 0, Qt::AlignVCenter);
 	QTimer::singleShot(8000, update, [update] {
 		updates::check(update, [update](const QString &date) {
 			update->setToolTip(QString(T("Une version plus récente est disponible (%1). Cliquez pour la télécharger."))
@@ -326,7 +376,6 @@ QWidget *RegieWindow::buildTopBar()
 			update->show();
 		});
 	});
-	h->addStretch();
 
 	m_recChip = new QPushButton(T("●  REC  00:00:00"));
 	m_recChip->setObjectName("recChip");
@@ -340,42 +389,23 @@ QWidget *RegieWindow::buildTopBar()
 	m_liveChip->setCursor(Qt::PointingHandCursor);
 	m_liveChip->setToolTip(T("Diffusion sur YouTube, Facebook, Instagram, TikTok… (touche D)"));
 	connect(m_liveChip, &QPushButton::clicked, this, &RegieWindow::openDiffusion);
-	h->addWidget(m_recChip);
-	h->addWidget(m_liveChip);
-	auto *vertical = new QPushButton(T("9:16"));
-	vertical->setObjectName("topChip");
-	vertical->setCursor(Qt::PointingHandCursor);
-	vertical->setToolTip(T("Format vertical pour TikTok, Reels et Shorts, en même temps que le 16:9."));
+	h->addWidget(separator());
+	h->addWidget(cell(T("ENREGISTREMENT"), m_recChip));
+	h->addWidget(cell(T("DIRECT"), m_liveChip));
+	auto *vertical = railButton(QStringLiteral("▯"), T("9:16"), T("Format vertical pour TikTok, Reels et Shorts, en même temps que le 16:9."));
 	connect(vertical, &QPushButton::clicked, this, &RegieWindow::openVertical);
-	h->addWidget(vertical);
-	auto *ptz = new QPushButton(T("PTZ"));
-	ptz->setObjectName("topChip");
-	ptz->setCursor(Qt::PointingHandCursor);
-	ptz->setToolTip(T("Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P)."));
+	auto *ptz = railButton(QStringLiteral("◎"), T("PTZ"), T("Déplacer et zoomer les caméras motorisées, positions mémorisées (touche P)."));
 	connect(ptz, &QPushButton::clicked, this, &RegieWindow::openPtz);
-	h->addWidget(ptz);
-	auto *guestsChip = new QPushButton(T("Invités"));
-	guestsChip->setObjectName("topChip");
-	guestsChip->setCursor(Qt::PointingHandCursor);
-	guestsChip->setToolTip(T("Invités à distance : un lien, ils arrivent depuis leur navigateur (touche I)."));
+	auto *guestsChip = railButton(QStringLiteral("◉"), T("INVITÉS"), T("Invités à distance : un lien, ils arrivent depuis leur navigateur (touche I)."));
 	connect(guestsChip, &QPushButton::clicked, this, &RegieWindow::openGuests);
-	h->addWidget(guestsChip);
-	auto *montage = new QPushButton(T("Montage"));
-	montage->setObjectName("topChip");
-	montage->setCursor(Qt::PointingHandCursor);
-	montage->setToolTip(T("Studio de montage : couper, étalonner, exporter un enregistrement (touche F)."));
+	auto *montage = railButton(QStringLiteral("✂"), T("MONTAGE"), T("Studio de montage : couper, étalonner, exporter un enregistrement (touche F)."));
 	connect(montage, &QPushButton::clicked, this, &RegieWindow::openMontage);
-	h->addWidget(montage);
 	// The programme as a webcam for Zoom, Teams, Meet…
-	auto *vcam = new QPushButton(T("Caméra virtuelle"));
-	vcam->setObjectName("topChip");
+	auto *vcam = railButton(QStringLiteral("▣"), T("WEBCAM"), T("Le programme devient une webcam dans Zoom, Teams, Meet ou WhatsApp."));
 	vcam->setCheckable(true);
-	vcam->setCursor(Qt::PointingHandCursor);
-	vcam->setToolTip(T("Le programme devient une webcam dans Zoom, Teams, Meet ou WhatsApp."));
 	connect(vcam, &QPushButton::clicked, this, [this, vcam](bool on) {
 		if (!on) {
 			virtualcam::stop();
-			vcam->setText(T("Caméra virtuelle"));
 			return;
 		}
 		QString why;
@@ -384,22 +414,17 @@ QWidget *RegieWindow::buildTopBar()
 			QMessageBox::information(this, T("Caméra virtuelle"), why);
 			return;
 		}
-		vcam->setText(T("Caméra virtuelle · active"));
 		QMessageBox::information(this, T("Caméra virtuelle"),
 					 T("C'est parti. Dans Zoom, Teams ou Meet, choisissez la caméra « OBS Virtual Camera » : "
 					   "c'est le programme de StudioSpace."));
 	});
-	h->addWidget(vcam);
 	// The programme out of a Blackmagic card (SDI / HDMI).
-	auto *sdi = new QPushButton(T("Sortie SDI"));
-	sdi->setObjectName("topChip");
+	auto *sdi = railButton(QStringLiteral("⇥"), T("SDI"), T("Le programme sort par une carte Blackmagic : grand écran, mélangeur, régie TV."));
 	sdi->setCheckable(true);
-	sdi->setCursor(Qt::PointingHandCursor);
-	sdi->setToolTip(T("Le programme sort par une carte Blackmagic : grand écran, mélangeur, régie TV."));
 	connect(sdi, &QPushButton::clicked, this, [this, sdi](bool on) {
 		if (!on) {
 			sdiout::stop();
-			sdi->setText(T("Sortie SDI"));
+			sdi->setToolTip(T("Le programme sort par une carte Blackmagic : grand écran, mélangeur, régie TV."));
 			return;
 		}
 		sdi->setChecked(false);
@@ -425,9 +450,8 @@ QWidget *RegieWindow::buildTopBar()
 			return;
 		}
 		sdi->setChecked(true);
-		sdi->setText(T("Sortie SDI · ") + name);
+		sdi->setToolTip(T("Sortie SDI · ") + name);
 	});
-	h->addWidget(sdi);
 	// Annuler / rétablir, also inside the régie's dialogs (text fields keep
 	// their own Ctrl+Z while they have the focus).
 	m_undo = new UndoStack(this);
@@ -459,57 +483,39 @@ QWidget *RegieWindow::buildTopBar()
 		redoBtn->setToolTip(m_undo->canRedo() ? T("Rétablir : ") + m_undo->redoLabel() + "  (Ctrl+Maj+Z)"
 						      : T("Rien à rétablir"));
 	});
-	h->addWidget(undoBtn);
-	h->addWidget(redoBtn);
+	h->addWidget(separator());
+	h->addWidget(undoBtn, 0, Qt::AlignVCenter);
+	h->addWidget(redoBtn, 0, Qt::AlignVCenter);
 	m_remote = new Remote(m_studio, m_habillage, m_broadcaster, this);
 	m_remote->setEngine(m_engine);
 	m_remote->setMixer(m_mixer);
 	m_remote->setDirector(m_director);
-	auto *remote = new QPushButton(T("Télécommande"));
-	remote->setObjectName("topChip");
-	remote->setCursor(Qt::PointingHandCursor);
-	remote->setToolTip(T("Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T)."));
+	auto *remote = railButton(QStringLiteral("▤"), T("TÉLÉCOM."), T("Piloter la régie depuis un téléphone, une tablette ou un Stream Deck (touche T)."));
 	connect(remote, &QPushButton::clicked, this, &RegieWindow::openRemote);
-	h->addWidget(remote);
 	m_scripts = new ScriptHost(m_studio, m_habillage, m_broadcaster, this);
-	auto *scripts = new QPushButton(T("Scripts"));
-	scripts->setObjectName("topChip");
-	scripts->setCursor(Qt::PointingHandCursor);
-	scripts->setToolTip(T("Automatiser la régie : compte à rebours, tour des caméras… (touche J)."));
+	auto *scripts = railButton(QStringLiteral("⌘"), T("SCRIPTS"), T("Automatiser la régie : compte à rebours, tour des caméras… (touche J)."));
 	connect(scripts, &QPushButton::clicked, this, &RegieWindow::openScripts);
-	h->addWidget(scripts);
 	m_chat = new LiveChat(this);
-	auto *chat = new QPushButton(T("Chat"));
-	chat->setObjectName("topChip");
-	chat->setCursor(Qt::PointingHandCursor);
-	chat->setToolTip(T("Les commentaires YouTube et Facebook du direct, et les afficher à l'écran (touche L)."));
+	auto *chat = railButton(QStringLiteral("❝"), T("CHAT"), T("Les commentaires YouTube et Facebook du direct, et les afficher à l'écran (touche L)."));
 	connect(chat, &QPushButton::clicked, this, &RegieWindow::openChat);
 	connect(m_chat, &LiveChat::changed, chat, [this, chat] {
-		chat->setText(m_chat->running() ? QString(T("Chat · %1")).arg(m_chat->messages().size()) : T("Chat"));
+		chat->setText(QStringLiteral("❝\n") + (m_chat->running() ? QString(T("CHAT · %1")).arg(m_chat->messages().size()) : T("CHAT")));
 	});
-	h->addWidget(chat);
 	if (GuestHub *hub = GuestHub::instance())
 		connect(hub, &GuestHub::changed, guestsChip, [guestsChip, hub] {
 			int on = 0;
 			for (const auto &g : hub->guests())
 				on += g.state == GuestHub::Connected;
-			guestsChip->setText(on ? QString(T("Invités · %1 en ligne")).arg(on) : T("Invités"));
+			guestsChip->setText(QStringLiteral("◉\n") + (on ? QString(T("INVITÉS · %1")).arg(on) : T("INVITÉS")));
 		});
-	h->addStretch();
-
-	m_engineChip = label("", "chip");
+	h->addWidget(separator());
+	m_engineChip = label("", "value");
 	m_engineChip->setToolTip(T("Temps de calcul d'une image par le moteur."));
-	m_diskChip = label("", "chip");
-	m_clockChip = label("", "chip");
-	h->addWidget(m_engineChip);
-	h->addWidget(m_diskChip);
-	auto *settings = new QPushButton(T("Réglages"));
-	settings->setObjectName("topChip");
-	settings->setCursor(Qt::PointingHandCursor);
-	settings->setToolTip(T("Langue, format de l'image, téléphones, raccourcis (touche ,)."));
-	connect(settings, &QPushButton::clicked, this, &RegieWindow::openSettings);
-	h->addWidget(settings);
-	h->addWidget(m_clockChip);
+	m_diskChip = label("", "value");
+	m_clockChip = label("", "valueBig");
+	h->addWidget(cell(T("MOTEUR"), m_engineChip));
+	h->addWidget(cell(T("DISQUE"), m_diskChip));
+	h->addWidget(cell(T("HEURE"), m_clockChip));
 	return top;
 }
 
@@ -520,9 +526,12 @@ QWidget *RegieWindow::buildProgram()
 	auto *v = new QVBoxLayout(f);
 	v->setContentsMargins(10, 10, 10, 10);
 	v->setSpacing(8);
+	v->setContentsMargins(6, 6, 6, 6);
 	auto *head = new QHBoxLayout;
 	head->addWidget(label(T("●  PROGRAMME"), "programBadge"));
 	head->addStretch();
+	m_programInfo = label("", "infoTag");
+	head->addWidget(m_programInfo);
 	v->addLayout(head);
 	auto *display = new SourceDisplay;
 	display->showProgram();
@@ -562,182 +571,183 @@ QWidget *RegieWindow::buildPreview()
 	return f;
 }
 
+QWidget *RegieWindow::buildRail()
+{
+	auto *rail = new QFrame;
+	rail->setObjectName("rail");
+	rail->setFixedWidth(72);
+	auto *outer = new QVBoxLayout(rail);
+	outer->setContentsMargins(0, 0, 0, 0);
+	auto *scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	auto *inner = new QWidget;
+	m_railTools = new QVBoxLayout(inner);
+	m_railTools->setContentsMargins(8, 12, 8, 12);
+	m_railTools->setSpacing(4);
+	m_railTools->setAlignment(Qt::AlignHCenter);
+	scroll->setWidget(inner);
+	outer->addWidget(scroll, 1);
+
+	// Views of the centre, as on a camera monitor.
+	auto *views = new QButtonGroup(rail);
+	const QList<std::tuple<QString, QString, QString>> list{
+		{QStringLiteral("▢"), T("UNE"), T("Le programme seul, en grand.")},
+		{QStringLiteral("▦"), T("GRILLE"), T("Toutes les caméras de la même taille.")},
+		{QStringLiteral("◧"), T("RÉAL."), T("Le programme en grand, l'aperçu et les caméras à côté.")}};
+	for (int i = 0; i < list.size(); ++i) {
+		QPushButton *b = railButton(std::get<0>(list[i]), std::get<1>(list[i]), std::get<2>(list[i]));
+		b->setCheckable(true);
+		views->addButton(b);
+		connect(b, &QPushButton::clicked, this, [this, i] { setView(i); });
+		m_viewButtons << b;
+	}
+	auto *line = new QFrame;
+	line->setObjectName("sep");
+	line->setFixedHeight(1);
+	line->setMinimumWidth(40);
+	line->setMaximumWidth(16777215);
+	line->setStyleSheet("min-width:40px; max-width:56px;");
+	m_railTools->addSpacing(4);
+	m_railTools->addWidget(line, 0, Qt::AlignHCenter);
+	m_railTools->addSpacing(4);
+	m_habBtn = railButton(QStringLiteral("✦"), T("HABILLAGE"), T("Noms, versets, bandeaux, logo : un clic à l'antenne."));
+	m_habBtn->setCheckable(true);
+	connect(m_habBtn, &QPushButton::clicked, this, [this](bool on) { showDrawer(on ? 0 : -1); });
+	m_dirBtn = railButton(QStringLiteral("◈"), T("RÉAL. AUTO"), T("Réalisateur automatique et sous-titres."));
+	m_dirBtn->setCheckable(true);
+	connect(m_dirBtn, &QPushButton::clicked, this, [this](bool on) { showDrawer(on ? 1 : -1); });
+	auto *add = railButton(QStringLiteral("＋"), T("SOURCE"), T("Ajouter une caméra, un téléphone, un média…"));
+	connect(add, &QPushButton::clicked, this, &RegieWindow::openAddSource);
+
+	// Bottom of the rail: theme and settings.
+	auto *bottom = new QVBoxLayout;
+	bottom->setContentsMargins(8, 6, 8, 12);
+	bottom->setSpacing(4);
+	auto *themeBtn = new RailButton(QStringLiteral("◐\n") + T("THÈME"));
+	themeBtn->setToolTip(T("Noir ou bleu"));
+	connect(themeBtn, &QPushButton::clicked, this, &RegieWindow::toggleTheme);
+	auto *settings = new RailButton(QStringLiteral("⚙\n") + T("RÉGLAGES"));
+	settings->setToolTip(T("Langue, format de l'image, téléphones, raccourcis (touche ,)."));
+	connect(settings, &QPushButton::clicked, this, &RegieWindow::openSettings);
+	bottom->addWidget(themeBtn, 0, Qt::AlignHCenter);
+	bottom->addWidget(settings, 0, Qt::AlignHCenter);
+	outer->addLayout(bottom);
+	return rail;
+}
+
+QPushButton *RegieWindow::railButton(const QString &glyph, const QString &text, const QString &tip)
+{
+	auto *b = new RailButton(glyph + "\n" + text);
+	b->setToolTip(tip);
+	m_railTools->addWidget(b, 0, Qt::AlignHCenter);
+	return b;
+}
+
+void RegieWindow::setView(int view)
+{
+	m_view = std::clamp(view, 0, 2);
+	appsettings::set("regie/vue", m_view);
+	for (int i = 0; i < m_viewButtons.size(); ++i)
+		m_viewButtons[i]->setChecked(i == m_view);
+	while (QLayoutItem *it = m_center->takeAt(0))
+		delete it;
+	for (int c = 0; c < 4; ++c)
+		m_center->setColumnStretch(c, 0);
+	for (int r = 0; r < 3; ++r)
+		m_center->setRowStretch(r, 0);
+	const bool drawer = m_drawerBox->property("open").toBool();
+	m_drawerBox->setVisible(drawer);
+	if (m_view == 1) { // grille
+		m_programW->hide();
+		m_previewW->hide();
+		m_bar->setLayoutMode(ShotBar::Grid);
+		m_center->addWidget(m_bar, 0, 0);
+		m_center->addWidget(m_drawerBox, 0, 1);
+		m_center->setColumnStretch(0, 1);
+		m_bar->show();
+		return;
+	}
+	m_programW->show();
+	m_center->addWidget(m_programW, 0, 0, 2, 1);
+	m_center->addWidget(m_drawerBox, 0, 1, 2, 1);
+	m_center->setColumnStretch(0, 1);
+	if (m_view == 0) { // une caméra: the programme and a row of shots under it
+		m_previewW->hide();
+		m_bar->setLayoutMode(ShotBar::Row);
+		m_bar->setMinimumWidth(0);
+		m_bar->setMaximumWidth(16777215);
+		m_center->addWidget(m_bar, 2, 0, 1, 2);
+		m_center->setRowStretch(0, 1);
+		m_bar->setFixedHeight(150);
+		m_bar->show();
+		return;
+	}
+	// réalisateur: preview and cameras in a column at the right
+	m_bar->setMinimumHeight(0);
+	m_bar->setMaximumHeight(16777215);
+	m_previewW->show();
+	m_bar->setLayoutMode(ShotBar::Column);
+	m_bar->setFixedWidth(300);
+	m_previewW->setFixedWidth(300);
+	m_previewW->setFixedHeight(220);
+	m_center->addWidget(m_previewW, 0, 2);
+	m_center->addWidget(m_bar, 1, 2);
+	m_center->setRowStretch(1, 1);
+	m_bar->show();
+}
+
+void RegieWindow::showDrawer(int page)
+{
+	m_drawerBox->setProperty("open", page >= 0);
+	if (page >= 0)
+		m_drawer->setCurrentIndex(page);
+	m_drawerBox->setVisible(page >= 0);
+	m_habBtn->setChecked(page == 0);
+	m_dirBtn->setChecked(page == 1);
+}
+
+void RegieWindow::toggleTheme()
+{
+	theme::setVariant(theme::variant() == "noir" ? "bleu" : "noir");
+	setStyleSheet(theme::styleSheet());
+	update();
+}
+
 QWidget *RegieWindow::buildDirectorPanel()
 {
 	auto *w = new QWidget;
-	auto *v = new QVBoxLayout(w);
-	v->setContentsMargins(0, 0, 0, 0);
-	v->setSpacing(12);
-
-	auto *p = panel();
-	auto *pv = new QVBoxLayout(p);
-	pv->setContentsMargins(16, 14, 16, 14);
-	auto *head = new QHBoxLayout;
-	head->addWidget(label(T("RÉALISATEUR AUTO"), "eyebrow"));
-	head->addStretch();
-	m_directorToggle = new QCheckBox;
-	m_directorToggle->setToolTip(T("Celui qui parle passe à l'antenne. Une touche de plan reprend la main."));
-	connect(m_directorToggle, &QCheckBox::toggled, this, [this](bool on) {
-		if (on && m_director->rules().voiceShot.isEmpty()) {
-			m_directorToggle->setChecked(false);
-			DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
-			dlg.exec();
-			return;
-		}
-		m_director->setEnabled(on);
-	});
-	head->addWidget(m_directorToggle);
-	pv->addLayout(head);
+	auto *pv = new QVBoxLayout(w);
+	pv->setContentsMargins(0, 0, 0, 0);
+	pv->setSpacing(12);
+	pv->addWidget(label(T("RÉALISATEUR AUTO"), "eyebrow"));
 	m_directorInfo = label(T("Celui qui parle passe à l'antenne, un plan large quand plusieurs parlent."), "muted");
 	m_directorInfo->setWordWrap(true);
 	pv->addWidget(m_directorInfo);
-	pv->addStretch();
-	auto *aiRow = new QHBoxLayout;
-	auto *rules = new QPushButton(T("Règles  (U)"));
-	rules->setObjectName("markerAlt");
+	auto *rules = new QPushButton(T("Règles du réalisateur  (U)"));
+	rules->setObjectName("wide");
 	rules->setCursor(Qt::PointingHandCursor);
 	connect(rules, &QPushButton::clicked, this, [this] {
 		DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
 		dlg.exec();
 	});
-	auto *subs = new QPushButton(T("Sous-titres"));
-	subs->setObjectName("markerAlt");
+	auto *subs = new QPushButton(T("Sous-titres en direct  (S)"));
+	subs->setObjectName("wide");
 	subs->setCursor(Qt::PointingHandCursor);
-	subs->setToolTip(T("Sous-titres en direct (touche S)"));
 	connect(subs, &QPushButton::clicked, this, &RegieWindow::openSubtitles);
-	aiRow->addWidget(rules);
-	aiRow->addWidget(subs);
-	aiRow->addStretch();
-	pv->addLayout(aiRow);
-	v->addWidget(p, 1);
-
-	auto *row = new QHBoxLayout;
-	row->setSpacing(10);
-	auto *hi = new QPushButton(T("★  Moment fort"));
-	hi->setObjectName("marker");
-	hi->setToolTip(T("Raccourci : M. Pendant le direct ou l'enregistrement, les dernières secondes deviennent un "
-			 "extrait prêt à poster."));
-	auto *cutm = new QPushButton(T("✂  À couper"));
-	cutm->setObjectName("markerAlt");
-	cutm->setToolTip(T("Raccourci : X. Marque un passage à retirer au montage."));
-	connect(hi, &QPushButton::clicked, this, &RegieWindow::highlight);
-	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
-	auto *chap = new QPushButton(T("▣  Chapitre"));
-	chap->setObjectName("markerAlt");
-	chap->setToolTip(T("Raccourci : N. Début d'un chapitre (chapitres YouTube, montage)."));
-	connect(chap, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Chapter); });
-	auto *list = new QPushButton(T("Repères"));
-	list->setObjectName("markerAlt");
-	list->setCursor(Qt::PointingHandCursor);
-	list->setToolTip(T("Tous les repères du direct, à nommer (touche G)."));
-	connect(list, &QPushButton::clicked, this, &RegieWindow::openReperes);
-	row->addWidget(hi);
-	row->addWidget(cutm);
-	row->addWidget(chap);
-	row->addWidget(list);
-	m_momentsButton = new QPushButton(T("Extraits"));
-	m_momentsButton->setObjectName("markerAlt");
-	m_momentsButton->setCursor(Qt::PointingHandCursor);
-	m_momentsButton->setToolTip(T("Les extraits prêts à poster (touche E)."));
-	connect(m_momentsButton, &QPushButton::clicked, this, &RegieWindow::openMoments);
-	row->addWidget(m_momentsButton);
-	v->addLayout(row);
-	m_markerInfo = label(T("Aucun repère pour l'instant"), "muted");
-	v->addWidget(m_markerInfo);
+	pv->addWidget(rules);
+	pv->addWidget(subs);
+	pv->addStretch();
 	return w;
 }
 
-QWidget *RegieWindow::buildTransitionPanel()
+QWidget *RegieWindow::buildHabillagePanel()
 {
-	auto *p = panel();
-	auto *v = new QVBoxLayout(p);
-	v->setContentsMargins(16, 14, 16, 14);
+	auto *w = new QWidget;
+	auto *v = new QVBoxLayout(w);
+	v->setContentsMargins(0, 0, 0, 0);
 	v->setSpacing(12);
-	v->addWidget(label(T("TRANSITION"), "eyebrow"));
-
-	auto *row = new QHBoxLayout;
-	row->setSpacing(10);
-	auto *cut = new QPushButton(T("COUPER"));
-	cut->setObjectName("cutButton");
-	cut->setToolTip(T("Raccourci : Espace"));
-	auto *autoB = new QPushButton(T("AUTO"));
-	autoB->setObjectName("autoButton");
-	autoB->setToolTip(T("Raccourci : Entrée"));
-	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
-	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
-	row->addWidget(cut);
-	row->addWidget(autoB);
-	v->addLayout(row);
-
-	m_tbar = new QSlider(Qt::Horizontal);
-	m_tbar->setRange(0, 1000);
-	m_tbar->setToolTip(T("Glissez pour faire la transition à la main."));
-	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) { m_studio->setTBar(val / 1000.0); });
-	v->addWidget(m_tbar);
-
-	auto *kinds = new QGridLayout;
-	kinds->setSpacing(8);
-	auto *group = new QButtonGroup(p);
-	const auto list = Studio::transitionKinds();
-	for (int i = 0; i < list.size(); ++i) {
-		auto *b = new QPushButton(list[i].label);
-		b->setObjectName("pill");
-		b->setCheckable(true);
-		b->setChecked(list[i].id == m_studio->transitionId());
-		b->setCursor(Qt::PointingHandCursor);
-		const QString id = list[i].id;
-		if (id == Studio::kStinger) {
-			b->setToolTip(T("Une courte vidéo (votre logo animé) couvre le changement de plan. "
-					"Clic droit pour changer de vidéo."));
-			b->setContextMenuPolicy(Qt::CustomContextMenu);
-			auto choose = [this, b] {
-				const QString f = QFileDialog::getOpenFileName(
-					this, T("Vidéo de transition"), {},
-					T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
-				if (f.isEmpty()) {
-					b->setChecked(m_studio->transitionId() == Studio::kStinger);
-					return;
-				}
-				bool ok = false;
-				const int ms = QInputDialog::getInt(this, T("Vidéo de transition"),
-								    T("À quel moment de la vidéo le plan change (millisecondes) ?"),
-								    m_studio->stingerPointMs(), 0, 10000, 50, &ok);
-				m_studio->setStinger(f, ok ? ms : m_studio->stingerPointMs());
-			};
-			connect(b, &QPushButton::customContextMenuRequested, this, choose);
-			connect(b, &QPushButton::clicked, this, [this, choose] {
-				if (m_studio->stingerFile().isEmpty())
-					choose();
-				else
-					m_studio->setTransition(Studio::kStinger);
-			});
-		} else {
-			connect(b, &QPushButton::clicked, m_studio, [this, id] { m_studio->setTransition(id); });
-		}
-		group->addButton(b);
-		m_kindButtons.append({id, b});
-		kinds->addWidget(b, i / 3, i % 3);
-	}
-	v->addLayout(kinds);
-
-	auto *dur = new QHBoxLayout;
-	dur->addWidget(label(T("Durée"), "muted"));
-	auto *durSlider = new QSlider(Qt::Horizontal);
-	m_durSlider = durSlider;
-	durSlider->setRange(2, 30); // tenths of a second
-	durSlider->setValue(m_studio->durationMs() / 100);
-	auto *durLabel = label(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1), "muted");
-	connect(durSlider, &QSlider::valueChanged, this, [this, durLabel](int d) {
-		m_studio->setDurationMs(d * 100);
-		durLabel->setText(QString("%1 s").arg(d / 10.0, 0, 'f', 1));
-	});
-	m_durLabel = durLabel;
-	dur->addWidget(durSlider, 1);
-	dur->addWidget(durLabel);
-	v->addLayout(dur);
-
-	// Habillage: one click puts a graphic on air or takes it off.
-	v->addSpacing(6);
 	auto *gh = new QHBoxLayout;
 	gh->addWidget(label(T("HABILLAGE"), "eyebrow"));
 	gh->addStretch();
@@ -755,27 +765,174 @@ QWidget *RegieWindow::buildTransitionPanel()
 	connect(m_habillage, &Habillage::changed, this, &RegieWindow::rebuildGraphics);
 	rebuildGraphics();
 	v->addStretch();
-	return p;
+	return w;
+}
+
+QWidget *RegieWindow::buildControlBar()
+{
+	auto *bar = capsule();
+	auto *h = new QHBoxLayout(bar);
+	h->setContentsMargins(16, 8, 10, 8);
+	h->setSpacing(16);
+
+	// Transition kind: a menu, its name in the cell.
+	m_transBtn = new QPushButton;
+	m_transBtn->setObjectName("cellBtn");
+	m_transBtn->setCursor(Qt::PointingHandCursor);
+	const auto refreshKind = [this] {
+		for (const auto &k : Studio::transitionKinds())
+			if (k.id == m_studio->transitionId())
+				m_transBtn->setText(k.label + "  ▾");
+	};
+	refreshKind();
+	connect(m_studio, &Studio::transitionChanged, m_transBtn, refreshKind);
+	connect(m_transBtn, &QPushButton::clicked, this, [this] {
+		QMenu menu(this);
+		for (const auto &k : Studio::transitionKinds()) {
+			QAction *a = menu.addAction(k.label);
+			a->setCheckable(true);
+			a->setChecked(k.id == m_studio->transitionId());
+			const QString id = k.id;
+			connect(a, &QAction::triggered, this, [this, id] {
+				if (id != Studio::kStinger) {
+					m_studio->setTransition(id);
+					return;
+				}
+				if (!m_studio->stingerFile().isEmpty()) {
+					m_studio->setTransition(Studio::kStinger);
+					return;
+				}
+				const QString f = QFileDialog::getOpenFileName(this, T("Vidéo de transition"), {},
+									       T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
+				if (f.isEmpty())
+					return;
+				bool ok = false;
+				const int ms = QInputDialog::getInt(this, T("Vidéo de transition"),
+								    T("À quel moment de la vidéo le plan change (millisecondes) ?"),
+								    m_studio->stingerPointMs(), 0, 10000, 50, &ok);
+				m_studio->setStinger(f, ok ? ms : m_studio->stingerPointMs());
+			});
+		}
+		if (!m_studio->stingerFile().isEmpty()) {
+			menu.addSeparator();
+			menu.addAction(T("Changer la vidéo de transition…"), this, [this] {
+				const QString f = QFileDialog::getOpenFileName(this, T("Vidéo de transition"), {},
+									       T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
+				if (!f.isEmpty())
+					m_studio->setStinger(f, m_studio->stingerPointMs());
+			});
+		}
+		menu.exec(m_transBtn->mapToGlobal(QPoint(0, -int(menu.sizeHint().height()) - 6)));
+	});
+	h->addWidget(cell(T("TRANSITION"), m_transBtn));
+
+	auto *durRow = new QWidget;
+	auto *dr = new QHBoxLayout(durRow);
+	dr->setContentsMargins(0, 0, 0, 0);
+	dr->setSpacing(8);
+	m_durSlider = new QSlider(Qt::Horizontal);
+	m_durSlider->setRange(2, 30); // tenths of a second
+	m_durSlider->setValue(m_studio->durationMs() / 100);
+	m_durSlider->setFixedWidth(90);
+	m_durLabel = label(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1), "value");
+	connect(m_durSlider, &QSlider::valueChanged, this, [this](int d) {
+		m_studio->setDurationMs(d * 100);
+		m_durLabel->setText(QString("%1 s").arg(d / 10.0, 0, 'f', 1));
+	});
+	dr->addWidget(m_durSlider);
+	dr->addWidget(m_durLabel);
+	h->addWidget(cell(T("DURÉE"), durRow));
+
+	m_tbar = new QSlider(Qt::Horizontal);
+	m_tbar->setRange(0, 1000);
+	m_tbar->setFixedWidth(150);
+	m_tbar->setToolTip(T("Glissez pour faire la transition à la main."));
+	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) { m_studio->setTBar(val / 1000.0); });
+	h->addWidget(cell(T("À LA MAIN"), m_tbar));
+	h->addWidget(separator());
+
+	m_directorToggle = new QCheckBox;
+	m_directorToggle->setToolTip(T("Celui qui parle passe à l'antenne. Une touche de plan reprend la main."));
+	connect(m_directorToggle, &QCheckBox::toggled, this, [this](bool on) {
+		if (on && m_director->rules().voiceShot.isEmpty()) {
+			m_directorToggle->setChecked(false);
+			DirectorRulesDialog dlg(m_director, m_mixer, m_studio, this);
+			dlg.exec();
+			return;
+		}
+		m_director->setEnabled(on);
+	});
+	h->addWidget(cell(T("RÉAL. AUTO"), m_directorToggle));
+	h->addWidget(separator());
+
+	auto *hi = new QPushButton(T("★  Moment fort"));
+	hi->setObjectName("marker");
+	hi->setCursor(Qt::PointingHandCursor);
+	hi->setToolTip(T("Raccourci : M. Pendant le direct ou l'enregistrement, les dernières secondes deviennent un "
+			 "extrait prêt à poster."));
+	auto *cutm = new QPushButton(T("✂  À couper"));
+	cutm->setObjectName("markerAlt");
+	cutm->setCursor(Qt::PointingHandCursor);
+	cutm->setToolTip(T("Raccourci : X. Marque un passage à retirer au montage."));
+	connect(hi, &QPushButton::clicked, this, [this] { highlight(); });
+	connect(cutm, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Cut); });
+	auto *chap = new QPushButton(T("▣  Chapitre"));
+	chap->setObjectName("markerAlt");
+	chap->setCursor(Qt::PointingHandCursor);
+	chap->setToolTip(T("Raccourci : N. Début d'un chapitre (chapitres YouTube, montage)."));
+	connect(chap, &QPushButton::clicked, this, [this] { m_studio->addMarker(Marker::Chapter); });
+	auto *list = new QPushButton(T("Repères"));
+	list->setObjectName("markerAlt");
+	list->setCursor(Qt::PointingHandCursor);
+	list->setToolTip(T("Tous les repères du direct, à nommer (touche G)."));
+	connect(list, &QPushButton::clicked, this, &RegieWindow::openReperes);
+	m_momentsButton = new QPushButton(T("Extraits"));
+	m_momentsButton->setObjectName("markerAlt");
+	m_momentsButton->setCursor(Qt::PointingHandCursor);
+	m_momentsButton->setToolTip(T("Les extraits prêts à poster (touche E)."));
+	connect(m_momentsButton, &QPushButton::clicked, this, &RegieWindow::openMoments);
+	h->addWidget(cell(T("MOMENT"), hi));
+	h->addWidget(cell(T("MONTAGE"), cutm));
+	h->addWidget(cell(T("YOUTUBE"), chap));
+	h->addWidget(cell(T("LISTE"), list));
+	h->addWidget(cell(T("À POSTER"), m_momentsButton));
+	h->addStretch(1);
+
+	auto *cut = new QPushButton(T("COUPER"));
+	cut->setObjectName("cutButton");
+	cut->setCursor(Qt::PointingHandCursor);
+	cut->setToolTip(T("Raccourci : Espace"));
+	auto *autoB = new QPushButton(T("AUTO"));
+	autoB->setObjectName("autoButton");
+	autoB->setCursor(Qt::PointingHandCursor);
+	autoB->setToolTip(T("Raccourci : Entrée"));
+	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
+	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
+	h->addWidget(cut);
+	h->addWidget(autoB);
+	return bar;
 }
 
 QWidget *RegieWindow::buildAudioPanel()
 {
-	auto *p = panel();
-	auto *v = new QVBoxLayout(p);
-	v->setContentsMargins(16, 14, 16, 14);
-	v->setSpacing(10);
-	v->addWidget(label(T("AUDIO"), "eyebrow"));
-
+	auto *p = capsule();
+	auto *h = new QHBoxLayout(p);
+	h->setContentsMargins(16, 8, 10, 8);
+	h->setSpacing(14);
+	auto *title = label(T("● AUDIO"), "micro");
+	title->setStyleSheet("color:#22C55E;");
+	h->addWidget(title);
 	m_meters = new QHBoxLayout;
-	m_meters->setSpacing(6);
-	v->addLayout(m_meters, 1);
+	m_meters->setSpacing(14);
+	h->addLayout(m_meters, 1);
 	rebuildAudio();
 	connect(m_mixer, &AudioMixer::changed, this, &RegieWindow::rebuildAudio);
-	auto *open = new QPushButton(T("Ouvrir la console  ·  C"));
+	auto *open = new QPushButton(T("🎧  CONSOLE  ·  C"));
+	open->setText(T("CONSOLE  ·  C"));
 	open->setObjectName("pill");
 	open->setCursor(Qt::PointingHandCursor);
 	connect(open, &QPushButton::clicked, this, &RegieWindow::openAudioConsole);
-	v->addWidget(open);
+	h->addWidget(open);
 
 	// Master level, refreshed from the mix.
 	auto *timer = new QTimer(p);
@@ -797,35 +954,39 @@ void RegieWindow::rebuildAudio()
 		delete it;
 	}
 	m_masterMeter = nullptr;
-	auto column = [this](VuMeter *m, const QString &text, bool strong) {
+	// One strip per microphone: number and name over a horizontal meter.
+	auto strip = [this](VuMeter *m, const QString &text, bool master) {
 		auto *col = new QWidget;
 		auto *cl = new QVBoxLayout(col);
 		cl->setContentsMargins(0, 0, 0, 0);
-		cl->setSpacing(6);
-		cl->addWidget(m, 1, Qt::AlignHCenter);
-		auto *name = label(text, strong ? "eyebrow" : "muted");
-		name->setAlignment(Qt::AlignHCenter);
-		name->setStyleSheet(strong ? "font-size:9px;" : "font-size:10px;");
+		cl->setSpacing(3);
+		auto *name = label(text, "micro");
+		if (master)
+			name->setStyleSheet("color:#FFFFFF;");
 		cl->addWidget(name);
-		m_meters->addWidget(col);
+		m->setFixedHeight(12);
+		m->setMinimumWidth(master ? 120 : 80);
+		cl->addWidget(m);
+		m_meters->addWidget(col, 1);
 	};
 	const auto strips = m_mixer->strips();
 	int shown = 0;
 	for (const AudioMixer::Strip &s : strips) {
-		if (shown++ >= 5)
+		if (shown >= 8)
 			break;
 		auto *m = new VuMeter;
 		m->attach(s.source);
-		QString n = s.name;
-		if (n.size() > 9)
-			n = n.left(8) + "…";
-		column(m, n, false);
+		QString n = s.name.toUpper();
+		if (n.size() > 14)
+			n = n.left(13) + "…";
+		strip(m, QString("%1  %2").arg(++shown).arg(n), false);
 	}
 	if (!shown)
-		m_meters->addWidget(label(T("Aucun son pour l'instant"), "muted"));
-	m_meters->addStretch();
+		m_meters->addWidget(label(T("Aucun son pour l'instant"), "muted"), 1);
+	if (strips.size() > shown)
+		m_meters->addWidget(label(QString(T("+%1 autres")).arg(strips.size() - shown), "muted"));
 	m_masterMeter = new VuMeter;
-	column(m_masterMeter, T("SORTIE"), true);
+	strip(m_masterMeter, T("SORTIE"), true);
 }
 
 void RegieWindow::openAddSource()
@@ -869,11 +1030,19 @@ void RegieWindow::refreshTitles()
 void RegieWindow::refreshStatus()
 {
 	const EngineStats s = m_engine->stats();
-	m_engineChip->setText(QString(T("Moteur %1 ms")).arg(s.frameTimeMs, 0, 'f', 1));
+	m_engineChip->setText(QString(T("%1 ms")).arg(s.frameTimeMs, 0, 'f', 1));
+	{
+		obs_video_info ovi = {};
+		if (obs_get_video_info(&ovi) && m_programInfo)
+			m_programInfo->setText(QString("%1p · %2 i/s · %3")
+						       .arg(ovi.output_height)
+						       .arg(ovi.fps_den ? double(ovi.fps_num) / ovi.fps_den : 0, 0, 'g', 4)
+						       .arg(m_studio->transitionId().isEmpty() ? QString() : m_transBtn->text().remove("  ▾")));
+	}
 	QStorageInfo disk(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
 	if (!disk.isValid())
 		disk = QStorageInfo(QDir::homePath());
-	m_diskChip->setText(QString(T("Disque %1 Go")).arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
+	m_diskChip->setText(QString(T("%1 Go")).arg(disk.bytesAvailable() / 1e9, 0, 'f', 0));
 	m_clockChip->setText(QTime::currentTime().toString("HH:mm"));
 
 	auto chip = [](QPushButton *b, const QString &text, bool on) {
@@ -886,7 +1055,7 @@ void RegieWindow::refreshStatus()
 	};
 	const auto hms = [](qint64 ms) { return QTime(0, 0).addMSecs(int(ms)).toString("HH:mm:ss"); };
 	chip(m_recChip, T("●  REC  ") + hms(m_broadcaster->recordMs()), m_broadcaster->recording());
-	chip(m_liveChip, T("●  EN DIRECT  ") + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
+	chip(m_liveChip, T("●  LIVE  ") + hms(m_broadcaster->streamMs()), m_broadcaster->streaming());
 }
 
 void RegieWindow::rebuildGraphics()
@@ -922,15 +1091,15 @@ void RegieWindow::rebuildGraphics()
 		m_gfxGrid->addWidget(next, 0, 1);
 		row = 1;
 	}
-	const int shown = std::min<int>(int(order.size()), 6);
+	const int shown = std::min<int>(int(order.size()), 16);
 	for (int n = 0; n < shown; ++n) {
 		const int i = order[n];
 		const Graphic &g = list[i];
 		QString text = g.kind == GraphicKind::Subtitle ? g.text : g.title;
 		if (g.kind == GraphicKind::Logo || text.isEmpty())
 			text = Habillage::kindLabel(g.kind);
-		if (text.length() > 16)
-			text = text.left(15) + "…";
+		if (text.length() > 18)
+			text = text.left(17) + "…";
 		auto *b = new QPushButton(text);
 		b->setObjectName("gfxPill");
 		b->setCheckable(true);
@@ -946,7 +1115,7 @@ void RegieWindow::rebuildGraphics()
 
 void RegieWindow::refreshMode()
 {
-	m_modeButton->setText(T("Mode ") + T(m_modes->current().name) + "  ▾");
+	m_modeButton->setText(T(m_modes->current().name) + "  ▾");
 	m_modeButton->setToolTip(T(m_modes->current().description));
 	rebuildGraphics();
 }

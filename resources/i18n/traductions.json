@@ -6086,5 +6086,197 @@
  "%1 téléphones reliés par Internet.": {
   "en": "%1 phones linked over the internet.",
   "es": "%1 teléfonos conectados por Internet."
+ },
+ "%1 Go": {
+  "en": "%1 GB",
+  "es": "%1 GB"
+ },
+ "%1 ms": {
+  "en": "%1 ms",
+  "es": "%1 ms"
+ },
+ "+  Ajouter une source": {
+  "en": "+  Add a source",
+  "es": "+  Añadir una fuente"
+ },
+ "+%1 autres": {
+  "en": "+%1 more",
+  "es": "+%1 más"
+ },
+ "Ajouter une caméra, un téléphone, un média…": {
+  "en": "Add a camera, a phone, a media file…",
+  "es": "Añadir una cámara, un teléfono, un medio…"
+ },
+ "CHAT": {
+  "en": "CHAT",
+  "es": "CHAT"
+ },
+ "CHAT · %1": {
+  "en": "CHAT · %1",
+  "es": "CHAT · %1"
+ },
+ "CONSOLE  ·  C": {
+  "en": "MIXER  ·  C",
+  "es": "CONSOLA  ·  C"
+ },
+ "🎧  CONSOLE  ·  C": {
+  "en": "🎧  MIXER  ·  C",
+  "es": "🎧  CONSOLA  ·  C"
+ },
+ "Changer la vidéo de transition…": {
+  "en": "Change the transition video…",
+  "es": "Cambiar el vídeo de transición…"
+ },
+ "DIRECT": {
+  "en": "LIVE",
+  "es": "DIRECTO"
+ },
+ "DISQUE": {
+  "en": "DISK",
+  "es": "DISCO"
+ },
+ "DURÉE": {
+  "en": "DURATION",
+  "es": "DURACIÓN"
+ },
+ "GRILLE": {
+  "en": "GRID",
+  "es": "CUADRÍCULA"
+ },
+ "HEURE": {
+  "en": "TIME",
+  "es": "HORA"
+ },
+ "INVITÉS": {
+  "en": "GUESTS",
+  "es": "INVITADOS"
+ },
+ "INVITÉS · %1": {
+  "en": "GUESTS · %1",
+  "es": "INVITADOS · %1"
+ },
+ "LISTE": {
+  "en": "LIST",
+  "es": "LISTA"
+ },
+ "Le programme en grand, l'aperçu et les caméras à côté.": {
+  "en": "The programme large, with the preview and cameras beside it.",
+  "es": "El programa en grande, con la vista previa y las cámaras al lado."
+ },
+ "Le programme seul, en grand.": {
+  "en": "The programme alone, large.",
+  "es": "El programa solo, en grande."
+ },
+ "MODE": {
+  "en": "MODE",
+  "es": "MODO"
+ },
+ "MOMENT": {
+  "en": "MOMENT",
+  "es": "MOMENTO"
+ },
+ "MONTAGE": {
+  "en": "EDIT",
+  "es": "EDICIÓN"
+ },
+ "MOTEUR": {
+  "en": "ENGINE",
+  "es": "MOTOR"
+ },
+ "MULTIVIEW": {
+  "en": "MULTIVIEW",
+  "es": "MULTIVISTA"
+ },
+ "Noir ou bleu": {
+  "en": "Black or blue",
+  "es": "Negro o azul"
+ },
+ "Noms, versets, bandeaux, logo : un clic à l'antenne.": {
+  "en": "Names, verses, banners, logo: one click to air.",
+  "es": "Nombres, versículos, rótulos, logo: un clic al aire."
+ },
+ "REPÈRES": {
+  "en": "MARKERS",
+  "es": "MARCADORES"
+ },
+ "RÉAL.": {
+  "en": "DIRECTOR",
+  "es": "REALIZ."
+ },
+ "RÉAL. AUTO": {
+  "en": "AUTO DIRECTOR",
+  "es": "REALIZ. AUTO"
+ },
+ "Règles du réalisateur  (U)": {
+  "en": "Director rules  (U)",
+  "es": "Reglas del realizador  (U)"
+ },
+ "Réalisateur automatique et sous-titres.": {
+  "en": "Automatic director and subtitles.",
+  "es": "Realizador automático y subtítulos."
+ },
+ "SCRIPTS": {
+  "en": "SCRIPTS",
+  "es": "SCRIPTS"
+ },
+ "SDI": {
+  "en": "SDI",
+  "es": "SDI"
+ },
+ "SOURCE": {
+  "en": "SOURCE",
+  "es": "FUENTE"
+ },
+ "Sous-titres en direct  (S)": {
+  "en": "Live subtitles  (S)",
+  "es": "Subtítulos en directo  (S)"
+ },
+ "THÈME": {
+  "en": "THEME",
+  "es": "TEMA"
+ },
+ "Toutes les caméras de la même taille.": {
+  "en": "All cameras at the same size.",
+  "es": "Todas las cámaras del mismo tamaño."
+ },
+ "TÉLÉCOM.": {
+  "en": "REMOTE",
+  "es": "MANDO"
+ },
+ "UNE": {
+  "en": "SINGLE",
+  "es": "UNA"
+ },
+ "WEBCAM": {
+  "en": "WEBCAM",
+  "es": "WEBCAM"
+ },
+ "YOUTUBE": {
+  "en": "YOUTUBE",
+  "es": "YOUTUBE"
+ },
+ "À LA MAIN": {
+  "en": "BY HAND",
+  "es": "A MANO"
+ },
+ "À POSTER": {
+  "en": "TO POST",
+  "es": "PARA PUBLICAR"
+ },
+ "ÉMISSION": {
+  "en": "SHOW",
+  "es": "PROGRAMA"
+ },
+ "●  LIVE  ": {
+  "en": "●  LIVE  ",
+  "es": "●  DIRECTO  "
+ },
+ "● ANTENNE": {
+  "en": "● ON AIR",
+  "es": "● AL AIRE"
+ },
+ "● AUDIO": {
+  "en": "● AUDIO",
+  "es": "● AUDIO"
  }
 }

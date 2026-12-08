@@ -37,6 +37,7 @@ set(SOURCES
   src/ui/sourcedisplay.cpp src/ui/sourcedisplay.h
   src/ui/vumeter.cpp src/ui/vumeter.h
   src/ui/shotbar.cpp src/ui/shotbar.h
+  src/ui/railbutton.cpp src/ui/railbutton.h
   src/ui/sourcetunedialog.cpp src/ui/sourcetunedialog.h
   src/core/virtualcam.cpp src/core/virtualcam.h
   src/core/sdiout.cpp src/core/sdiout.h

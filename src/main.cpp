@@ -40,6 +40,7 @@
 #include <QElapsedTimer>
 #include <QMessageBox>
 #include <QTimer>
+#include <QScreen>
 #include <QFileInfo>
 #include <QStandardPaths>
 
@@ -734,6 +735,9 @@ int main(int argc, char **argv)
 		}
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		// Captures without a window manager: the whole screen.
+		if (qEnvironmentVariableIsSet("STUDIOSPACE_PLEIN_ECRAN"))
+			w.setGeometry(QGuiApplication::primaryScreen()->geometry());
 		if (addCamera)
 			QTimer::singleShot(400, &w, [&w] { w.openAddSource(); });
 		if (cli.isSet(montageOpt)) {
