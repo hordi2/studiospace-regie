@@ -438,6 +438,10 @@ int main(int argc, char **argv)
 		Remote remote(studio, habillage, broadcaster);
 		remote.setEngine(&engine);
 		remote.setMixer(mixer);
+		remote.setDirector(director);
+		// STUDIOSPACE_TEST_VOIX="Entrée 1=Grace,Entrée 4=Nadia": voices paired with shots, for « qui parle ».
+		for (const QString &pair : qEnvironmentVariable("STUDIOSPACE_TEST_VOIX").split(',', Qt::SkipEmptyParts))
+			director->rules().voiceShot.insert(pair.section('=', 0, 0), pair.section('=', 1));
 		QString why;
 		if (!remote.setEnabled(true, &why)) {
 			fprintf(stderr, "télécommande : %s\n", qPrintable(why));

@@ -7,6 +7,7 @@ class Broadcaster;
 class Engine;
 class AudioMixer;
 class Ptz;
+class AutoDirector;
 
 // Télécommande: a small web server on the local network. A phone or tablet
 // opens the page (QR code in the régie) and drives the shots, the cut, the
@@ -28,6 +29,7 @@ public:
 	// Optional parts: camera pictures (engine), sound strips (mixer).
 	void setEngine(Engine *e) { m_engine = e; }
 	void setMixer(AudioMixer *m) { m_mixer = m; }
+	void setDirector(AutoDirector *d) { m_director = d; } // voice → shot pairs, for « qui parle »
 	// A shot's picture, small JPEG for the phone (n from 1, 0 = programme).
 	QByteArray picture(int n, int width);
 	// Request handling, also used by the tests.
@@ -46,6 +48,7 @@ private:
 	QVector<Tap *> m_taps;
 	Engine *m_engine = nullptr;
 	AudioMixer *m_mixer = nullptr;
+	AutoDirector *m_director = nullptr;
 	Ptz *m_ptz = nullptr;
 	Studio *m_studio;
 	Habillage *m_h;

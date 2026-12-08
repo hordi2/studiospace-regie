@@ -4,6 +4,7 @@
 #include "habillage.h"
 #include "studio.h"
 #include "audiomixer.h"
+#include "autodirector.h"
 #include "engine.h"
 #include "ptz.h"
 #include <obs.h>
@@ -197,11 +198,30 @@ void Remote::incomingConnection(qintptr fd)
 
 QByteArray Remote::state()
 {
+	syncLevels();
+	// Who is speaking: a voice above the director's threshold lights the shot it is paired with
+	// (director rules, else a strip with the shot's name, else the shot's own sound).
+	QHash<QString, float> loudest; // shot name → level
+	if (m_mixer) {
+		const float thr = m_director ? m_director->rules().thresholdDb : -38.0f;
+		const auto strips = m_mixer->strips();
+		for (int i = 0; i < strips.size() && i < m_taps.size(); ++i) {
+			const float lvl = m_taps[i]->db.load();
+			if (lvl < thr || obs_source_muted(strips[i].source) || AudioMixer::volumeDb(strips[i].source) < -50)
+				continue;
+			QString shot = m_director ? m_director->rules().voiceShot.value(strips[i].name) : QString();
+			if (shot.isEmpty())
+				shot = strips[i].name;
+			loudest[shot] = std::max(loudest.value(shot, -100.0f), lvl);
+		}
+	}
 	QJsonArray shots;
 	for (const Shot &sh : m_studio->shots())
-		shots.append(QJsonObject{{"nom", sh.name}, {"sous", sh.subtitle}, {"ptz", Ptz::controllable(sh.input)}});
+		shots.append(QJsonObject{{"nom", sh.name},
+					 {"sous", sh.subtitle},
+					 {"ptz", Ptz::controllable(sh.input)},
+					 {"parle", loudest.contains(sh.name)}});
 	QJsonArray sound;
-	syncLevels();
 	if (m_mixer) {
 		const auto strips = m_mixer->strips();
 		for (int i = 0; i < strips.size(); ++i) {

@@ -463,6 +463,7 @@ QWidget *RegieWindow::buildTopBar()
 	m_remote = new Remote(m_studio, m_habillage, m_broadcaster, this);
 	m_remote->setEngine(m_engine);
 	m_remote->setMixer(m_mixer);
+	m_remote->setDirector(m_director);
 	auto *remote = new QPushButton(T("Télécommande"));
 	remote->setObjectName("topChip");
 	remote->setCursor(Qt::PointingHandCursor);

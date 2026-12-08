@@ -126,6 +126,34 @@
   #toast { position:fixed; left:50%; bottom:calc(90px + var(--safe-b)); transform:translateX(-50%); background:#FFE3E6; color:#5A0812;
            border-radius:12px; padding:10px 14px; font-size:13px; display:none; z-index:10; max-width:90vw; }
 
+
+  /* speaking */
+  .shot.talk { box-shadow:0 0 0 3px #F5D90A, 0 0 22px rgba(245,217,10,.45); }
+  .talkbadge { display:none; position:absolute; left:8px; top:8px; font-size:10px; font-weight:800; letter-spacing:1px; border-radius:999px;
+               padding:3px 8px 3px 6px; background:#F5D90A; color:#1A1400; align-items:center; gap:4px; }
+  .talk .talkbadge { display:inline-flex; }
+  .bars { display:inline-flex; gap:2px; align-items:flex-end; height:10px; }
+  .bars i { width:2px; background:#1A1400; border-radius:1px; animation:bar .6s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay:.15s; } .bars i:nth-child(3) { animation-delay:.3s; }
+  @keyframes bar { 0%,100% { height:3px; } 50% { height:10px; } }
+  .wallbtn { background:var(--blue); border:0; border-radius:999px; padding:7px 13px; font-size:12px; font-weight:700; }
+
+  /* wall of screens */
+  #wall { position:fixed; inset:0; z-index:8; background:#03051A; display:none; flex-direction:column; padding:10px 12px calc(10px + var(--safe-b)); gap:10px; }
+  #wall.on { display:flex; }
+  .wtop { display:grid; grid-template-columns:1fr 1fr; gap:10px; flex:0 0 auto; }
+  .wbig { position:relative; aspect-ratio:16/9; border-radius:14px; overflow:hidden; background:#000; border:3px solid var(--green); }
+  .wbig.red { border-color:var(--red); }
+  .wbig img { width:100%; height:100%; object-fit:cover; display:block; }
+  .wbig .pill { position:absolute; left:10px; top:10px; }
+  .wgrid { flex:1 1 auto; min-height:0; overflow:auto; display:grid; grid-template-columns:repeat(var(--cols,4),1fr); gap:8px; align-content:start; }
+  .wgrid .shot .cap { padding:6px 8px; }
+  .wbar { flex:0 0 auto; display:grid; grid-template-columns:1fr 1fr auto auto auto; gap:10px; align-items:center; }
+  .wbar button.take2 { font-family:"Sora",sans-serif; font-weight:700; font-size:18px; letter-spacing:2px; padding:16px; border:0; }
+  .wbar .x { padding:14px 16px; }
+  @media (max-width: 899px) { .wtop { grid-template-columns:1fr; } .wtop .wpvw { display:none; } .wgrid { grid-template-columns:repeat(2,1fr); }
+    .wbar { grid-template-columns:1fr 1fr auto; } .wbar .pill { display:none; } }
+
   /* code */
   #pin { display:none; text-align:center; padding:28vh 20px 0; }
   #pin h1 { font-weight:300; font-size:24px; margin:0 0 8px; }
@@ -160,6 +188,7 @@
 <div id="app" style="display:none">
 <header>
   <h1>Régie de <b>poche</b></h1>
+  <button class="wallbtn" onclick="openWall()">▦ Mur d'écrans</button>
   <span id="p-rec" class="pill dot off">REC</span>
   <span id="p-live" class="pill dot off">DIRECT</span>
 </header>
@@ -217,6 +246,21 @@
 </nav>
 </div>
 
+<div id="wall">
+  <div class="wtop">
+    <div class="wbig wpvw"><img id="wpvw" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span class="pill" style="background:var(--green);color:#04210F" id="wpvwname">APERÇU</span></div>
+    <div class="wbig red"><img id="wpgm" alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="><span class="pill red" id="wpgmname">ANTENNE</span></div>
+  </div>
+  <div class="wgrid" id="wgrid"></div>
+  <div class="wbar">
+    <button class="take2 b-red" onclick="act('cut')">COUPER</button>
+    <button class="take2 b-blue" onclick="act('auto')">TRANSITION</button>
+    <span id="w-rec" class="pill dot off">REC</span>
+    <span id="w-live" class="pill dot off">DIRECT</span>
+    <button class="x" onclick="closeWall()">✕</button>
+  </div>
+</div>
+
 <div id="sheet"><div class="box"><h3 id="sh-t"></h3><p id="sh-p"></p>
   <div class="two"><button onclick="closeSheet()">Annuler</button><button class="b-red" id="sh-ok" style="border:0">Oui</button></div></div></div>
 <div id="toast"></div>
@@ -265,6 +309,7 @@ function render(s) {
     shotSig = sig;
     $('shots').innerHTML = s.plans.map((p, i) =>
       `<button class="shot" id="sh${i}" onclick="tapShot(${i})"><div class="pic" id="pic${i}"></div><span class="badge"></span>
+       <span class="talkbadge"><span class="bars"><i></i><i></i><i></i></span>PARLE</span>
        <div class="cap"><span class="n">${i + 1}</span><b>${esc(p.nom)}</b></div></button>`).join('');
   }
   s.plans.forEach((p, i) => {
@@ -272,7 +317,9 @@ function render(s) {
     el.classList.toggle('pgmon', i === s.programme);
     el.classList.toggle('pvw', i === s.apercu && i !== s.programme);
     el.querySelector('.badge').textContent = i === s.programme ? 'ANTENNE' : i === s.apercu ? 'APERÇU' : '';
+    el.classList.toggle('talk', !!p.parle);
   });
+  renderWall(s, sig);
   $('pgmname').textContent = s.plans[s.programme] ? s.plans[s.programme].nom.toUpperCase() : 'PROGRAMME';
 
   // sound
@@ -366,7 +413,7 @@ async function refresh() { try { render(await call('etat')); } catch (e) {} }
 // pictures: programme often, the shots one after the other (light on the Wi-Fi)
 let next = 0, turn = 0, busy = false;
 function pictures() {
-  if (!S || $('app').style.display === 'none' || document.hidden) return;
+  if (!S || $('app').style.display === 'none' || document.hidden || wallOn()) return;
   const regie = $('t-regie');
   if (getComputedStyle(regie).display === 'none') return;
   // one picture at a time, the programme every other turn
@@ -381,6 +428,52 @@ function pictures() {
     else done();
   } else done();
 }
+
+// wall of screens: every camera big, preview and programme on top
+let wallSig = '';
+function openWall() { $('wall').classList.add('on'); wallSig = ''; if (S) renderWall(S, ''); if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); }
+function closeWall() { $('wall').classList.remove('on'); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); }
+const wallOn = () => $('wall').classList.contains('on');
+function renderWall(s, sig) {
+  if (!wallOn()) return;
+  if (sig !== wallSig || !$('wsh0')) {
+    wallSig = sig;
+    $('wgrid').style.setProperty('--cols', Math.min(6, Math.max(2, Math.ceil(Math.sqrt(s.plans.length * 1.5)))));
+    $('wgrid').innerHTML = s.plans.map((p, i) =>
+      `<button class="shot" id="wsh${i}" onclick="tapShot(${i})"><div class="pic" id="wpic${i}"></div><span class="badge"></span>
+       <span class="talkbadge"><span class="bars"><i></i><i></i><i></i></span>PARLE</span>
+       <div class="cap"><span class="n">${i + 1}</span><b>${esc(p.nom)}</b></div></button>`).join('');
+  }
+  s.plans.forEach((p, i) => {
+    const el = $('wsh' + i); if (!el) return;
+    el.classList.toggle('pgmon', i === s.programme);
+    el.classList.toggle('pvw', i === s.apercu && i !== s.programme);
+    el.classList.toggle('talk', !!p.parle);
+    el.querySelector('.badge').textContent = i === s.programme ? 'ANTENNE' : i === s.apercu ? 'APERÇU' : '';
+  });
+  const pv = s.plans[s.apercu], pg = s.plans[s.programme];
+  $('wpvwname').textContent = 'APERÇU · ' + (pv ? pv.nom.toUpperCase() : '');
+  $('wpgmname').textContent = 'ANTENNE · ' + (pg ? pg.nom.toUpperCase() : '');
+  $('w-rec').className = 'pill dot' + (s.enregistrement ? ' red' : ' off');
+  $('w-live').className = 'pill dot' + (s.direct ? ' red' : ' off');
+}
+let wnext = 0, wturn = 0, wbusy = 0;
+function wallPictures() {
+  if (!S || !wallOn() || document.hidden || wbusy >= 2) return;
+  wbusy++;
+  const done = () => { wbusy--; };
+  const k = wturn++ % 4;
+  let src, apply;
+  if (k === 0) { src = img('programme', 960); apply = u => { $('wpgm').src = u; }; }
+  else if (k === 2 && S.apercu >= 0) { src = img(S.apercu + 1, 960); apply = u => { $('wpvw').src = u; }; }
+  else {
+    const i = wnext++ % S.plans.length, el = $('wpic' + i);
+    if (!el) { done(); return; }
+    src = img(i + 1, 480); apply = u => { el.style.backgroundImage = `url(${u})`; };
+  }
+  const q = new Image(); q.onload = () => { apply(q.src); done(); }; q.onerror = done; q.src = src;
+}
+setInterval(wallPictures, 150);
 if (!pin) askPin(); else refresh();
 setInterval(() => { if ($('app').style.display !== 'none' && !document.hidden) refresh(); }, 500);
 setInterval(pictures, 250);
