@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#070B24">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="robots" content="noindex">
 <title>StudioSpace · Régie de poche</title>
 <style>
   :root { --night:#070B24; --card:#0F1640; --line:rgba(126,166,255,.16); --blue:#1A5BFF; --sky:#7EA6FF; --red:#FF3B4E;
@@ -583,7 +584,8 @@ function wallPictures() {
   loadPic(n, w, key).then(apply).catch(() => {}).finally(done);
 }
 setInterval(wallPictures, 150);
-if (!pin) askPin(); else if (ROOM) connectLink(); else refresh();
+if (!ROOM && location.protocol === 'https:') { $('link').style.display = 'block'; $('link-t').textContent = "Scannez le QR code « 4G » affiché dans la régie (touche T) : il ouvre cette page reliée à votre régie."; document.querySelector('#link .spin').style.display = 'none'; }
+else if (!pin) askPin(); else if (ROOM) connectLink(); else refresh();
 // (over the internet, also while the first answer is awaited after the link opens)
 setInterval(() => { if (!document.hidden && ($('app').style.display !== 'none' || (ROOM && L.up && $('pin').style.display !== 'block'))) refresh(); }, ROOM ? 700 : 500);
 setInterval(pictures, 250);
