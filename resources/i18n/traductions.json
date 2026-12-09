@@ -6330,5 +6330,269 @@
  "Une grande, les autres dessous": {
   "en": "One big, the others below",
   "es": "Una grande, las demás debajo"
+ },
+ "Choisissez une caméra": {
+  "en": "Choose a camera",
+  "es": "Elija una cámara"
+ },
+ "Repérer les visages": {
+  "en": "Mark the faces",
+  "es": "Marcar las caras"
+ },
+ "Repérer les <b>visages</b>": {
+  "en": "Mark the <b>faces</b>",
+  "es": "Marcar las <b>caras</b>"
+ },
+ "CAMÉRA": {
+  "en": "CAMERA",
+  "es": "CÁMARA"
+ },
+ "VISAGES": {
+  "en": "FACES",
+  "es": "CARAS"
+ },
+ "Astuce : une caméra 4K garde une image nette même en cadrage serré.": {
+  "en": "Tip: a 4K camera stays sharp even in a tight frame.",
+  "es": "Consejo: una cámara 4K sigue nítida incluso en un plano cerrado."
+ },
+ "Créer les plans": {
+  "en": "Create the shots",
+  "es": "Crear los planos"
+ },
+ "Visage %1": {
+  "en": "Face %1",
+  "es": "Cara %1"
+ },
+ "Retirer ce visage": {
+  "en": "Remove this face",
+  "es": "Quitar esta cara"
+ },
+ "— pas de micro": {
+  "en": "— no microphone",
+  "es": "— sin micrófono"
+ },
+ "Visage": {
+  "en": "Face",
+  "es": "Cara"
+ },
+ "Aucun visage pour l'instant.\nCliquez sur un visage dans l'image.": {
+  "en": "No face yet.\nClick a face in the picture.",
+  "es": "Ninguna cara por ahora.\nHaga clic en una cara en la imagen."
+ },
+ "visage": {
+  "en": "face",
+  "es": "cara"
+ },
+ "Caméra réglée ici : celle de l'aperçu, ou choisissez-la": {
+  "en": "Camera set here: the preview one, or choose it",
+  "es": "Cámara ajustada aquí: la de la vista previa, o elíjala"
+ },
+ "RÉGLAGES CAMÉRA": {
+  "en": "CAMERA SETTINGS",
+  "es": "AJUSTES DE CÁMARA"
+ },
+ "Relier la caméra": {
+  "en": "Link the camera",
+  "es": "Conectar la cámara"
+ },
+ "Adresse…": {
+  "en": "Address…",
+  "es": "Dirección…"
+ },
+ "OBTURATEUR": {
+  "en": "SHUTTER",
+  "es": "OBTURADOR"
+ },
+ "BALANCE": {
+  "en": "WHITE BAL.",
+  "es": "BALANCE"
+ },
+ "TEINTE": {
+  "en": "TINT",
+  "es": "TINTE"
+ },
+ "AF auto": {
+  "en": "Auto AF",
+  "es": "AF auto"
+ },
+ "MISE AU POINT": {
+  "en": "FOCUS",
+  "es": "ENFOQUE"
+ },
+ "CARTE": {
+  "en": "CARD",
+  "es": "TARJETA"
+ },
+ "BATTERIE": {
+  "en": "BATTERY",
+  "es": "BATERÍA"
+ },
+ "Copier à toutes": {
+  "en": "Copy to all",
+  "es": "Copiar a todas"
+ },
+ "ISO, obturateur, balance, teinte et ND copiés sur les autres caméras reliées": {
+  "en": "ISO, shutter, white balance, tint and ND copied to the other linked cameras",
+  "es": "ISO, obturador, balance, tinte y ND copiados a las demás cámaras"
+ },
+ "Enregistrer sur la carte de la caméra": {
+  "en": "Record on the camera's card",
+  "es": "Grabar en la tarjeta de la cámara"
+ },
+ "Sans scintillement : 1/50 (courant 50 Hz)": {
+  "en": "Flicker-free: 1/50 (50 Hz mains)",
+  "es": "Sin parpadeo: 1/50 (red de 50 Hz)"
+ },
+ "Balance auto (viser du blanc)": {
+  "en": "Auto white balance (aim at white)",
+  "es": "Balance automático (apuntar a blanco)"
+ },
+ "3200 K · tungstène": {
+  "en": "3200 K · tungsten",
+  "es": "3200 K · tungsteno"
+ },
+ "4300 K · LED chaude": {
+  "en": "4300 K · warm LED",
+  "es": "4300 K · LED cálido"
+ },
+ "5000 K · LED": {
+  "en": "5000 K · LED",
+  "es": "5000 K · LED"
+ },
+ "5600 K · jour": {
+  "en": "5600 K · daylight",
+  "es": "5600 K · día"
+ },
+ "6500 K · nuageux": {
+  "en": "6500 K · cloudy",
+  "es": "6500 K · nublado"
+ },
+ "Autre valeur…": {
+  "en": "Other value…",
+  "es": "Otro valor…"
+ },
+ "Balance des blancs": {
+  "en": "White balance",
+  "es": "Balance de blancos"
+ },
+ "Température en kelvins": {
+  "en": "Temperature in kelvins",
+  "es": "Temperatura en kelvin"
+ },
+ "Remettre à 0": {
+  "en": "Reset to 0",
+  "es": "Volver a 0"
+ },
+ "Sans ND": {
+  "en": "No ND",
+  "es": "Sin ND"
+ },
+ "%1 diaph.": {
+  "en": "%1 stops",
+  "es": "%1 pasos"
+ },
+ "Fermer d'un cran (image plus sombre)": {
+  "en": "Close one step (darker)",
+  "es": "Cerrar un paso (más oscuro)"
+ },
+ "Ouvrir d'un cran (image plus claire)": {
+  "en": "Open one step (brighter)",
+  "es": "Abrir un paso (más claro)"
+ },
+ "Suivre l'aperçu": {
+  "en": "Follow the preview",
+  "es": "Seguir la vista previa"
+ },
+ "Relier cette caméra…": {
+  "en": "Link this camera…",
+  "es": "Conectar esta cámara…"
+ },
+ "%1 n'est pas reliée : reliez une Blackmagic, Canon ou Sony pour régler l'ISO, la balance, l'iris et enregistrer sur sa carte.": {
+  "en": "%1 is not linked: link a Blackmagic, Canon or Sony to set ISO, white balance, iris and record on its card.",
+  "es": "%1 no está conectada: conecte una Blackmagic, Canon o Sony para ajustar ISO, balance, iris y grabar en su tarjeta."
+ },
+ "● Activée": {
+  "en": "● On",
+  "es": "● Activada"
+ },
+ "Éteinte": {
+  "en": "Off",
+  "es": "Apagada"
+ },
+ "Pas de carte": {
+  "en": "No card",
+  "es": "Sin tarjeta"
+ },
+ "Secteur": {
+  "en": "Mains",
+  "es": "Red"
+ },
+ "● REC carte  ": {
+  "en": "● Card REC  ",
+  "es": "● REC tarjeta  "
+ },
+ "● REC carte": {
+  "en": "● Card REC",
+  "es": "● REC tarjeta"
+ },
+ "Caméra de « %1 »": {
+  "en": "Camera of “%1”",
+  "es": "Cámara de «%1»"
+ },
+ "Aucune (pas de pilotage)": {
+  "en": "None (no control)",
+  "es": "Ninguna (sin control)"
+ },
+ "ex. 192.168.1.50 ou studio-camera-6k-pro.local": {
+  "en": "e.g. 192.168.1.50 or studio-camera-6k-pro.local",
+  "es": "p. ej. 192.168.1.50 o studio-camera-6k-pro.local"
+ },
+ "Marque": {
+  "en": "Brand",
+  "es": "Marca"
+ },
+ "Adresse réseau": {
+  "en": "Network address",
+  "es": "Dirección de red"
+ },
+ "Canon C70, C80, C400, C300 III, XF605 : menu Réseau > protocole XC, câble Ethernet, adresse fixe.": {
+  "en": "Canon C70, C80, C400, C300 III, XF605: Network menu > XC protocol, Ethernet cable, fixed address.",
+  "es": "Canon C70, C80, C400, C300 III, XF605: menú Red > protocolo XC, cable Ethernet, dirección fija."
+ },
+ "Sony FX3, FX30, FX6, FR7… : menu Réseau > « Commande à distance PC », câble Ethernet ou USB.": {
+  "en": "Sony FX3, FX30, FX6, FR7…: Network menu > “PC Remote”, Ethernet or USB cable.",
+  "es": "Sony FX3, FX30, FX6, FR7…: menú Red > «Control remoto PC», cable Ethernet o USB."
+ },
+ "Une caméra imaginaire, pour essayer la barre sans matériel.": {
+  "en": "A pretend camera, to try the bar without hardware.",
+  "es": "Una cámara imaginaria, para probar la barra sin equipo."
+ },
+ "Démonstration": {
+  "en": "Demo",
+  "es": "Demostración"
+ },
+ "Caméra injoignable : vérifiez le câble réseau et l'adresse.": {
+  "en": "Camera unreachable: check the network cable and the address.",
+  "es": "Cámara inalcanzable: revise el cable de red y la dirección."
+ },
+ "Caméra de démonstration": {
+  "en": "Demo camera",
+  "es": "Cámara de demostración"
+ },
+ "Une seule caméra large : cliquez sur chaque visage, il devient un plan serré appelé par son micro.": {
+  "en": "One wide camera: click each face, it becomes a tight shot called by its microphone.",
+  "es": "Una sola cámara amplia: haga clic en cada cara, se convierte en un plano cerrado llamado por su micrófono."
+ },
+ "Large": {
+  "en": "Wide",
+  "es": "Amplio"
+ },
+ "Moyen": {
+  "en": "Medium",
+  "es": "Medio"
+ },
+ "Serré": {
+  "en": "Tight",
+  "es": "Cerrado"
  }
 }
