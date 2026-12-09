@@ -152,6 +152,34 @@ public:
 	void record(bool) override {}
 };
 
+// Looks for cinema cameras on the local network (every /24 the computer is
+// on): Blackmagic (REST API answers /control/api/v1/system/product) and Canon
+// (XC answers /-wvhttp-01-/info.cgi, even with 401 when it wants a password).
+// STUDIOSPACE_CAMERAS_TEST="host:port,…" replaces the scan, for tests.
+struct FoundCine {
+	QString brand, host, name;
+};
+class CineFinder : public QObject {
+	Q_OBJECT
+public:
+	explicit CineFinder(QObject *parent = nullptr);
+	void search();
+	bool searching() const { return m_pending > 0 || !m_queue.isEmpty(); }
+	const QList<FoundCine> &found() const { return m_found; }
+	int progress() const; // 0..100
+signals:
+	void foundOne(const FoundCine &cam);
+	void finished();
+
+private:
+	void next();
+	void probe(const QString &host);
+	QNetworkAccessManager *m_net;
+	QStringList m_queue;
+	int m_total = 0, m_pending = 0;
+	QList<FoundCine> m_found;
+};
+
 // Which camera each picture comes from, kept with the camera's source.
 namespace camcontrol {
 struct Address {

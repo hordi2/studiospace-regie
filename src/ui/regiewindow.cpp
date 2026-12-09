@@ -209,6 +209,9 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 				}
 			});
 	}
+	// Captures: STUDIOSPACE_RELIER=1 opens "Relier la caméra" on the preview's camera.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_RELIER") && studio->preview() >= 0)
+		QTimer::singleShot(2500, this, [this, studio] { m_cameraBar->configure(studio->preview()); });
 	v->addWidget(buildAudioPanel());
 	v->addWidget(buildControlBar());
 	outer->addWidget(mainW, 1);

@@ -12,6 +12,9 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QIcon>
+#include <QTimer>
 #include <QMenu>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -485,13 +488,67 @@ void CameraBar::configure(int shot)
 	updateHelp();
 	connect(brand, &QComboBox::currentIndexChanged, &dlg, updateHelp);
 	v->addWidget(help);
+	// Automatic search: Blackmagic and Canon cameras on the network, one click fills the form.
+	auto *searchRow = new QHBoxLayout;
+	auto *search = new QPushButton(T("Chercher les caméras sur le réseau"));
+	search->setObjectName("pill");
+	search->setCursor(Qt::PointingHandCursor);
+	auto *searchInfo = clbl(QString(), "muted");
+	searchRow->addWidget(search);
+	searchRow->addWidget(searchInfo, 1);
+	v->addLayout(searchRow);
+	auto *foundList = new QListWidget;
+	foundList->setMinimumHeight(110);
+	foundList->hide();
+	v->addWidget(foundList);
+	auto *finder = new CineFinder(&dlg);
+	connect(finder, &CineFinder::foundOne, &dlg, [foundList](const FoundCine &c) {
+		auto *it = new QListWidgetItem(QString("%1   ·   %2   ·   %3").arg(c.name, CameraLink::brandLabel(c.brand), c.host));
+		it->setData(Qt::UserRole, c.brand);
+		it->setData(Qt::UserRole + 1, c.host);
+		foundList->addItem(it);
+		foundList->show();
+	});
+	auto *tick = new QTimer(&dlg);
+	connect(tick, &QTimer::timeout, &dlg, [finder, searchInfo] {
+		searchInfo->setText(QString(T("Recherche… %1 %")).arg(finder->progress()));
+	});
+	connect(finder, &CineFinder::finished, &dlg, [finder, searchInfo, search, tick] {
+		tick->stop();
+		search->setEnabled(true);
+		searchInfo->setText(finder->found().isEmpty()
+					    ? T("Aucune caméra trouvée : vérifiez le câble réseau et l'accès réseau dans la caméra.")
+					    : QString(T("%1 caméra(s) trouvée(s) : cliquez pour la relier.")).arg(finder->found().size()));
+	});
+	connect(search, &QPushButton::clicked, &dlg, [finder, search, foundList, tick, searchInfo] {
+		foundList->clear();
+		search->setEnabled(false);
+		searchInfo->setText(T("Recherche…"));
+		tick->start(300);
+		finder->search();
+	});
+	connect(foundList, &QListWidget::itemClicked, &dlg, [brand, host](QListWidgetItem *it) {
+		brand->setCurrentIndex(std::max(0, brand->findData(it->data(Qt::UserRole).toString())));
+		host->setText(it->data(Qt::UserRole + 1).toString());
+	});
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERAS_TEST"))
+		QTimer::singleShot(300, search, &QPushButton::click);
 	auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
 	connect(buttons, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
 	connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
 	v->addWidget(buttons);
-	dlg.setStyleSheet(theme::styleSheet() + QString("QDialog{background:%1;} QComboBox,QLineEdit{background:%2;color:white;"
-							  "border:1px solid rgba(255,255,255,0.28);border-radius:10px;padding:6px 10px;}")
-							  .arg(theme::Night.name(), theme::NightLight.name()));
+	buttons->button(QDialogButtonBox::Ok)->setText(T("Relier"));
+	buttons->button(QDialogButtonBox::Ok)->setIcon(QIcon());
+	buttons->button(QDialogButtonBox::Cancel)->setIcon(QIcon());
+	buttons->button(QDialogButtonBox::Cancel)->setText(T("Annuler"));
+	dlg.setStyleSheet(theme::styleSheet() +
+			  QString("QDialog{background:%1;} QComboBox,QLineEdit{background:%2;color:white;"
+				  "border:1px solid rgba(255,255,255,0.28);border-radius:10px;padding:6px 10px;}"
+				  "QListWidget{background:%2;color:white;border:1px solid rgba(255,255,255,0.18);border-radius:10px;padding:4px;}"
+				  "QListWidget::item{padding:7px;border-radius:7px;} QListWidget::item:hover,QListWidget::item:selected{background:rgba(26,91,255,0.45);}"
+				  "QDialogButtonBox QPushButton{background:%2;color:white;border:1px solid rgba(255,255,255,0.28);border-radius:14px;padding:7px 18px;font-weight:600;}"
+				  "QDialogButtonBox QPushButton:default{background:#1A5BFF;border-color:#1A5BFF;}")
+				  .arg(theme::Night.name(), theme::NightLight.name()));
 	if (dlg.exec() != QDialog::Accepted)
 		return;
 	camcontrol::setAddress(src, {brand->currentData().toString(), host->text().trimmed()});

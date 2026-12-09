@@ -11,6 +11,7 @@
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QTimer>
+#include <QNetworkInterface>
 #include <QAuthenticator>
 #include <QRegularExpression>
 #include <cmath>
@@ -615,6 +616,106 @@ PendingCameraLink::PendingCameraLink(const QString &brand, const QString &host, 
 }
 
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// Network search. 48 probes at a time, 900 ms each: a /24 takes about 5 s.
+
+CineFinder::CineFinder(QObject *parent) : QObject(parent), m_net(new QNetworkAccessManager(this)) {}
+
+int CineFinder::progress() const
+{
+	return m_total == 0 ? 100 : 100 * (m_total - int(m_queue.size()) - m_pending) / m_total;
+}
+
+void CineFinder::search()
+{
+	m_found.clear();
+	m_queue.clear();
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERAS_TEST")) {
+		m_queue = qEnvironmentVariable("STUDIOSPACE_CAMERAS_TEST").split(',', Qt::SkipEmptyParts);
+	} else {
+		for (const QNetworkInterface &nif : QNetworkInterface::allInterfaces()) {
+			if (!(nif.flags() & QNetworkInterface::IsUp) || (nif.flags() & QNetworkInterface::IsLoopBack))
+				continue;
+			for (const QNetworkAddressEntry &e : nif.addressEntries()) {
+				const QHostAddress ip = e.ip();
+				if (ip.protocol() != QAbstractSocket::IPv4Protocol || ip.isLinkLocal())
+					continue;
+				const quint32 base = ip.toIPv4Address() & 0xFFFFFF00u;
+				for (quint32 i = 1; i < 255; ++i) {
+					const quint32 a = base | i;
+					if (a != ip.toIPv4Address())
+						m_queue << QHostAddress(a).toString();
+				}
+			}
+		}
+		m_queue.removeDuplicates();
+	}
+	m_total = m_queue.size();
+	m_pending = 0;
+	if (m_queue.isEmpty()) {
+		emit finished();
+		return;
+	}
+	for (int i = 0; i < 48; ++i)
+		next();
+}
+
+void CineFinder::next()
+{
+	if (m_queue.isEmpty()) {
+		if (m_pending == 0)
+			emit finished();
+		return;
+	}
+	probe(m_queue.takeFirst());
+}
+
+void CineFinder::probe(const QString &host)
+{
+	auto ask = [this, host](const QString &path, std::function<void(int, const QByteArray &)> done) {
+		++m_pending;
+		QNetworkRequest req(QUrl("http://" + host + path));
+		req.setTransferTimeout(900);
+		QNetworkReply *r = m_net->get(req);
+		connect(r, &QNetworkReply::finished, this, [this, r, done] {
+			r->deleteLater();
+			--m_pending;
+			done(r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), r->readAll());
+			next();
+		});
+	};
+	auto add = [this](const FoundCine &c) {
+		for (const auto &f : m_found)
+			if (f.host == c.host)
+				return;
+		m_found << c;
+		emit foundOne(c);
+	};
+	// One probe per address keeps the scan short; the second only when the first answered something.
+	ask("/control/api/v1/system/product", [this, host, add, ask](int code, const QByteArray &body) {
+		if (code == 200) {
+			const QJsonObject o = QJsonDocument::fromJson(body).object();
+			if (o.contains("productName")) {
+				add({"blackmagic", host, o.value("productName").toString()});
+				return;
+			}
+		}
+		if (code == 0)
+			return; // nothing at this address
+		ask("/-wvhttp-01-/info.cgi", [host, add](int c2, const QByteArray &b2) {
+			if (c2 == 401) {
+				add({"canon", host, T("Canon (mot de passe demandé)")});
+			} else if (c2 == 200) {
+				QString model = T("Canon");
+				for (const QByteArray &l : b2.split('\n'))
+					if (l.startsWith("c.1.type"))
+						model = "Canon " + QString::fromUtf8(l.mid(l.lastIndexOf('=') + 1)).trimmed();
+				add({"canon", host, model});
+			}
+		});
+	});
+}
 
 namespace camcontrol {
 
