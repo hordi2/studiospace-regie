@@ -25,6 +25,7 @@
 #include "studiomontage.h"
 #include "core/guests.h"
 #include "aidialogs.h"
+#include "facemarkdialog.h"
 #include "core/autodirector.h"
 #include "core/transcriber.h"
 #include "core/moments.h"
@@ -191,6 +192,28 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	// Captures: STUDIOSPACE_TIROIR=0|1 opens a drawer at start.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
 		showDrawer(qEnvironmentVariableIntValue("STUDIOSPACE_TIROIR"));
+	// Captures: STUDIOSPACE_VISAGES=out.png shows the face dialog with two faces marked.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_VISAGES"))
+		QTimer::singleShot(2500, this, [this] {
+			auto *dlg = new FaceMarkDialog(m_studio, m_director, m_mixer, m_engine, this);
+			dlg->addMark(0.06, 0.30);
+			dlg->addMark(0.74, 0.40);
+			dlg->show();
+			if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 2)
+				QTimer::singleShot(1500, this, [this, dlg] {
+					const int n = dlg->apply();
+					dlg->close();
+					QStringList names;
+					for (const Shot &s : m_studio->shots())
+						names << QString("%1(zoom %2)").arg(s.name).arg(s.layout.zoom, 0, 'f', 1);
+					fprintf(stderr, "VISAGES %d faits ; plans : %s ; large=%s ; voix=%d\n", n,
+						qPrintable(names.join(", ")), qPrintable(m_director->rules().wideShot),
+						int(m_director->rules().voiceShot.size()));
+					for (int i = 0; i < m_studio->shots().size(); ++i)
+						if (m_studio->shots()[i].name == "Entrée 2")
+							m_studio->setPreview(i);
+				});
+		});
 
 	connect(studio, &Studio::previewChanged, this, &RegieWindow::refreshTitles);
 	// A PTZ shot put in preview: its camera goes to the shot's position,
@@ -764,7 +787,16 @@ QWidget *RegieWindow::buildDirectorPanel()
 	subs->setObjectName("wide");
 	subs->setCursor(Qt::PointingHandCursor);
 	connect(subs, &QPushButton::clicked, this, &RegieWindow::openSubtitles);
+	auto *faces = new QPushButton(T("Repérer les visages"));
+	faces->setObjectName("wide");
+	faces->setCursor(Qt::PointingHandCursor);
+	faces->setToolTip(T("Une seule caméra large : cliquez sur chaque visage, il devient un plan serré appelé par son micro."));
+	connect(faces, &QPushButton::clicked, this, [this] {
+		FaceMarkDialog dlg(m_studio, m_director, m_mixer, m_engine, this);
+		dlg.exec();
+	});
 	pv->addWidget(rules);
+	pv->addWidget(faces);
 	pv->addWidget(subs);
 	pv->addStretch();
 	return w;
