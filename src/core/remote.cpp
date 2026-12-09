@@ -281,6 +281,12 @@ QByteArray Remote::state()
 					 {"graphiques", gfx},
 					 {"son", sound},
 					 {"cameras", cams},
+					 {"preglages", [] {
+						  QJsonArray a;
+						  for (const auto &pr : camcontrol::presets())
+							  a.append(pr.name);
+						  return a;
+					  }()},
 					 {"general", m_mixer ? std::round(double(std::max(m_mixer->masterPeakDb(), -60.0f)) * 10) / 10 : -60.0},
 					 {"direct", m_b->streaming()},
 					 {"enregistrement", m_b->recording()},
@@ -337,6 +343,28 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 			l->autoFocus();
 		else if (what == "balanceauto")
 			l->autoWhiteBalance();
+		else if (what == "preglage" || what == "preglageTous") { // index in "preglages"
+			const auto list = camcontrol::presets();
+			const int i = p.value(4).toInt();
+			if (i < 0 || i >= list.size()) {
+				*code = 400;
+				return R"({"erreur":"preglage"})";
+			}
+			if (what == "preglage") {
+				camcontrol::applyPreset(l, list[i]);
+			} else {
+				QList<CameraLink *> done;
+				for (const Shot &shot : m_studio->shots()) {
+					if (!shot.input || camcontrol::address(shot.input).brand.isEmpty())
+						continue;
+					CameraLink *c = camcontrol::link(shot.input);
+					if (c && !done.contains(c)) {
+						done << c;
+						camcontrol::applyPreset(c, list[i]);
+					}
+				}
+			}
+		}
 		else if (what == "lut")
 			l->set("lut", p.value(4) == "on" ? true : p.value(4) == "off" ? false : !l->state().lut);
 		else if (good && (what == "iso" || what == "wb" || what == "tint" || what == "nd" || what == "irisStep" ||

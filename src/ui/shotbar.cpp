@@ -3,6 +3,7 @@
 #include <obs.h>
 #include "i18n.h"
 #include "core/studio.h"
+#include "core/camcontrol.h"
 #include "sourcedisplay.h"
 #include <QButtonGroup>
 #include <QHBoxLayout>
@@ -72,6 +73,18 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 		}
 	}
 	row->addLayout(texts, 1);
+	// A driven camera (Blackmagic, Canon, Sony): REC on its card, card time left, battery.
+	if (m_single) {
+		obs_source_t *src = s.input;
+		m_camBadge = new QLabel;
+		m_camBadge->setObjectName("camBadge");
+		m_camBadge->hide();
+		row->addWidget(m_camBadge, 0, Qt::AlignTop);
+		auto *timer = new QTimer(this);
+		connect(timer, &QTimer::timeout, this, [this, src] { refreshCamera(src); });
+		timer->start(1000);
+		refreshCamera(src);
+	}
 	m_badge = new QLabel;
 	m_badge->hide();
 	row->addWidget(m_badge, 0, Qt::AlignTop);
@@ -79,6 +92,41 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 	num->setObjectName("tileNumber");
 	row->addWidget(num, 0, Qt::AlignTop);
 	v->addLayout(row);
+}
+
+void ShotTile::refreshCamera(obs_source_t *src)
+{
+	if (camcontrol::address(src).brand.isEmpty()) {
+		m_camBadge->hide();
+		return;
+	}
+	CameraLink *cam = camcontrol::link(src);
+	if (!cam) {
+		m_camBadge->hide();
+		return;
+	}
+	const CamState &st = cam->state();
+	QStringList parts;
+	if (!st.online) {
+		parts << QStringLiteral("<span style='color:#FFB020'>●</span> %1").arg(T("hors ligne"));
+	} else {
+		if (st.recording)
+			parts << QStringLiteral("<span style='color:#FF3B3B;font-weight:800'>● REC</span>");
+		if (st.remainingS >= 0) {
+			const QString c = st.remainingS < 600 ? "#FFB020" : "inherit";
+			parts << QStringLiteral("<span style='color:%1'>▭ %2</span>").arg(c, camcontrol::remaining(st.remainingS));
+		}
+		if (st.batteryPct >= 0) {
+			const QString c = st.batteryPct < 20 ? "#FF3B3B" : "inherit";
+			parts << QStringLiteral("<span style='color:%1'>▮ %2 %</span>").arg(c).arg(st.batteryPct);
+		}
+	}
+	m_camBadge->setText(parts.join(QStringLiteral("  ")));
+	m_camBadge->setToolTip(QString(T("%1 · %2 · ISO %3 · %4 K")).arg(CameraLink::brandLabel(cam->brand()),
+								     st.product.isEmpty() ? cam->host() : st.product)
+				       .arg(st.iso)
+				       .arg(st.whiteBalance));
+	m_camBadge->setVisible(!parts.isEmpty());
 }
 
 void ShotTile::setState(const QString &state)

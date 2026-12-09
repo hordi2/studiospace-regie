@@ -36,6 +36,8 @@ private:
 	bool m_single;
 	SourceDisplay *m_display;
 	QLabel *m_badge = nullptr;
+	QLabel *m_camBadge = nullptr;
+	void refreshCamera(struct obs_source *src);
 };
 
 // Bottom of the régie: group tabs + every shot as a tile.

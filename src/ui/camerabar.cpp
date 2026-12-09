@@ -138,6 +138,12 @@ CameraBar::CameraBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio
 	m_battery = clbl(QString(), "value");
 	h->addWidget(ccell(T("BATTERIE"), m_battery));
 	h->addStretch();
+	m_presets = new QPushButton(T("Préréglages ▾"));
+	m_presets->setObjectName("pill");
+	m_presets->setCursor(Qt::PointingHandCursor);
+	m_presets->setToolTip(T("Réglages enregistrés : ISO, obturateur, balance, ND et LUT d'un clic, sur cette caméra ou sur toutes"));
+	h->addWidget(m_presets);
+	connect(m_presets, &QPushButton::clicked, this, [this] { presetsMenu(); });
 	m_copy = new QPushButton(T("Copier à toutes"));
 	m_copy->setObjectName("pill");
 	m_copy->setToolTip(T("ISO, obturateur, balance, teinte et ND copiés sur les autres caméras reliées"));
@@ -342,6 +348,64 @@ void CameraBar::refresh()
 	m_irisMinus->setEnabled(s.irisControllable);
 	m_irisPlus->setEnabled(s.irisControllable);
 	m_af->setEnabled(s.focusControllable);
+}
+
+QList<CameraLink *> CameraBar::allCameras() const
+{
+	QList<CameraLink *> list;
+	for (const Shot &shot : m_studio->shots()) {
+		if (!shot.input || camcontrol::address(shot.input).brand.isEmpty())
+			continue;
+		CameraLink *l = camcontrol::link(shot.input);
+		if (l && !list.contains(l))
+			list << l;
+	}
+	return list;
+}
+
+void CameraBar::presetsMenu()
+{
+	if (!m_link)
+		return;
+	QMenu menu(this);
+	const auto list = camcontrol::presets();
+	auto section = [&](const QString &title, bool toAll) {
+		menu.addSection(title);
+		for (const auto &p : list) {
+			menu.addAction(p.builtIn ? p.name : QStringLiteral("★ ") + p.name, this, [this, p, toAll] {
+				if (toAll) {
+					for (CameraLink *l : allCameras())
+						camcontrol::applyPreset(l, p);
+				} else {
+					camcontrol::applyPreset(m_link, p);
+				}
+			});
+		}
+	};
+	section(T("Sur cette caméra"), false);
+	QMenu *all = menu.addMenu(T("Sur toutes les caméras"));
+	for (const auto &p : list)
+		all->addAction(p.builtIn ? p.name : QStringLiteral("★ ") + p.name, this, [this, p] {
+			for (CameraLink *l : allCameras())
+				camcontrol::applyPreset(l, p);
+		});
+	menu.addSeparator();
+	menu.addAction(T("Enregistrer les réglages actuels…"), this, [this] {
+		bool ok = false;
+		const QString name = QInputDialog::getText(this, T("Préréglage caméra"), T("Nom du préréglage :"),
+							   QLineEdit::Normal, T("Mon réglage"), &ok).trimmed();
+		if (ok && !name.isEmpty() && m_link)
+			camcontrol::savePreset(name, m_link->state());
+	});
+	QMenu *del = nullptr;
+	for (const auto &p : list) {
+		if (p.builtIn)
+			continue;
+		if (!del)
+			del = menu.addMenu(T("Supprimer un préréglage"));
+		del->addAction(p.name, this, [p] { camcontrol::removePreset(p.name); });
+	}
+	menu.exec(m_presets->mapToGlobal(QPoint(0, m_presets->height())));
 }
 
 void CameraBar::copyToAll()

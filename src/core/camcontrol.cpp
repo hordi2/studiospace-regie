@@ -1,5 +1,6 @@
 #include "camcontrol.h"
 #include "ui/i18n.h"
+#include "appsettings.h"
 #include <QCoreApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -11,6 +12,7 @@
 #include <QRandomGenerator>
 #include <QTimer>
 #include <cmath>
+#include <algorithm>
 
 QStringList CameraLink::brands() { return {"blackmagic", "canon", "sony", "demo"}; }
 
@@ -383,4 +385,132 @@ QString remaining(int s)
 	return QString("%1 min").arg(s / 60);
 }
 
+
+static QList<Preset> builtIns()
+{
+	QList<Preset> l;
+	auto add = [&](const QString &n, int iso, int wb, double angle, double nd) {
+		Preset p;
+		p.name = n;
+		p.builtIn = true;
+		p.iso = iso;
+		p.whiteBalance = wb;
+		p.shutterAngle = angle;
+		p.nd = nd;
+		l << p;
+	};
+	add(T("Studio, lumière LED (5600 K)"), 800, 5600, 180, 0);
+	add(T("Studio, lumière chaude (3200 K)"), 800, 3200, 180, 0);
+	add(T("Église, salle mixte (4300 K)"), 1250, 4300, 180, 0);
+	add(T("Extérieur plein soleil"), 400, 5600, 180, 1.8);
+	add(T("Concert, peu de lumière"), 3200, 4300, 180, 0);
+	add(T("Anti-scintillement 50 Hz (172,8°)"), 0, 0, 172.8, -1);
+	return l;
+}
+
+QList<Preset> presets()
+{
+	QList<Preset> l = builtIns();
+	const QJsonArray arr = QJsonDocument::fromJson(appsettings::get("camera/preglages").toByteArray()).array();
+	for (const QJsonValue &v : arr) {
+		const QJsonObject o = v.toObject();
+		Preset p;
+		p.name = o.value("nom").toString();
+		p.iso = o.value("iso").toInt();
+		p.whiteBalance = o.value("balance").toInt();
+		p.tint = o.value("teinte").toInt();
+		p.angleMode = o.value("angle").toBool(true);
+		p.shutterAngle = o.value("obturateurAngle").toDouble();
+		p.shutterSpeed = o.value("obturateurVitesse").toInt();
+		p.nd = o.value("nd").toDouble(-1);
+		p.lut = o.value("lut").toInt(-1);
+		if (!p.name.isEmpty())
+			l << p;
+	}
+	return l;
+}
+
+static void storeUser(const QList<Preset> &all)
+{
+	QJsonArray arr;
+	for (const Preset &p : all) {
+		if (p.builtIn)
+			continue;
+		arr.append(QJsonObject{{"nom", p.name},
+				       {"iso", p.iso},
+				       {"balance", p.whiteBalance},
+				       {"teinte", p.tint},
+				       {"angle", p.angleMode},
+				       {"obturateurAngle", p.shutterAngle},
+				       {"obturateurVitesse", p.shutterSpeed},
+				       {"nd", p.nd},
+				       {"lut", p.lut}});
+	}
+	appsettings::set("camera/preglages", QJsonDocument(arr).toJson(QJsonDocument::Compact));
+}
+
+void savePreset(const QString &name, const CamState &s)
+{
+	QList<Preset> all = presets();
+	all.erase(std::remove_if(all.begin(), all.end(), [&](const Preset &p) { return !p.builtIn && p.name == name; }),
+		  all.end());
+	Preset p;
+	p.name = name;
+	p.iso = s.iso;
+	p.whiteBalance = s.whiteBalance;
+	p.tint = s.tint;
+	p.angleMode = s.shutterAngleMode;
+	p.shutterAngle = s.shutterAngleMode ? s.shutterAngle : 0;
+	p.shutterSpeed = s.shutterAngleMode ? 0 : s.shutterSpeed;
+	p.nd = s.nd;
+	p.lut = s.lut ? 1 : 0;
+	all << p;
+	storeUser(all);
+}
+
+void removePreset(const QString &name)
+{
+	QList<Preset> all = presets();
+	all.erase(std::remove_if(all.begin(), all.end(), [&](const Preset &p) { return !p.builtIn && p.name == name; }),
+		  all.end());
+	storeUser(all);
+}
+
+void applyPreset(CameraLink *cam, const Preset &p)
+{
+	if (!cam)
+		return;
+	const CamState &s = cam->state();
+	auto nearest = [](const QList<int> &list, int v) {
+		if (list.isEmpty())
+			return v;
+		int best = list.first();
+		for (int x : list)
+			if (std::abs(x - v) < std::abs(best - v))
+				best = x;
+		return best;
+	};
+	if (p.iso > 0)
+		cam->set("iso", nearest(s.isos, p.iso));
+	if (p.whiteBalance > 0) {
+		cam->set("wb", std::clamp(p.whiteBalance, s.wbMin, s.wbMax));
+		cam->set("tint", p.tint);
+	}
+	if (p.shutterAngle > 0)
+		cam->set("shutterAngle", p.shutterAngle);
+	else if (p.shutterSpeed > 0)
+		cam->set("shutterSpeed", p.shutterSpeed);
+	if (p.nd >= 0) {
+		double nd = p.nd;
+		if (!s.nds.isEmpty()) {
+			nd = s.nds.first();
+			for (double x : s.nds)
+				if (std::abs(x - p.nd) < std::abs(nd - p.nd))
+					nd = x;
+		}
+		cam->set("nd", nd);
+	}
+	if (p.lut >= 0 && bool(p.lut) != s.lut)
+		cam->set("lut", bool(p.lut));
+}
 }

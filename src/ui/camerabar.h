@@ -24,6 +24,8 @@ private:
 	void bindToShot(int shot);
 	void refresh();
 	void copyToAll();
+	void presetsMenu();
+	QList<CameraLink *> allCameras() const;
 	QPushButton *valueButton();
 	Studio *m_studio;
 	int m_shot = -1;
@@ -31,7 +33,8 @@ private:
 	QPointer<CameraLink> m_link;
 	QStackedWidget *m_stack = nullptr;
 	QPushButton *m_cam = nullptr, *m_iso = nullptr, *m_shutter = nullptr, *m_irisVal = nullptr, *m_wb = nullptr,
-		    *m_tint = nullptr, *m_nd = nullptr, *m_af = nullptr, *m_lut = nullptr, *m_rec = nullptr, *m_copy = nullptr;
+		    *m_tint = nullptr, *m_nd = nullptr, *m_af = nullptr, *m_lut = nullptr, *m_rec = nullptr, *m_copy = nullptr,
+		    *m_presets = nullptr;
 	QPushButton *m_irisMinus = nullptr, *m_irisPlus = nullptr;
 	QLabel *m_card = nullptr, *m_battery = nullptr, *m_info = nullptr, *m_emptyName = nullptr;
 };

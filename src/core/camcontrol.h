@@ -135,4 +135,22 @@ void setAddress(obs_source_t *source, const Address &a);
 CameraLink *link(obs_source_t *source);
 // Text for the card time: "1 h 12", "38 min", "—".
 QString remaining(int seconds);
+
+// Saved looks for the cameras: exposure, colour and LUT in one click.
+struct Preset {
+	QString name;
+	bool builtIn = false;
+	int iso = 0;              // 0 = leave as is
+	int whiteBalance = 0;     // 0 = leave as is
+	int tint = 0;
+	bool angleMode = true;
+	double shutterAngle = 0;  // 0 = leave as is
+	int shutterSpeed = 0;
+	double nd = -1;           // -1 = leave as is
+	int lut = -1;             // -1 leave, 0 off, 1 on
+};
+QList<Preset> presets();               // built-in first, then the user's
+void savePreset(const QString &name, const CamState &from);
+void removePreset(const QString &name); // the user's only
+void applyPreset(CameraLink *cam, const Preset &p);
 }

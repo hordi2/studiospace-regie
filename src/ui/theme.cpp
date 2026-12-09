@@ -93,6 +93,7 @@ QLabel#title { font-family: "Sora"; font-size: 16px; font-weight: 600; }
 QFrame#programFrame { border: 2px solid #FF3D57; border-radius: 14px; background: #000000; }
 QFrame#previewFrame { border: 2px solid #22C55E; border-radius: 14px; background: #000000; }
 QLabel#programBadge { background: #FF3D57; border-radius: 8px; padding: 2px 9px; font-weight: 700; font-size: 10px; letter-spacing: 1px; }
+QLabel#camBadge { background: rgba(0,0,0,0.35); border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; padding: 1px 7px; font-weight: 700; font-size: 10px; }
 QLabel#previewBadge { background: #22C55E; color: #04210F; border-radius: 8px; padding: 2px 9px; font-weight: 700; font-size: 10px; letter-spacing: 1px; }
 QLabel#infoTag { background: rgba(0,0,0,0.55); border: 1px solid rgba(255,255,255,0.35); border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 600; }
 QLabel#shotName { font-family: "Sora"; font-size: 14px; font-weight: 700; }
