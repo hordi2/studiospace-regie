@@ -67,7 +67,7 @@ public:
 	int duplicateAsView(int i);
 	void setView(int i, double zoom, double cx, double cy);
 	// The face tracker moves a view to follow a person: no undo step.
-	void followView(int i, double cx, double cy);
+	void followView(int i, double cx, double cy, double zoom = -1);
 	// Largest zoom that still uses only real pixels of the input (>= 1).
 	double losslessZoom(int i) const;
 	// New shot composing several inputs: "duo", "pip" or "trio".

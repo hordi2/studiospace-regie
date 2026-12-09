@@ -116,6 +116,8 @@ private:
 	class Transcriber *m_transcriber;
 	class AutoDirector *m_director;
 	class FaceTracker *m_faceTrack = nullptr;
+	class SubjectTracker *m_subjects = nullptr;
+	void openSubjects();
 	bool m_subtitlesOnAir = true;
 	class QCheckBox *m_directorToggle = nullptr;
 	QLabel *m_directorInfo = nullptr;

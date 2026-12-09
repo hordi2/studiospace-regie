@@ -1,6 +1,8 @@
 #include "regiewindow.h"
 #include "core/camlook.h"
 #include "core/facetrack.h"
+#include "core/subjecttrack.h"
+#include "subjectdialog.h"
 #include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
@@ -233,6 +235,41 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	// Captures: STUDIOSPACE_TIROIR=0|1 opens a drawer at start.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
 		showDrawer(qEnvironmentVariableIntValue("STUDIOSPACE_TIROIR"));
+	m_subjects = new SubjectTracker(m_studio, m_engine, this);
+	// Test: STUDIOSPACE_SUIVI=1 makes a follow shot, chooses face 0, moves the
+	// frame away and logs how it comes back; =2 also draws a zone and opens
+	// the dialog for captures.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_SUIVI"))
+		QTimer::singleShot(2500, this, [this] {
+			const int mode = qEnvironmentVariableIntValue("STUDIOSPACE_SUIVI");
+			auto *dlg = new SubjectDialog(m_studio, m_engine, m_subjects, this);
+			dlg->show();
+			QTimer::singleShot(700, this, [this, dlg, mode] {
+				const int idx = m_subjects->createShot(0);
+				dlg->selectShot(idx);
+				const bool ok = dlg->lockFace(mode == 2 ? 1 : 0);
+				if (mode == 2) {
+					dlg->setZone(QRectF(0.2, 0.1, 0.78, 0.85));
+					auto f = m_subjects->follow(m_studio->shots()[idx].name);
+					f.framing = SubjectTracker::Medium;
+					m_subjects->setFollow(m_studio->shots()[idx].name, f);
+				}
+				auto view = [this, idx] {
+					const Shot &s = m_studio->shots()[idx];
+					return QString("%1 %2,%3 zoom %4").arg(s.name).arg(s.layout.cx, 0, 'f', 3)
+						.arg(s.layout.cy, 0, 'f', 3).arg(s.layout.zoom, 0, 'f', 2);
+				};
+				fprintf(stderr, "SUJET verrou %d : %s\n", ok, qPrintable(view()));
+				if (mode == 1)
+					m_studio->followView(idx, 0.2, 0.8, 1.2);
+				fprintf(stderr, "SUJET decale : %s\n", qPrintable(view()));
+				for (int k = 1; k <= 12; ++k)
+					QTimer::singleShot(k * 300, this, [this, k, view] {
+						const int n = m_subjects->step();
+						fprintf(stderr, "SUJET pas %d (%d) : %s\n", k, n, qPrintable(view()));
+					});
+			});
+		});
 	// Captures: STUDIOSPACE_VISAGES=out.png shows the face dialog with two faces marked.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_VISAGES"))
 		QTimer::singleShot(2500, this, [this] {
@@ -887,9 +924,15 @@ QWidget *RegieWindow::buildDirectorPanel()
 	showFollow(m_faceTrack->enabled());
 	connect(follow, &QPushButton::toggled, m_faceTrack, &FaceTracker::setEnabled);
 	connect(m_faceTrack, &FaceTracker::enabledChanged, follow, showFollow);
+	auto *person = new QPushButton(T("Suivre une personne…"));
+	person->setObjectName("wide");
+	person->setCursor(Qt::PointingHandCursor);
+	person->setToolTip(T("Un plan découpé dans une caméra fixe suit la personne choisie (prédicateur, chanteur) sur la scène."));
+	connect(person, &QPushButton::clicked, this, &RegieWindow::openSubjects);
 	pv->addWidget(rules);
 	pv->addWidget(faces);
 	pv->addWidget(follow);
+	pv->addWidget(person);
 	pv->addWidget(subs);
 	pv->addStretch();
 	return w;
@@ -1959,5 +2002,11 @@ void RegieWindow::openCamerasColor()
 	if (cams.isEmpty())
 		return;
 	CamerasColorDialog dlg(m_engine, cams, this);
+	dlg.exec();
+}
+
+void RegieWindow::openSubjects()
+{
+	SubjectDialog dlg(m_studio, m_engine, m_subjects, this);
 	dlg.exec();
 }

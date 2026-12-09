@@ -495,11 +495,13 @@ void Studio::setView(int i, double zoom, double cx, double cy)
 	emit layoutChanged();
 }
 
-void Studio::followView(int i, double cx, double cy)
+void Studio::followView(int i, double cx, double cy, double zoom)
 {
 	if (i < 0 || i >= m_shots.size() || m_shots[i].layout.kind != "single")
 		return;
 	Shot &s = m_shots[i];
+	if (zoom > 0)
+		s.layout.zoom = std::clamp(zoom, 1.0, 8.0);
 	s.layout.cx = std::clamp(cx, 0.0, 1.0);
 	s.layout.cy = std::clamp(cy, 0.0, 1.0);
 	applyLayout(s, true);

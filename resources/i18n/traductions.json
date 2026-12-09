@@ -7874,5 +7874,125 @@
  "Suivre les visages : non": {
   "en": "Follow the faces: off",
   "es": "Seguir las caras: no"
+ },
+ "Serré (tête et épaules)": {
+  "en": "Tight (head and shoulders)",
+  "es": "Cerrado (cabeza y hombros)"
+ },
+ "Moyen (jusqu'à la taille)": {
+  "en": "Medium (waist up)",
+  "es": "Medio (hasta la cintura)"
+ },
+ "Large (de la tête aux pieds)": {
+  "en": "Wide (head to toe)",
+  "es": "Abierto (de la cabeza a los pies)"
+ },
+ "Faible (suit chaque pas)": {
+  "en": "Low (follows every step)",
+  "es": "Bajo (sigue cada paso)"
+ },
+ "Fort (bouge seulement aux grands déplacements)": {
+  "en": "High (moves only for big moves)",
+  "es": "Alto (solo se mueve en grandes desplazamientos)"
+ },
+ "Suivi · %1": {
+  "en": "Follow · %1",
+  "es": "Seguimiento · %1"
+ },
+ "Créez d'abord un plan « Suivi »": {
+  "en": "First create a “Follow” shot",
+  "es": "Primero cree un plano «Seguimiento»"
+ },
+ "● Plan maintenu": {
+  "en": "● Shot held",
+  "es": "● Plano mantenido"
+ },
+ "● Personne suivie": {
+  "en": "● Person followed",
+  "es": "● Persona seguida"
+ },
+ "Suivre une personne": {
+  "en": "Follow a person",
+  "es": "Seguir a una persona"
+ },
+ "Suivre une <b>personne</b>": {
+  "en": "Follow a <b>person</b>",
+  "es": "Seguir a una <b>persona</b>"
+ },
+ "PLAN": {
+  "en": "SHOT",
+  "es": "PLANO"
+ },
+ "＋ Nouveau plan Suivi": {
+  "en": "＋ New Follow shot",
+  "es": "＋ Nuevo plano Seguimiento"
+ },
+ "Une caméra fixe filme toute l'estrade ; le plan « Suivi » découpe la personne choisie et la suit quand elle marche, comme un caméraman. Cliquez sur la personne à suivre (cadre vert).": {
+  "en": "A fixed camera films the whole stage; the “Follow” shot crops the chosen person and follows them as they walk, like a camera operator. Click the person to follow (green box).",
+  "es": "Una cámara fija filma todo el escenario; el plano «Seguimiento» recorta a la persona elegida y la sigue cuando camina, como un camarógrafo. Haga clic en la persona a seguir (recuadro verde)."
+ },
+ "Déverrouiller la personne": {
+  "en": "Unlock the person",
+  "es": "Desbloquear a la persona"
+ },
+ "SEUIL DE MOUVEMENT": {
+  "en": "MOVEMENT THRESHOLD",
+  "es": "UMBRAL DE MOVIMIENTO"
+ },
+ "ZONE DE LA SCÈNE": {
+  "en": "STAGE ZONE",
+  "es": "ZONA DEL ESCENARIO"
+ },
+ "Dessiner la zone": {
+  "en": "Draw the zone",
+  "es": "Dibujar la zona"
+ },
+ "Effacer": {
+  "en": "Clear",
+  "es": "Borrar"
+ },
+ "Seules les personnes dans la zone sont suivies : le public est ignoré.": {
+  "en": "Only people inside the zone are followed: the audience is ignored.",
+  "es": "Solo se sigue a las personas dentro de la zona: el público se ignora."
+ },
+ "Astuce : une caméra 4K garde une image nette même quand le plan Suivi zoome.": {
+  "en": "Tip: a 4K camera keeps a sharp picture even when the Follow shot zooms in.",
+  "es": "Consejo: una cámara 4K mantiene la imagen nítida incluso cuando el plano Seguimiento hace zoom."
+ },
+ "▶ Reprendre le suivi": {
+  "en": "▶ Resume following",
+  "es": "▶ Reanudar el seguimiento"
+ },
+ "⏸ Maintenir le plan": {
+  "en": "⏸ Hold the shot",
+  "es": "⏸ Mantener el plano"
+ },
+ "Glissez sur l'image…": {
+  "en": "Drag on the picture…",
+  "es": "Arrastre sobre la imagen…"
+ },
+ "Aucun plan Suivi : créez-en un avec « ＋ Nouveau plan Suivi ».": {
+  "en": "No Follow shot: create one with “＋ New Follow shot”.",
+  "es": "Ningún plano Seguimiento: cree uno con «＋ Nuevo plano Seguimiento»."
+ },
+ "%1 visage(s) dans l'image. Cliquez sur la personne à suivre.": {
+  "en": "%1 face(s) in the picture. Click the person to follow.",
+  "es": "%1 rostro(s) en la imagen. Haga clic en la persona a seguir."
+ },
+ "Le plan est maintenu : le cadre ne bouge plus.": {
+  "en": "The shot is held: the frame no longer moves.",
+  "es": "El plano está mantenido: el encuadre ya no se mueve."
+ },
+ "Personne choisie : le cadre la suit.": {
+  "en": "Person chosen: the frame follows them.",
+  "es": "Persona elegida: el encuadre la sigue."
+ },
+ "Suivre une personne…": {
+  "en": "Follow a person…",
+  "es": "Seguir a una persona…"
+ },
+ "Un plan découpé dans une caméra fixe suit la personne choisie (prédicateur, chanteur) sur la scène.": {
+  "en": "A shot cropped from a fixed camera follows the chosen person (preacher, singer) on stage.",
+  "es": "Un plano recortado de una cámara fija sigue a la persona elegida (predicador, cantante) en el escenario."
  }
 }
