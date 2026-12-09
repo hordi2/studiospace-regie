@@ -4,6 +4,8 @@
 #include "habillage.h"
 #include "studio.h"
 #include "autodirector.h"
+#include "facetrack.h"
+#include "subjecttrack.h"
 #include "transcriber.h"
 #include <QFile>
 #include <QJsonArray>
@@ -27,7 +29,9 @@ QJsonObject toJson(const Mode &m)
 			   {"realisateur", m.director},
 			   {"planDeCoupeS", m.cutawayS},
 			   {"sousTitres", m.subtitles},
-			   {"enregistrerAvecDirect", m.autoRecord}};
+			   {"enregistrerAvecDirect", m.autoRecord},
+			   {"suivi", m.follow},
+			   {"suiviCadrage", m.followFraming}};
 }
 
 Mode fromJson(const QJsonObject &o, Mode m)
@@ -50,6 +54,8 @@ Mode fromJson(const QJsonObject &o, Mode m)
 	m.cutawayS = o["planDeCoupeS"].toInt(m.cutawayS);
 	m.subtitles = o["sousTitres"].toBool(m.subtitles);
 	m.autoRecord = o["enregistrerAvecDirect"].toBool(m.autoRecord);
+	m.follow = o["suivi"].toString(m.follow);
+	m.followFraming = o["suiviCadrage"].toInt(m.followFraming);
 	return m;
 }
 
@@ -73,6 +79,8 @@ QVector<Mode> Modes::presets()
 	m.cutawayS = 0;
 	m.subtitles = false;
 	m.autoRecord = true;
+	m.follow = "visages";
+	m.followFraming = -1;
 	list << m;
 
 	m.id = "eglise";
@@ -87,6 +95,8 @@ QVector<Mode> Modes::presets()
 	m.cutawayS = 40;
 	m.subtitles = true;
 	m.autoRecord = true;
+	m.follow = "personne";
+	m.followFraming = 1; // the preacher, waist up
 	list << m;
 
 	m.id = "evenement";
@@ -101,6 +111,8 @@ QVector<Mode> Modes::presets()
 	m.cutawayS = 0;
 	m.subtitles = false;
 	m.autoRecord = true;
+	m.follow = "personne";
+	m.followFraming = 0; // the singer, head to toe
 	list << m;
 
 	m.id = "live";
@@ -115,6 +127,8 @@ QVector<Mode> Modes::presets()
 	m.cutawayS = 0;
 	m.subtitles = true;
 	m.autoRecord = false;
+	m.follow = "garder";
+	m.followFraming = -1;
 	list << m;
 
 	m.id = "panel";
@@ -129,8 +143,27 @@ QVector<Mode> Modes::presets()
 	m.cutawayS = 25;
 	m.subtitles = true;
 	m.autoRecord = true;
+	m.follow = "visages";
+	m.followFraming = -1;
 	list << m;
 	return list;
+}
+
+QString Modes::followLabel(const QString &follow)
+{
+	if (follow == "non")
+		return T("Sans suivi");
+	if (follow == "visages")
+		return T("Suivre les visages");
+	if (follow == "personne")
+		return T("Suivre une personne");
+	return T("Suivi : ne pas changer");
+}
+
+void Modes::setTrackers(FaceTracker *faces, SubjectTracker *subjects)
+{
+	m_faces = faces;
+	m_subjects = subjects;
 }
 
 QString Modes::directorLabel(const QString &director)
@@ -230,6 +263,18 @@ void Modes::applyAi(const Mode &m)
 			done << T("sous-titres arrêtés");
 		}
 	}
+	if (m.follow != "garder") {
+		if (m_faces)
+			m_faces->setEnabled(m.follow == "visages");
+		if (m_subjects) {
+			m_subjects->setEnabled(m.follow == "personne");
+			if (m.follow == "personne" && m.followFraming >= 0)
+				m_subjects->setFramingAll(m.followFraming);
+		}
+		done << (m.follow == "personne" && m.followFraming >= 0
+				 ? followLabel(m.follow) + " · " + SubjectTracker::framingLabel(m.followFraming)
+				 : followLabel(m.follow));
+	}
 	if (!done.isEmpty())
 		emit aiApplied(done.join(" · "));
 }
@@ -256,7 +301,8 @@ void Modes::update(int i, const Mode &m)
 	m_modes[i] = copy;
 	if (i == m_current) {
 		applyLook(copy);
-		if (before.director != copy.director || before.cutawayS != copy.cutawayS || before.subtitles != copy.subtitles)
+		if (before.director != copy.director || before.cutawayS != copy.cutawayS || before.subtitles != copy.subtitles ||
+		    before.follow != copy.follow || before.followFraming != copy.followFraming)
 			applyAi(copy);
 		emit currentChanged();
 	}

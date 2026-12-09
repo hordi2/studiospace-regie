@@ -1,4 +1,5 @@
 #include "modesdialog.h"
+#include "core/subjecttrack.h"
 #include "i18n.h"
 #include "core/habillage.h"
 #include "core/modes.h"
@@ -229,6 +230,27 @@ void ModesDialog::buildEditor(int i)
 	dirRow->addWidget(dir, 1);
 	dirRow->addWidget(cut, 1);
 	form->addRow(mlbl(T("Réalisation"), "formLabel"), dirRow);
+	auto *follow = new QComboBox;
+	follow->addItem(Modes::followLabel("garder"), QStringList{"garder", "-1"});
+	follow->addItem(Modes::followLabel("non"), QStringList{"non", "-1"});
+	follow->addItem(Modes::followLabel("visages"), QStringList{"visages", "-1"});
+	for (int f = 0; f < 3; ++f)
+		follow->addItem(Modes::followLabel("personne") + " · " + SubjectTracker::framingLabel(f),
+				QStringList{"personne", QString::number(f)});
+	for (int k = 0; k < follow->count(); ++k) {
+		const QStringList d = follow->itemData(k).toStringList();
+		if (d[0] == m.follow && (d[0] != "personne" || d[1].toInt() == m.followFraming))
+			follow->setCurrentIndex(k);
+	}
+	follow->setToolTip(T("Quand on choisit ce mode : les plans serrés suivent les visages, ou les plans « Suivi » suivent la personne choisie."));
+	connect(follow, &QComboBox::currentIndexChanged, this, [apply, follow](int) {
+		const QStringList d = follow->currentData().toStringList();
+		apply([&](Mode &c) {
+			c.follow = d[0];
+			c.followFraming = d[1].toInt();
+		});
+	});
+	form->addRow(mlbl(T("Suivi"), "formLabel"), follow);
 	auto *subs = new QCheckBox(T("Sous-titres automatiques (à l'antenne et sur les plateformes)"));
 	subs->setChecked(m.subtitles);
 	connect(subs, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Mode &c) { c.subtitles = on; }); });

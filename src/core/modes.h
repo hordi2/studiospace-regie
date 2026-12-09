@@ -31,6 +31,11 @@ struct Mode {
 	int cutawayS = 0;            // auto director: cutaway after this long on one face (0 = never)
 	bool subtitles = false;      // live subtitles start (on air and on the platforms)
 	bool autoRecord = false;     // recording starts with the live
+	// Following, set when the mode is chosen: "garder" leaves it as it is,
+	// "non" stops it, "visages" = face shots follow the faces, "personne" =
+	// the « Suivi » shots follow their person, with this framing (-1 = keep).
+	QString follow = "garder";
+	int followFraming = -1;
 };
 
 class Modes : public QObject {
@@ -43,6 +48,9 @@ public:
 	static QString directorLabel(const QString &director);
 	// The auto director and the subtitles follow the chosen mode.
 	void setAi(AutoDirector *director, Transcriber *transcriber);
+	// Face and person following follow the chosen mode.
+	void setTrackers(class FaceTracker *faces, class SubjectTracker *subjects);
+	static QString followLabel(const QString &follow);
 
 	const QVector<Mode> &list() const { return m_modes; }
 	int currentIndex() const { return m_current; }
@@ -68,6 +76,8 @@ private:
 	void applyAi(const Mode &m);
 	AutoDirector *m_director = nullptr;
 	Transcriber *m_transcriber = nullptr;
+	class FaceTracker *m_faces = nullptr;
+	class SubjectTracker *m_subjects = nullptr;
 	bool m_wasStreaming = false;
 
 	Studio *m_studio;

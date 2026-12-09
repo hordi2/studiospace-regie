@@ -28,9 +28,27 @@ SubjectTracker::SubjectTracker(Studio *studio, Engine *engine, QObject *parent)
 	: QObject(parent), m_studio(studio), m_engine(engine), m_timer(new QTimer(this))
 {
 	load();
+	m_enabled = appsettings::get("suivi/actif", true).toBool();
 	m_timer->setInterval(250);
 	connect(m_timer, &QTimer::timeout, this, &SubjectTracker::step);
 	m_timer->start();
+}
+
+void SubjectTracker::setEnabled(bool on)
+{
+	if (on == m_enabled)
+		return;
+	m_enabled = on;
+	appsettings::set("suivi/actif", on);
+	emit enabledChanged(on);
+}
+
+void SubjectTracker::setFramingAll(int framing)
+{
+	for (auto it = m_follow.begin(); it != m_follow.end(); ++it)
+		it->framing = std::clamp(framing, 0, 2);
+	save();
+	emit changed();
 }
 
 QString SubjectTracker::framingLabel(int f)
@@ -156,7 +174,7 @@ QRectF SubjectTracker::frameFor(const Follow &f) const
 
 int SubjectTracker::step()
 {
-	if (m_follow.isEmpty())
+	if (m_follow.isEmpty() || !m_enabled)
 		return 0;
 	int moved = 0;
 	QHash<obs_source_t *, QVector<QRectF>> seen; // one detection per camera per pass

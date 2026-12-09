@@ -237,6 +237,9 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
 		showDrawer(qEnvironmentVariableIntValue("STUDIOSPACE_TIROIR"));
 	m_subjects = new SubjectTracker(m_studio, m_engine, this);
+	if (!m_faceTrack)
+		m_faceTrack = new FaceTracker(m_studio, m_director, m_engine, this);
+	m_modes->setTrackers(m_faceTrack, m_subjects);
 	// Test: STUDIOSPACE_SUIVI=1 makes a follow shot, chooses face 0, moves the
 	// frame away and logs how it comes back; =2 also draws a zone and opens
 	// the dialog for captures.
@@ -261,6 +264,18 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 						.arg(s.layout.cy, 0, 'f', 3).arg(s.layout.zoom, 0, 'f', 2);
 				};
 				fprintf(stderr, "SUJET verrou %d : %s\n", ok, qPrintable(view()));
+				if (mode == 3) { // modes: the church mode turns person following on, waist up
+					connect(m_modes, &Modes::aiApplied, this, [](const QString &t) { fprintf(stderr, "SUJET mode : %s\n", qPrintable(t)); });
+					for (const QString id : {"live", "studio", "eglise"})
+						for (int k = 0; k < m_modes->list().size(); ++k)
+							if (m_modes->list()[k].id == id) {
+								m_modes->apply(k);
+								const auto f = m_subjects->follow(m_studio->shots()[idx].name);
+								fprintf(stderr, "SUJET après %s : personne %d visages %d cadrage %d\n", qPrintable(id),
+									m_subjects->enabled(), m_faceTrack->enabled(), f.framing);
+							}
+					return;
+				}
 				if (mode == 1)
 					m_studio->followView(idx, 0.2, 0.8, 1.2);
 				fprintf(stderr, "SUJET decale : %s\n", qPrintable(view()));

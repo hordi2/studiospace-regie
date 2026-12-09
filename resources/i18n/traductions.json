@@ -8066,5 +8066,33 @@
  "Un clap devant la caméra cale le décalage de chaque micro sur l'image.": {
   "en": "One clap in front of the camera aligns each microphone's delay with the picture.",
   "es": "Una palmada frente a la cámara ajusta el desfase de cada micrófono a la imagen."
+ },
+ "Sans suivi": {
+  "en": "No following",
+  "es": "Sin seguimiento"
+ },
+ "Suivre les visages": {
+  "en": "Follow the faces",
+  "es": "Seguir los rostros"
+ },
+ "Suivi : ne pas changer": {
+  "en": "Following: leave as is",
+  "es": "Seguimiento: no cambiar"
+ },
+ "Quand on choisit ce mode : les plans serrés suivent les visages, ou les plans « Suivi » suivent la personne choisie.": {
+  "en": "When this mode is chosen: close-ups follow the faces, or the “Follow” shots follow the chosen person.",
+  "es": "Al elegir este modo: los primeros planos siguen los rostros, o los planos «Seguimiento» siguen a la persona elegida."
+ },
+ "Suivi": {
+  "en": "Following",
+  "es": "Seguimiento"
+ },
+ "● Suivi actif": {
+  "en": "● Following on",
+  "es": "● Seguimiento activo"
+ },
+ "Suivi arrêté": {
+  "en": "Following off",
+  "es": "Seguimiento detenido"
  }
 }

@@ -173,6 +173,17 @@ QPushButton#pillPrimary:disabled { background: #142060; color: #4A5590; }
 	m_shot = new QComboBox;
 	m_shot->setMinimumWidth(260);
 	top->addWidget(m_shot);
+	auto *active = new QPushButton;
+	active->setObjectName("pill");
+	active->setCheckable(true);
+	auto showActive = [active](bool on) {
+		active->setChecked(on);
+		active->setText(on ? T("● Suivi actif") : T("Suivi arrêté"));
+	};
+	showActive(m_tracker->enabled());
+	connect(active, &QPushButton::toggled, m_tracker, &SubjectTracker::setEnabled);
+	connect(m_tracker, &SubjectTracker::enabledChanged, active, showActive);
+	top->addWidget(active);
 	auto *make = new QPushButton(T("＋ Nouveau plan Suivi"));
 	make->setObjectName("pill");
 	top->addWidget(make);

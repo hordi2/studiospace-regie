@@ -38,6 +38,10 @@ public:
 
 	SubjectTracker(Studio *studio, Engine *engine, QObject *parent = nullptr);
 
+	// All following on or off (a mode can turn it off).
+	bool enabled() const { return m_enabled; }
+	void setEnabled(bool on);
+	void setFramingAll(int framing);
 	// Follow shots, by shot name.
 	QStringList shots() const { return m_follow.keys(); }
 	bool isFollowShot(const QString &shot) const { return m_follow.contains(shot); }
@@ -65,6 +69,7 @@ public:
 
 signals:
 	void changed();
+	void enabledChanged(bool on);
 
 private:
 	int indexOf(const QString &shot) const;
@@ -74,4 +79,5 @@ private:
 	Engine *m_engine;
 	QTimer *m_timer;
 	QHash<QString, Follow> m_follow;
+	bool m_enabled = true;
 };
