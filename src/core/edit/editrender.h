@@ -1,5 +1,8 @@
 #pragma once
 #include "editproject.h"
+#include "editaudio.h"
+#include <array>
+#include <atomic>
 #include <QHash>
 #include <QImage>
 #include <QMap>
@@ -35,6 +38,15 @@ public:
 	// Grading pieces, also used by the colour page.
 	static void applyGrade(QImage &img, const Grade &g);
 	static void applyWindow(QImage &img, const Window &w, bool showMask = false);
+	static void applyQualifier(QImage &img, const Qualifier &q, bool showMask = false);
+	// Chroma key: the matte (255 = kept) of a picture; removes the spill in place.
+	static QImage keyMatte(QImage &img, const ChromaKey &k);
+	static QImage withAlpha(const QImage &img, const QImage &alpha);
+	// Scopes and shot match: mean and spread per channel of a picture.
+	struct Stats {
+		double mean[3] = {0, 0, 0}, sd[3] = {0, 0, 0};
+	};
+	static Stats stats(const QImage &img);
 	static void applyEffects(QImage &img, const QVector<Effect> &fx, qint64 ms);
 	static QImage blurred(const QImage &img, double radius);
 
@@ -55,6 +67,8 @@ private:
 	QHash<QString, QImage> m_stills;
 	QHash<QString, QImage> m_stillsScaled; // photos already at the size asked (path|w|h)
 	QImage stillAt(const QString &path, int w, int h, bool keepAspect);
+	int m_depth = 0; // nested timelines being drawn
+	QImage nestedPicture(const Project &p, const Clip &c, double ms, int w, int h);
 };
 
 // Mixes the sound of a project (A1-A3, volumes, fades, speed) into 48 kHz
@@ -63,11 +77,29 @@ class AudioMix {
 public:
 	AudioMix();
 	~AudioMix();
+	// Clips → their voice cleaning → tracks (EQ, compressor, fader, pan,
+	// mute/solo) → ducking → master gain → limiter.
 	void mix(const Project &p, qint64 startMs, int frames, float *out);
+	void setLimiter(bool on) { m_limiter = on; }
+	// Peak of the last block, per audio track (index track - kA1) and master
+	// (0..1, linear). Safe to read from another thread.
+	float trackPeak(int track) const;
+	float masterPeak(int ch) const { return m_masterPeak[ch & 1].load(std::memory_order_relaxed); }
+	float duckGain() const { return m_duckOut.load(std::memory_order_relaxed); }
 
 private:
 	AudioReader *reader(const QString &clipId, const QString &path);
 	std::map<QString, std::unique_ptr<AudioReader>> m_readers;
+	std::map<QString, std::unique_ptr<AudioMix>> m_nested; // nested timelines, by clip
+	std::map<QString, std::unique_ptr<FxChain>> m_clipFx;
+	std::map<int, std::unique_ptr<FxChain>> m_trackFx;
+	int m_depth = 0;
+	bool m_limiter = true;
+	qint64 m_nextMs = -1000000;
+	double m_voiceEnv = 0, m_duck = 1;
+	std::array<std::atomic<float>, kMaxTracks> m_peak{};
+	std::atomic<float> m_masterPeak[2] = {0.f, 0.f};
+	std::atomic<float> m_duckOut{1.f};
 };
 
 // Transition picture: A (outgoing) to B (incoming) at progress 0..1. Both are

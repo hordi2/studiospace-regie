@@ -69,13 +69,16 @@ int Studio::insertShot(const Shot &s)
 
 void Studio::addTestShots(int count, const QString &media)
 {
+	// Several files separated by commas: one per shot, in turn.
+	const QStringList files = media.split(',', Qt::SkipEmptyParts);
 	for (int i = 0; i < count; ++i) {
 		const auto &n = kTestNames[i % 8];
+		const QString file = files.isEmpty() ? QString() : files[i % files.size()];
 		const QString name = i < 8 ? QString::fromUtf8(n[0]) : QString("Caméra %1").arg(i + 1);
 		obs_data_t *d = obs_data_create();
 		obs_source_t *src;
-		if (!media.isEmpty()) {
-			obs_data_set_string(d, "local_file", media.toUtf8().constData());
+		if (!file.isEmpty()) {
+			obs_data_set_string(d, "local_file", file.toUtf8().constData());
 			obs_data_set_bool(d, "looping", true);
 			obs_data_set_bool(d, "hw_decode", true);
 			src = obs_source_create("ffmpeg_source", name.toUtf8().constData(), d, nullptr);
@@ -116,6 +119,11 @@ void Studio::setPreview(int i)
 void Studio::takeProgram(int index)
 {
 	obs_transition_set(m_transition, shotSource(index));
+	if (m_insert) {
+		m_insert = false;
+		emit insertChanged(false);
+	}
+	emit programStarting(index, "cut", 0);
 	const int old = m_program;
 	m_program = index;
 	emit programChanged(index);
@@ -141,8 +149,16 @@ void Studio::autoTransition()
 	m_manual = false;
 	m_pendingProgram = m_preview;
 	if (!obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(m_durationMs),
-				  shotSource(m_preview)))
+				  shotSource(m_preview))) {
+		m_pendingProgram = -1;
 		cut();
+		return;
+	}
+	if (m_insert) {
+		m_insert = false;
+		emit insertChanged(false);
+	}
+	emit programStarting(m_preview, m_transitionId, m_durationMs);
 }
 
 void Studio::setTBar(double t)
@@ -156,8 +172,33 @@ void Studio::setTBar(double t)
 		m_manual = true;
 		m_pendingProgram = m_preview;
 		obs_transition_start(m_transition, OBS_TRANSITION_MODE_MANUAL, 0, shotSource(m_preview));
+		emit programStarting(m_preview, "manuel", 0);
 	}
 	obs_transition_set_manual_time(m_transition, float(t));
+}
+
+void Studio::showInsert(obs_source_t *source)
+{
+	if (!source || inTransition())
+		return;
+	if (!obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(m_durationMs), source))
+		obs_transition_set(m_transition, source);
+	m_insert = true;
+	emit insertChanged(true);
+}
+
+void Studio::endInsert()
+{
+	if (!m_insert)
+		return;
+	m_insert = false;
+	if (m_program >= 0) {
+		if (inTransition() || !obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(m_durationMs),
+							     shotSource(m_program)))
+			obs_transition_set(m_transition, shotSource(m_program));
+		emit programStarting(m_program, m_transitionId, m_durationMs);
+	}
+	emit insertChanged(false);
 }
 
 bool Studio::inTransition() const

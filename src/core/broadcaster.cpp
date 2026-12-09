@@ -806,6 +806,8 @@ bool Broadcaster::startRecording(QString *error)
 		}
 		return false;
 	}
+	// The clock of the recording starts with the file (markers, programme log).
+	m_recordClock.start();
 	if (m_recordVertical && ensureVertical(nullptr)) {
 		if (!m_recVVenc) {
 			obs_data_t *vs = videoSettings(m_avcId, std::max(m_videoKbps * 2, 16000), true);
@@ -828,11 +830,21 @@ bool Broadcaster::startRecording(QString *error)
 		}
 	}
 	m_recording = true;
-	m_recordClock.start();
 	m_stats->start(1000);
 	startMoments();
 	emit stateChanged();
 	return true;
+}
+
+obs_encoder_t *Broadcaster::createRecordVideoEncoder(const QString &name, video_t *video, int kbps) const
+{
+	obs_data_t *s = videoSettings(m_avcId, kbps, true);
+	obs_data_set_string(s, "profile", "high");
+	obs_encoder_t *e = obs_video_encoder_create(m_avcId.toUtf8().constData(), name.toUtf8().constData(), s, nullptr);
+	obs_data_release(s);
+	if (e)
+		obs_encoder_set_video(e, video);
+	return e;
 }
 
 void Broadcaster::stopRecording()

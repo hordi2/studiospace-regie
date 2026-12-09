@@ -26,4 +26,6 @@ QVector<Look> looks();
 void applyLook(obs_data_t *settings, const QString &key);
 // Every grading value back to neutral (the mask is kept).
 void resetColor(obs_data_t *settings);
+// Camera match back to none (gain 1, lift 0).
+void resetMatch(obs_data_t *settings);
 }

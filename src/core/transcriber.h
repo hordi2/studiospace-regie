@@ -58,6 +58,15 @@ public:
 	void setSrtFile(const QString &path);
 	const QStringList &lines() const { return m_lines; }
 
+	// Words of a 16 kHz mono piece with their times (ms from its start), for
+	// the editor (editing by the text, animated subtitles). Uses its own copy
+	// of the model, so the live recognition can go on at the same time.
+	struct TimedWord {
+		qint64 a = 0, b = 0;
+		QString text;
+	};
+	QVector<TimedWord> recogniseWords(const float *pcm, size_t n);
+
 	// Tests: transcribe a 16 kHz mono float file at once.
 	QString transcribeFile(const QString &wavPath);
 
@@ -84,6 +93,8 @@ private:
 	QString m_vocab;
 	bool m_captions = true;
 	void *m_ctx = nullptr; // whisper_context
+	void *m_wordCtx = nullptr; // the editor's copy
+	std::mutex m_wordLock;
 	std::thread m_thread;
 	std::atomic<bool> m_running{false};
 	std::mutex m_lock;

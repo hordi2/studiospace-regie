@@ -111,6 +111,10 @@ static void drawIcon(QPainter &p, const QString &g, QPointF c)
 		p.drawPath(s);
 		p.drawLine(QPointF(b.left() + 6, b.top() + 16), QPointF(b.left() + 5, b.bottom() - 1));
 		p.drawLine(QPointF(b.left() + 5, b.bottom() - 1), QPointF(b.left() + 11, b.top() + 16));
+	} else if (g == QStringLiteral("❁")) { // couleur des caméras
+		p.drawEllipse(QPointF(c.x(), c.y() - 4), 5.5, 5.5);
+		p.drawEllipse(QPointF(c.x() - 4.5, c.y() + 3.5), 5.5, 5.5);
+		p.drawEllipse(QPointF(c.x() + 4.5, c.y() + 3.5), 5.5, 5.5);
 	} else if (g == QStringLiteral("◐")) { // thème
 		p.drawEllipse(c, 9, 9);
 		QPainterPath half;

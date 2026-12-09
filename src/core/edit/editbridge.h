@@ -7,7 +7,26 @@ namespace edit {
 
 // A recording of the régie (.mkv) as a project: the file on V1 + A1, the
 // markers of <rec>.reperes.json on the ruler, the subtitles of <rec>.srt.
+// When the cameras were recorded too (<rec>.iso.json), the live is rebuilt
+// as a multicam project: V1 follows the shots that went on air, each from
+// its own camera file, and every cut can be changed afterwards.
 Project fromRecording(const QString &recording, QString *error = nullptr);
+
+// A live still being recorded: adds to the project what was recorded since
+// it was opened (or last refreshed), keeping the editing already done.
+// Returns the milliseconds added (0 = nothing new).
+qint64 refreshFromRecording(Project &p, QString *error = nullptr);
+
+// A slice [a, b) of a project as a project of its own (all tracks, the
+// editing kept, multicam still switchable): a ★ moment becomes a sequence.
+Project excerpt(const Project &p, qint64 a, qint64 b, const QString &name);
+// The span of a ★ moment: some seconds before it, a few after.
+constexpr qint64 kMomentBeforeMs = 20000, kMomentAfterMs = 10000;
+
+// Where `other` starts in `master`'s time (ms), found by matching their
+// sound (both carry the programme sound); `guessMs` = expected value.
+// Returns guessMs when the sound cannot tell (silence).
+qint64 syncByAudio(const QString &master, const QString &other, qint64 guessMs, bool *found = nullptr);
 
 // What a "prêt à poster" clip carries.
 struct PostOptions {

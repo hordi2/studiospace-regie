@@ -79,6 +79,11 @@ obs_source_t *SourceTuneDialog::filter(obs_source_t *src, const char *role, bool
 	if (!f)
 		return nullptr;
 	obs_source_filter_add(src, f);
+	// The common ambiance of all cameras stays last.
+	if (obs_source_t *amb = obs_source_get_filter_by_name(src, "StudioSpace · Ambiance commune")) {
+		obs_source_filter_set_order(src, amb, OBS_ORDER_MOVE_BOTTOM);
+		obs_source_release(amb);
+	}
 	return f;
 }
 

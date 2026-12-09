@@ -63,6 +63,7 @@ private:
 	void rebuildAudio();
 	void openAudioConsole();
 	void openCompose();
+	void openCamerasColor();   // colour of all the cameras at once
 	void openDiffusion();
 	void toggleRecording();
 	void openViewEditor(int shot);
@@ -103,6 +104,11 @@ private:
 	Studio *m_studio;
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
+	class IsoRecorder *m_iso = nullptr;
+	class Replay *m_replay = nullptr;
+	QPointer<class StudioMontage> m_montageWin;
+	void showMontage(const QString &project);
+	void playReplay();
 	Habillage *m_habillage;
 	Modes *m_modes;
 	Vertical *m_vertical;

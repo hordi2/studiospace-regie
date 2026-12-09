@@ -2,11 +2,245 @@
 #include "editexport.h"
 #include "editproject.h"
 #include "editrender.h"
+#include "edittrack.h"
+#include "editaudio.h"
+#include <cmath>
 #include <QDir>
+#include <QFileInfo>
 #include <QElapsedTimer>
 #include <cstdio>
 
 namespace edit {
+
+// High-frequency shake: RMS of the motion minus its smoothed path (pixels on a 1000 px frame).
+static double jitterRms(const QVector<Stabilize::Point> &motion)
+{
+	if (motion.size() < 3)
+		return 0;
+	QVector<Stabilize::Point> path = motion;
+	double x = 0, y = 0;
+	for (Stabilize::Point &q : path) {
+		x += q.dx;
+		y += q.dy;
+		q.dx = x;
+		q.dy = y;
+	}
+	double s = 0;
+	for (int i = 1; i + 1 < path.size(); ++i) {
+		const double ax = path[i].dx - (path[i - 1].dx + path[i + 1].dx) / 2;
+		const double ay = path[i].dy - (path[i - 1].dy + path[i + 1].dy) / 2;
+		s += ax * ax + ay * ay;
+	}
+	return std::sqrt(s / (path.size() - 2)) * 1000;
+}
+
+int runKeyStabTest(const QString &dir, const QStringList &files)
+{
+	if (files.size() < 3) {
+		printf("il faut : vidéo qui tremble, vidéo fond vert, photo de fond\n");
+		return 1;
+	}
+	QDir().mkpath(dir);
+	int bad = 0;
+	{
+		Project p;
+		p.fps = 30;
+		p.setFormat("16:9", 720);
+		const QString id = p.importMedia(files[0]);
+		if (id.isEmpty())
+			return 1;
+		const QString cid = p.addToTimeline(id, 0, 0);
+		Clip *c = p.clipById(cid);
+		const QVector<Stabilize::Point> m = measureShake(p, *c);
+		const double before = jitterRms(m);
+		c->stab.on = true;
+		c->stab.motion = m;
+		c->stab.path = stabilizePath(m, c->stab.smooth);
+		c->stab.zoom = 1.12;
+		ExportSettings s;
+		s.path = dir + "/stabilise.mp4";
+		const ExportResult r = exportProject(p, s);
+		printf("stabilisation : %d mesures, export %s\n", int(m.size()), r.ok ? "ok" : qPrintable(r.error));
+		Project q;
+		q.fps = 30;
+		q.setFormat("16:9", 720);
+		const QString id2 = q.importMedia(s.path);
+		const QString cid2 = q.addToTimeline(id2, 0, 0);
+		const double after = jitterRms(measureShake(q, *q.clipById(cid2)));
+		printf("tremblement avant %.2f  après %.2f (‰ de l'image)\n", before, after);
+		if (!r.ok || after > before * 0.6)
+			++bad;
+		Renderer rr;
+		Clip raw = *c;
+		raw.stab.on = false;
+		Project pr = p;
+		*pr.clipById(cid) = raw;
+		rr.render(pr, 2000, 960, 540).save(dir + "/stab_avant.png");
+		rr.render(p, 2000, 960, 540).save(dir + "/stab_apres.png");
+		p.save(dir + "/stabilisation.studiomontage");
+	}
+	{
+		Project p;
+		p.fps = 30;
+		p.setFormat("16:9", 720);
+		const QString bg = p.importMedia(files[2]);
+		const QString fg = p.importMedia(files[1]);
+		if (bg.isEmpty() || fg.isEmpty())
+			return 1;
+		const QString b = p.addToTimeline(bg, 0, 0);
+		p.clipById(b)->out = p.clipById(b)->in + 6000;
+		const QString f = p.addToTimeline(fg, 1, 0);
+		Renderer rr;
+		rr.render(p, 2000, 960, 540).save(dir + "/incrustation_avant.png");
+		p.clipById(f)->key.on = true;
+		const QImage out = rr.render(p, 2000, 960, 540);
+		out.save(dir + "/incrustation_apres.png");
+		p.save(dir + "/incrustation.studiomontage");
+		// The green should be gone: count strongly green pixels.
+		int green = 0;
+		for (int y = 0; y < out.height(); y += 2)
+			for (int x = 0; x < out.width(); x += 2) {
+				const QRgb v = out.pixel(x, y);
+				if (qGreen(v) > 120 && qGreen(v) > qRed(v) + 50 && qGreen(v) > qBlue(v) + 50)
+					++green;
+			}
+		const double share = 100.0 * green / ((out.width() / 2) * (out.height() / 2));
+		printf("incrustation : %.2f %% de pixels encore verts\n", share);
+		if (share > 1.0)
+			++bad;
+	}
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
+
+// Amplitude of one frequency in a stereo block (Goertzel on the left channel).
+static double toneAmp(const float *buf, int frames, double hz)
+{
+	const double w = 2 * M_PI * hz / 48000.0, k = 2 * std::cos(w);
+	double s1 = 0, s2 = 0;
+	for (int i = 0; i < frames; ++i) {
+		const double s0 = buf[i * 2] + k * s1 - s2;
+		s2 = s1, s1 = s0;
+	}
+	return 2 * std::sqrt(std::max(0.0, s1 * s1 + s2 * s2 - k * s1 * s2)) / frames;
+}
+
+int runSoundTest(const QString &dir, const QStringList &files)
+{
+	if (files.size() < 2) {
+		printf("il faut : voix.wav, musique.wav\n");
+		return 1;
+	}
+	QDir().mkpath(dir);
+	int bad = 0;
+	Project p;
+	p.fps = 30;
+	p.setFormat("16:9", 720);
+	const QString v = p.importMedia(files[0]), m = p.importMedia(files[1]);
+	if (v.isEmpty() || m.isEmpty())
+		return 1;
+	p.addToTimeline(v, kA1, 0);
+	p.addToTimeline(m, kA1 + 1, 0);
+	// Ducking: the 2 kHz music tone during a phrase (0.2-1.3 s) and late in a pause (4.75 s).
+	auto musicAt = [&](const Project &q, qint64 ms, int len) {
+		AudioMix mx;
+		std::vector<float> pre(4800 * 2), buf(len * 2);
+		for (qint64 t = std::max<qint64>(0, ms - 1500); t < ms; t += 100)
+			mx.mix(q, t, 4800, pre.data()); // settles the envelopes
+		mx.mix(q, ms, len, buf.data());
+		return toneAmp(buf.data(), len, 2000);
+	};
+	p.master.duck = false;
+	const double plain = musicAt(p, 3200, 9600);
+	p.master.duck = true;
+	const double underVoice = musicAt(p, 3200, 9600), inPause = musicAt(p, 4750, 9600);
+	printf("musique : sans ducking %.3f  sous la voix %.3f (%.1f dB)  dans les pauses %.3f\n", plain, underVoice,
+	       20 * std::log10(underVoice / plain), inPause);
+	if (underVoice > plain * 0.4 || inPause < plain * 0.6)
+		++bad;
+	// Noise reduction on the voice: hiss in the pauses.
+	auto pauseLevel = [&](const Project &q) {
+		AudioMix mx;
+		std::vector<float> buf(4800 * 2);
+		double s = 0;
+		int n = 0;
+		for (qint64 t = 0; t < 10000; t += 100) {
+			mx.mix(q, t, 4800, buf.data());
+			if (std::fmod(t / 1000.0, 2.5) > 1.7 && std::fmod(t / 1000.0, 2.5) < 2.4)
+				for (int i = 0; i < 4800; ++i)
+					s += double(buf[i * 2]) * buf[i * 2], ++n;
+		}
+		return std::sqrt(s / std::max(1, n));
+	};
+	Project voiceOnly = p;
+	voiceOnly.mixer[kA1 + 1].mute = true;
+	const double hissBefore = pauseLevel(voiceOnly);
+	for (Clip &c : voiceOnly.clips)
+		if (c.track == kA1)
+			c.fx.denoise = 0.7;
+	const double hissAfter = pauseLevel(voiceOnly);
+	printf("souffle dans les pauses : %.1f dB → %.1f dB\n", 20 * std::log10(hissBefore), 20 * std::log10(hissAfter));
+	if (hissAfter > hissBefore * 0.35)
+		++bad;
+	// Loudness: export at -14 LUFS, then measure the file.
+	const double before = measureLoudness(p);
+	ExportSettings s;
+	s.path = dir + "/son_-14lufs.mp4";
+	const ExportResult r = exportProject(p, s);
+	Project q;
+	q.fps = 30;
+	q.setFormat("16:9", 720);
+	const QString f = q.importMedia(s.path);
+	q.addToTimeline(f, kA1, 0);
+	for (Clip &c : q.clips)
+		if (c.track == 0)
+			c.muted = true;
+	q.master.duck = false;
+	const double after = f.isEmpty() ? -70 : measureLoudness(q);
+	printf("volume du film : %.1f LUFS → export %.1f LUFS (cible %.0f)\n", before, after, p.master.target);
+	if (!r.ok || std::abs(after - p.master.target) > 1.0)
+		++bad;
+	for (Clip &c : p.clips)
+		if (c.track == kA1)
+			c.fx.denoise = 0.6, c.fx.comp = 0.5, c.fx.rumble = true, c.fx.high = 2;
+	p.mixer[kA1 + 1].gainDb = -4;
+	p.mixer[kA1 + 1].fx.low = 3;
+	p.save(dir + "/son.studiomontage");
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
+
+int runExportTest(const QString &dir, const QStringList &files)
+{
+	if (files.isEmpty())
+		return 1;
+	QDir().mkpath(dir);
+	Project p;
+	p.fps = 30;
+	p.setFormat("16:9", 720);
+	for (const QString &f : files) {
+		const QString id = p.importMedia(f);
+		if (!id.isEmpty())
+			p.addToTimeline(id, p.mediaById(id)->kind == Media::Audio ? kA1 : 0);
+	}
+	const qint64 d = p.duration();
+	p.reperes.push_back({0, "chapitre", "Accueil"});
+	p.reperes.push_back({d / 3, "chapitre", "Le message"});
+	p.reperes.push_back({d * 2 / 3, "chapitre", "La prière"});
+	printf("chapitres YouTube :\n%s", qPrintable(youtubeChapters(p)));
+	int bad = 0;
+	for (const QString codec : {"h264", "h265", "prores"}) {
+		ExportSettings s;
+		s.codec = codec;
+		s.path = QString("%1/test_%2.%3").arg(dir, codec, codecExtension(codec));
+		const ExportResult r = exportProject(p, s);
+		printf("%-7s %s  %s  %.1f s (%.1fx)  %lld Ko\n", qPrintable(codec), r.ok ? "ok" : qPrintable(r.error), qPrintable(r.encoder),
+		       r.seconds, r.realtime, (long long)(QFileInfo(s.path).size() / 1024));
+		bad += !r.ok;
+	}
+	printf(bad ? "ÉCHEC\n" : "OK\n");
+	return bad ? 1 : 0;
+}
 
 int runDemo(const QString &dir, const QStringList &files, int shortSide, const QString &format)
 {

@@ -20,6 +20,8 @@ set(SOURCES
   src/core/audiomixer.cpp src/core/audiomixer.h
   src/core/transitions.cpp src/core/transitions.h
   src/core/broadcaster.cpp src/core/broadcaster.h
+  src/core/isorecorder.cpp src/core/isorecorder.h
+  src/core/replay.cpp src/core/replay.h
   src/core/nettest.cpp src/core/nettest.h
   src/core/camfinder.cpp src/core/camfinder.h
   src/core/overlaysource.cpp src/core/overlaysource.h
@@ -29,7 +31,7 @@ set(SOURCES
   src/core/ndi.cpp src/core/ndi.h src/core/ptz.cpp src/core/ptz.h
   src/core/transcriber.cpp src/core/transcriber.h src/core/autodirector.cpp src/core/autodirector.h
   src/core/guests.cpp src/core/guests.h src/core/guestpeer.cpp src/core/guestpeer.h
-  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/edit/editproject.h src/core/edit/editproject.cpp src/core/edit/mediareader.h src/core/edit/mediareader.cpp src/core/edit/editrender.h src/core/edit/editrender.cpp src/core/edit/editexport.h src/core/edit/editexport.cpp src/core/edit/editdemo.h src/core/edit/editdemo.cpp src/core/edit/editbridge.h src/core/edit/editbridge.cpp src/core/cinelut.h
+  src/core/montage.cpp src/core/montage.h src/core/cinelut.cpp src/core/edit/editproject.h src/core/edit/editproject.cpp src/core/edit/mediareader.h src/core/edit/mediareader.cpp src/core/edit/editrender.h src/core/edit/editrender.cpp src/core/edit/editexport.h src/core/edit/editexport.cpp src/core/edit/editdemo.h src/core/edit/editdemo.cpp src/core/edit/editbridge.h src/core/edit/editbridge.cpp src/core/edit/edittests.cpp src/core/edit/edittrack.h src/core/edit/edittrack.cpp src/core/edit/editaudio.h src/core/edit/editaudio.cpp src/core/edit/editai.h src/core/edit/editai.cpp src/core/edit/editaidemo.cpp src/core/cinelut.h src/core/livegrade.h src/core/livegrade.cpp src/ui/camerascolordialog.h src/ui/camerascolordialog.cpp
   src/ui/montagedialog.cpp src/ui/montagedialog.h
   src/core/appsettings.h
   src/core/platform.h

@@ -106,6 +106,11 @@ public:
 	void setRecordTracks(uint32_t mask) { m_recordTracks = mask | 1u; }
 	uint32_t recordTracks() const { return m_recordTracks; }
 	void setRecordVertical(bool on) { m_recordVertical = on; }
+	// For the per-camera files (IsoRecorder): the recording's sound encoder,
+	// and an H.264 encoder at recording quality on any picture.
+	obs_encoder_t *recordAudioEncoder() const { return m_recAenc; }
+	obs_encoder_t *recordVideoEncoder() const { return m_recVenc; }
+	obs_encoder_t *createRecordVideoEncoder(const QString &name, video_t *video, int kbps) const;
 
 	// Moments forts ----------------------------------------------------------
 	// While live or recording, the last seconds are kept in memory; saveMoment()
