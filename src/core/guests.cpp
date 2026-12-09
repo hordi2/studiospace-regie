@@ -279,9 +279,14 @@ bool GuestHub::useLocalRelay(int port)
 
 QString GuestHub::linkFor(const QString &room, bool camera) const
 {
+	return linkForMode(room, camera ? QStringLiteral("camera") : QString());
+}
+
+QString GuestHub::linkForMode(const QString &room, const QString &mode) const
+{
 	QUrlQuery q;
-	if (camera)
-		q.addQueryItem("mode", "camera");
+	if (!mode.isEmpty())
+		q.addQueryItem("mode", mode);
 	if (!m_localRelay && m_relay != defaultRelay())
 		q.addQueryItem("relais", QString::fromUtf8(QUrl::toPercentEncoding(m_relay)));
 	QString link = m_page;

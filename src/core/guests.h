@@ -57,6 +57,8 @@ public:
 	QVector<Info> guests() const;
 	QString linkFor(const QString &room) const;
 	QString linkFor(const QString &room, bool camera) const;
+	// mode: "" guest, "camera" phone camera, "micro" phone as a wireless microphone.
+	QString linkForMode(const QString &room, const QString &mode) const;
 	obs_source_t *videoSource(const QString &room) const; // new reference or null
 	static QString stateLabel(State s);
 

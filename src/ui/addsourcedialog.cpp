@@ -446,10 +446,12 @@ void AddSourceDialog::selectCategory(int row)
 		m_link->setFocus();
 		break;
 	case SourceCategory::Guest: {
-		const bool cam = c.key == "phone";
-		m_devicesTitle->setText(cam ? T("SCANNEZ AVEC LE TÉLÉPHONE") : T("LIEN POUR L'INVITÉ"));
+		const bool cam = c.key == "phone", mic = c.key == "micphone";
+		m_devicesTitle->setText(cam || mic ? T("SCANNEZ AVEC LE TÉLÉPHONE") : T("LIEN POUR L'INVITÉ"));
 		const QString room = guests::newRoom();
-		const QString link = GuestHub::instance() ? GuestHub::instance()->linkFor(room, cam) : room;
+		const QString link = GuestHub::instance()
+					     ? GuestHub::instance()->linkForMode(room, cam ? "camera" : mic ? "micro" : "")
+					     : room;
 		m_guestLink->setText(link);
 		m_guestQr->setPixmap(QPixmap::fromImage(qrImage(link, 180)));
 		m_guestHelp->setText(cam ? T("Sur le téléphone, ouvrez l'appareil photo et visez ce code. La page s'ouvre : "
@@ -459,8 +461,14 @@ void AddSourceDialog::selectCategory(int row)
 		m_guestVoice->setText(cam ? T("Sur le même Wi-Fi, l'image va directement du téléphone à la régie. Branchez le "
 					      "téléphone et posez-le sur un pied.")
 					  : T("Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho."));
+		if (mic) {
+			m_guestHelp->setText(T("Sur le téléphone de la personne, ouvrez l'appareil photo et visez ce code. La page "
+					       "s'ouvre : écrivez son nom et touchez « Connecter le micro ». Rien à installer."));
+			m_guestVoice->setText(T("Le téléphone devient un micro-cravate : une tranche dans la console, rien à "
+						"l'image. Sur le même Wi-Fi, gardez-le branché, à 20 cm de la bouche."));
+		}
 		m_middle->setCurrentIndex(4);
-		selectDevice(room, cam ? T("Téléphone") : T("Invité"));
+		selectDevice(room, cam ? T("Téléphone") : mic ? T("Micro téléphone") : T("Invité"));
 		break;
 	}
 	case SourceCategory::Unavailable:
@@ -582,6 +590,19 @@ void AddSourceDialog::addToRegie()
 	const QString name = m_name->text().trimmed().isEmpty() ? c.label : m_name->text().trimmed();
 	obs_source_set_name(m_candidate, name.toUtf8().constData());
 	obs_source_dec_active(m_candidate);
+	if (c.key == "micphone") {
+		// A wireless microphone: only its voice, a strip of the console, no shot.
+		if (GuestHub::instance())
+			GuestHub::instance()->requestAudio(m_candidateValue, name);
+		m_preview->setSource(nullptr);
+		obs_source_release(m_candidate);
+		m_candidate = nullptr;
+		m_candidateValue.clear();
+		m_add->setEnabled(false);
+		m_name->clear();
+		accept();
+		return;
+	}
 	m_studio->addShot(name, c.label, m_group->currentText().trimmed(), m_candidate);
 	if (c.key == "guest" && GuestHub::instance())
 		GuestHub::instance()->requestAudio(m_candidateValue, name);

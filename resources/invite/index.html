@@ -26,6 +26,11 @@
   .video video { width:100%; height:100%; object-fit:cover; transform:scaleX(-1); }
   body.camera .video video { transform:none; object-fit:contain; }
   body.camera .meter { display:none; }
+  body.micro .video { aspect-ratio:auto; height:150px; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(120% 140% at 50% 0%, #1A5BFF 0%, #0B1B4D 60%, #050B22 100%); }
+  body.micro .video video { display:none; }
+  body.micro .video::before { content:""; width:64px; height:64px; background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3'/%3E%3Cpath d='M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7'/%3E%3C/svg%3E") center/contain no-repeat; }
+  body.micro .meter { height:18px; border-radius:9px; margin-top:14px; }
   .seg { display:flex; gap:8px; }
   .seg button { flex:1; background:var(--night); border:1px solid rgba(126,166,255,.45); padding:12px 0; }
   .seg button.on { background:var(--blue); border-color:var(--blue); }
@@ -94,6 +99,7 @@
   const $ = (id) => document.getElementById(id);
   const en = !(navigator.language || 'fr').startsWith('fr');
   const camera = params.get('mode') === 'camera';
+  const micro = params.get('mode') === 'micro';
   let height = 1080, facing = camera ? 'environment' : 'user', wake = null, camId = '', micId = '', torch = false;
   const tr = (fr, enText) => (en ? enText : fr);
   if (en) {
@@ -122,6 +128,16 @@
       height = +b.dataset.h; await reopen();
     };
   }
+  if (micro) {
+    document.body.classList.add('micro');
+    $('cam').classList.add('hidden'); $('flip').classList.add('hidden');
+    $('title').innerHTML = en ? 'Wireless <b>microphone</b>' : 'Micro <b>sans fil</b>';
+    $('intro').textContent = en ? 'Clip or hold the phone about 20 cm from the mouth, type the name of the person, then connect. Keep the screen on and the phone plugged in. The phone plays no sound.'
+      : "Tenez ou fixez le téléphone à 20 cm de la bouche, écrivez le nom de la personne, puis connectez. Gardez l'écran allumé et le téléphone branché. Le téléphone ne joue aucun son.";
+    $('join').textContent = en ? 'Connect the microphone' : 'Connecter le micro';
+    $('stateText').textContent = en ? 'Microphone' : 'Micro';
+    $('devLabel').textContent = en ? 'Microphone' : 'Micro';
+  }
   let stream = null, pc = null, sid = '', last = 0, helloTimer = 0, pollTimer = 0, joined = false;
   const status = (t, err) => { $('status').textContent = t; $('status').className = 'status' + (err ? ' err' : ''); };
   const setState = (t, cls) => { $('stateText').textContent = t; $('state').className = 'pill ' + (cls || ''); };
@@ -138,11 +154,13 @@
       const h = camera ? height : 1080;
       const video = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } };
       if (camId) video.deviceId = { exact: camId }; else video.facingMode = facing;
-      const audio = camera ? false : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+      // A wireless microphone plays nothing back: no echo to cancel, and a steady level for the console.
+      const audio = camera ? false : micro ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+        : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
       if (audio && micId) audio.deviceId = { exact: micId };
-      stream = await navigator.mediaDevices.getUserMedia({ video, audio });
+      stream = await navigator.mediaDevices.getUserMedia({ video: micro ? false : video, audio });
       listDevices();
-      setupZoom();
+      if (!micro) setupZoom();
       $('me').srcObject = stream;
       $('meName').textContent = camera ? (stream.getVideoTracks()[0].getSettings().height || '') + 'p' : ($('name').value || tr('Vous', 'You'));
       if (camera) return;
@@ -172,7 +190,8 @@
     };
     fill($('camSel'), cams, curCam, tr('Caméra', 'Camera'));
     fill($('micSel'), mics, curMic, tr('Micro', 'Microphone'));
-    $('devBox').classList.toggle('hidden', cams.length + mics.length <= 2);
+    if (micro) $('camSel').classList.add('hidden');
+    $('devBox').classList.toggle('hidden', micro ? mics.length <= 1 : cams.length + mics.length <= 2);
   }
   $('camSel').onchange = async () => { camId = $('camSel').value; await reopen(); };
   $('micSel').onchange = async () => { micId = $('micSel').value; await reopen(); };
@@ -244,10 +263,10 @@
     if (pc) pc.close();
     pc = new RTCPeerConnection({ iceServers: await iceServers() });
     window._pc = pc;
-    pc.ontrack = (e) => { $('retour').srcObject = e.streams[0] || new MediaStream([e.track]); $('retour').play().catch(() => {}); };
+    pc.ontrack = (e) => { if (micro) return; $('retour').srcObject = e.streams[0] || new MediaStream([e.track]); $('retour').play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { setState(tr('En régie', 'In the control room'), 'ok'); status(tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
+      if (s === 'connected') { setState(tr('En régie', 'In the control room'), 'ok'); status(micro ? tr('Le micro est en régie : parlez normalement, le son va dans la console.', 'The microphone is connected: speak normally, the sound goes to the console.') : tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
       else if (s === 'failed') { status(tr('La connexion a échoué, nouvel essai…', 'Connection failed, retrying…'), true); setTimeout(() => joined && hello(true), 1500); }
       else if (s === 'disconnected') status(tr('Connexion instable…', 'Unstable connection…'), true);
     };
@@ -255,8 +274,8 @@
     const v = stream && stream.getVideoTracks()[0], a = stream && stream.getAudioTracks()[0];
     for (const t of pc.getTransceivers()) {
       const kind = t.receiver.track.kind;
-      if (kind === 'video') { t.direction = 'sendonly'; if (v) await t.sender.replaceTrack(v); }
-      if (kind === 'audio') { t.direction = camera ? 'inactive' : 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
+      if (kind === 'video') { t.direction = micro ? 'inactive' : 'sendonly'; if (v) await t.sender.replaceTrack(v); }
+      if (kind === 'audio') { t.direction = camera ? 'inactive' : micro ? 'sendonly' : 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
     }
     await pc.setLocalDescription(await pc.createAnswer());
     await new Promise((res) => {

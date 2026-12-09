@@ -48,6 +48,12 @@ QVector<SourceCategory> categories()
 	phone.deviceKey = "room";
 	list << phone;
 
+	SourceCategory micphone{"micphone", T("Micro sans fil (téléphone)"), T("Un téléphone devient un micro-cravate, par QR code")};
+	micphone.kind = SourceCategory::Guest;
+	micphone.sourceId = "studiospace_guest";
+	micphone.deviceKey = "room";
+	list << micphone;
+
 	SourceCategory srt{"srt", T("Encodeur SRT"), T("Appli Larix, boîtier ou logiciel qui envoie en SRT")};
 	srt.kind = SourceCategory::Network;
 	srt.sourceId = firstAvailable({"ffmpeg_source"});
@@ -309,9 +315,9 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 		obs_data_set_int(d, "mode_id", -1); // detects the camera's format by itself
 		obs_data_set_bool(d, "buffering", false);
 		obs_data_set_bool(d, "deactivate_when_not_showing", false);
-	} else if (c.key == "phone" || c.key == "guest") {
+	} else if (c.key == "phone" || c.key == "guest" || c.key == "micphone") {
 		obs_data_set_string(d, "room", value.toUtf8().constData());
-		obs_data_set_string(d, "mode", c.key == "phone" ? "camera" : "guest");
+		obs_data_set_string(d, "mode", c.key == "phone" ? "camera" : c.key == "micphone" ? "micro" : "guest");
 	} else if (!c.deviceKey.isEmpty()) {
 		bool isInt = false;
 		const long long n = value.toLongLong(&isInt);
