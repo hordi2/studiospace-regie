@@ -26,6 +26,8 @@
 #include "core/guests.h"
 #include "aidialogs.h"
 #include "facemarkdialog.h"
+#include "camerabar.h"
+#include "core/camcontrol.h"
 #include "core/autodirector.h"
 #include "core/transcriber.h"
 #include "core/moments.h"
@@ -183,6 +185,27 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		refreshTitles();
 	});
 	v->addLayout(m_center, 1);
+	m_cameraBar = new CameraBar(studio, this);
+	v->addWidget(m_cameraBar);
+	// Tests and captures: STUDIOSPACE_CAMERA=demo or blackmagic:host links the preview's camera.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERA") && studio->preview() >= 0) {
+		const QString spec = qEnvironmentVariable("STUDIOSPACE_CAMERA");
+		const int at = spec.indexOf(':');
+		camcontrol::setAddress(studio->shots()[studio->preview()].input,
+				       {at < 0 ? spec : spec.left(at), at < 0 ? QString() : spec.mid(at + 1)});
+		m_cameraBar->follow(studio->preview());
+		// STUDIOSPACE_CAMERA_ACTIONS=1: change a few settings and record, to check the commands.
+		if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERA_ACTIONS"))
+			QTimer::singleShot(4000, this, [studio] {
+				if (CameraLink *l = camcontrol::link(studio->shots()[studio->preview()].input)) {
+					l->set("iso", 1600);
+					l->set("wb", 4300);
+					l->set("irisStep", 1);
+					l->set("lut", true);
+					l->record(true);
+				}
+			});
+	}
 	v->addWidget(buildAudioPanel());
 	v->addWidget(buildControlBar());
 	outer->addWidget(mainW, 1);

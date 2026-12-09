@@ -99,6 +99,7 @@ private:
 	void rebuildGraphics();
 
 	Engine *m_engine;
+	class CameraBar *m_cameraBar = nullptr;
 	Studio *m_studio;
 	AudioMixer *m_mixer;
 	Broadcaster *m_broadcaster;
