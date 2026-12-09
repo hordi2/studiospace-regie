@@ -57,7 +57,7 @@ set(SOURCES
   src/ui/projection.cpp src/ui/projection.h src/ui/catalogue.cpp src/ui/catalogue.h
   src/ui/multiview.cpp src/ui/multiview.h
   src/ui/modesdialog.cpp src/ui/modesdialog.h
-  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/reperesdialog.h src/ui/reperesdialog.cpp src/ui/welcome.h src/ui/welcome.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/facemarkdialog.h src/ui/facemarkdialog.cpp src/ui/camerabar.h src/ui/camerabar.cpp src/core/camcontrol.h src/core/camcontrol.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
+  src/ui/settingsdialog.cpp src/ui/verticaldialog.h src/ui/verticaldialog.cpp src/ui/momentsdialog.h src/ui/momentsdialog.cpp src/ui/reperesdialog.h src/ui/reperesdialog.cpp src/ui/welcome.h src/ui/welcome.cpp src/ui/ptzdialog.h src/ui/ptzdialog.cpp src/ui/aidialogs.h src/ui/aidialogs.cpp src/ui/facemarkdialog.h src/ui/facemarkdialog.cpp src/core/facefind.h src/core/facefind.cpp src/ui/camerabar.h src/ui/camerabar.cpp src/core/camcontrol.h src/core/camcontrol.cpp src/ui/guestsdialog.h src/ui/guestsdialog.cpp src/ui/qr.h src/ui/qr.cpp third_party/qrcodegen/qrcodegen.cpp src/ui/settingsdialog.h
   src/ui/i18n.cpp src/ui/i18n.h
   src/ui/studiomontage.h src/ui/studiomontage.cpp src/ui/studiotimeline.cpp src/ui/colorwheel.h src/ui/colorwheel.cpp
   resources/resources.qrc)

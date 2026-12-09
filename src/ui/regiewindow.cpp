@@ -225,8 +225,12 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_VISAGES"))
 		QTimer::singleShot(2500, this, [this] {
 			auto *dlg = new FaceMarkDialog(m_studio, m_director, m_mixer, m_engine, this);
-			dlg->addMark(0.06, 0.30);
-			dlg->addMark(0.74, 0.40);
+			if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 3) { // automatic search
+				QTimer::singleShot(800, dlg, [dlg] { fprintf(stderr, "VISAGES TROUVES %d\n", dlg->findFaces()); });
+			} else {
+				dlg->addMark(0.06, 0.30);
+				dlg->addMark(0.74, 0.40);
+			}
 			dlg->show();
 			if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 2)
 				QTimer::singleShot(1500, this, [this, dlg] {

@@ -32,6 +32,8 @@ public:
 	// For captures and tests: pick the camera and place marks.
 	void setCamera(int shot);
 	void addMark(double cx, double cy, const QString &voice = QString());
+	// Finds the faces in the camera picture and marks the new ones. Returns how many were added.
+	int findFaces();
 	// Creates / updates the shots and the director's rules. Returns how many faces.
 	int apply();
 
@@ -61,6 +63,7 @@ class FacePicture : public QWidget {
 public:
 	explicit FacePicture(FaceMarkDialog *d);
 	void setFrame(const QImage &img);
+	const QImage &frame() const { return m_frame; }
 	QSize sizeHint() const override { return {720, 405}; }
 
 protected:

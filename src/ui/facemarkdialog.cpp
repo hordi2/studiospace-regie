@@ -1,4 +1,5 @@
 #include "facemarkdialog.h"
+#include "core/facefind.h"
 #include "i18n.h"
 #include "theme.h"
 #include "core/audiomixer.h"
@@ -194,6 +195,17 @@ QComboBox QAbstractItemView { background: %2; color: white; selection-background
 	auto *head = new QHBoxLayout;
 	head->addWidget(flbl(T("Repérer les <b>visages</b>"), "h1"));
 	head->addStretch();
+	auto *autoFind = new QPushButton(T("✦  Trouver les visages"));
+	autoFind->setObjectName("pill");
+	autoFind->setCursor(Qt::PointingHandCursor);
+	autoFind->setToolTip(T("Repère tout seul les visages de l'image : il reste à vérifier les micros."));
+	connect(autoFind, &QPushButton::clicked, this, [this, autoFind] {
+		const int n = findFaces();
+		autoFind->setText(n > 0 ? QString(T("✦  %1 visage(s) trouvé(s)")).arg(n) : T("✦  Aucun nouveau visage"));
+		QTimer::singleShot(2500, autoFind, [autoFind] { autoFind->setText(T("✦  Trouver les visages")); });
+	});
+	head->addWidget(autoFind);
+	head->addSpacing(12);
 	head->addWidget(flbl(T("CAMÉRA"), "eyebrow"));
 	m_camera = new QComboBox;
 	m_camera->setMinimumWidth(220);
@@ -309,6 +321,35 @@ void FaceMarkDialog::loadMarks()
 	}
 	rebuildList();
 	m_picture->update();
+}
+
+int FaceMarkDialog::findFaces()
+{
+	grabFrame();
+	const QVector<QRectF> found = facefind::faces(m_picture->frame());
+	int added = 0;
+	for (const QRectF &f : found) {
+		const QPointF c = f.center();
+		bool known = false;
+		for (const Mark &m : m_marks)
+			if (std::abs(m.cx - c.x()) < std::max(0.06, f.width()) && std::abs(m.cy - c.y()) < std::max(0.1, f.height()))
+				known = true;
+		if (known)
+			continue;
+		addMark(c.x(), c.y());
+		// Tightness from the face's size: about a quarter of the cut-out's width.
+		const double want = 0.25 / std::max(0.02, f.width());
+		const double steps[3] = {1.6, 2.0, 2.6};
+		double best = steps[0];
+		for (double z : steps)
+			if (std::abs(z - want) < std::abs(best - want))
+				best = z;
+		m_marks.last().zoom = best;
+		++added;
+	}
+	rebuildList();
+	m_picture->update();
+	return added;
 }
 
 void FaceMarkDialog::addMark(double cx, double cy, const QString &voice)
