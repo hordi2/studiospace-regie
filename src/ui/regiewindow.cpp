@@ -1,5 +1,6 @@
 #include "regiewindow.h"
 #include "core/camlook.h"
+#include "core/facetrack.h"
 #include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
@@ -236,7 +237,34 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_VISAGES"))
 		QTimer::singleShot(2500, this, [this] {
 			auto *dlg = new FaceMarkDialog(m_studio, m_director, m_mixer, m_engine, this);
-			if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 3) { // automatic search
+			if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 4) { // tracking test
+				QTimer::singleShot(800, this, [this, dlg] {
+					dlg->findFaces();
+					dlg->apply();
+					dlg->close();
+					if (!m_faceTrack)
+						m_faceTrack = new FaceTracker(m_studio, m_director, m_engine, this);
+					auto views = [this] {
+						QStringList l;
+						for (const Shot &s : m_studio->shots())
+							if (s.layout.zoom > 1.01)
+								l << QString("%1 %2,%3").arg(s.name).arg(s.layout.cx, 0, 'f', 3).arg(s.layout.cy, 0, 'f', 3);
+						return l.join(" | ");
+					};
+					fprintf(stderr, "SUIVI depart : %s\n", qPrintable(views()));
+					for (int i = 0; i < m_studio->shots().size(); ++i) {
+						const Shot &s = m_studio->shots()[i];
+						if (s.layout.zoom > 1.01)
+							m_studio->followView(i, s.layout.cx + 0.08, s.layout.cy - 0.05);
+					}
+					fprintf(stderr, "SUIVI decale : %s\n", qPrintable(views()));
+					for (int k = 1; k <= 8; ++k)
+						QTimer::singleShot(k * 500, this, [this, k, views] {
+							const int n = m_faceTrack->step();
+							fprintf(stderr, "SUIVI pas %d (%d bougent) : %s\n", k, n, qPrintable(views()));
+						});
+				});
+			} else if (qEnvironmentVariableIntValue("STUDIOSPACE_VISAGES") == 3) { // automatic search
 				QTimer::singleShot(800, dlg, [dlg] { fprintf(stderr, "VISAGES TROUVES %d\n", dlg->findFaces()); });
 			} else {
 				dlg->addMark(0.06, 0.30);
@@ -845,8 +873,23 @@ QWidget *RegieWindow::buildDirectorPanel()
 		FaceMarkDialog dlg(m_studio, m_director, m_mixer, m_engine, this);
 		dlg.exec();
 	});
+	if (!m_faceTrack)
+		m_faceTrack = new FaceTracker(m_studio, m_director, m_engine, this);
+	auto *follow = new QPushButton;
+	follow->setObjectName("wide");
+	follow->setCheckable(true);
+	follow->setCursor(Qt::PointingHandCursor);
+	follow->setToolTip(T("Les plans serrés des visages suivent la personne quand elle bouge, en douceur."));
+	auto showFollow = [follow](bool on) {
+		follow->setChecked(on);
+		follow->setText(on ? T("● Suivre les visages : oui") : T("Suivre les visages : non"));
+	};
+	showFollow(m_faceTrack->enabled());
+	connect(follow, &QPushButton::toggled, m_faceTrack, &FaceTracker::setEnabled);
+	connect(m_faceTrack, &FaceTracker::enabledChanged, follow, showFollow);
 	pv->addWidget(rules);
 	pv->addWidget(faces);
+	pv->addWidget(follow);
 	pv->addWidget(subs);
 	pv->addStretch();
 	return w;

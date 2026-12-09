@@ -115,6 +115,7 @@ private:
 	class Moments *m_moments;
 	class Transcriber *m_transcriber;
 	class AutoDirector *m_director;
+	class FaceTracker *m_faceTrack = nullptr;
 	bool m_subtitlesOnAir = true;
 	class QCheckBox *m_directorToggle = nullptr;
 	QLabel *m_directorInfo = nullptr;

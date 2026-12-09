@@ -495,6 +495,17 @@ void Studio::setView(int i, double zoom, double cx, double cy)
 	emit layoutChanged();
 }
 
+void Studio::followView(int i, double cx, double cy)
+{
+	if (i < 0 || i >= m_shots.size() || m_shots[i].layout.kind != "single")
+		return;
+	Shot &s = m_shots[i];
+	s.layout.cx = std::clamp(cx, 0.0, 1.0);
+	s.layout.cy = std::clamp(cy, 0.0, 1.0);
+	applyLayout(s, true);
+	emit layoutChanged();
+}
+
 double Studio::losslessZoom(int i) const
 {
 	if (i < 0 || i >= m_shots.size() || !m_shots[i].input)

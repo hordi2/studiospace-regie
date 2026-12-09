@@ -6594,5 +6594,1285 @@
  "Serré": {
   "en": "Tight",
   "es": "Cerrado"
+ },
+ "La caméra demande un identifiant : écrivez l'adresse sous la forme nom:motdepasse@adresse.": {
+  "en": "The camera asks for a login: write the address as name:password@address.",
+  "es": "La cámara pide un usuario: escriba la dirección como nombre:contraseña@dirección."
+ },
+ "Identifiant ou mot de passe refusé par la caméra.": {
+  "en": "Login or password refused by the camera.",
+  "es": "Usuario o contraseña rechazados por la cámara."
+ },
+ "La caméra répond %1 : activez le contrôle à distance (XC / Navigateur à distance) dans ses réglages réseau.": {
+  "en": "The camera answers %1: turn on remote control (XC / Remote browser) in its network settings.",
+  "es": "La cámara responde %1: active el control remoto (XC / Navegador remoto) en sus ajustes de red."
+ },
+ "Carte A": {
+  "en": "Card A",
+  "es": "Tarjeta A"
+ },
+ "Carte A pleine": {
+  "en": "Card A full",
+  "es": "Tarjeta A llena"
+ },
+ "Canon (mot de passe demandé)": {
+  "en": "Canon (password needed)",
+  "es": "Canon (pide contraseña)"
+ },
+ "Canon": {
+  "en": "Canon",
+  "es": "Canon"
+ },
+ "Studio, lumière LED (5600 K)": {
+  "en": "Studio, LED light (5600 K)",
+  "es": "Estudio, luz LED (5600 K)"
+ },
+ "Studio, lumière chaude (3200 K)": {
+  "en": "Studio, warm light (3200 K)",
+  "es": "Estudio, luz cálida (3200 K)"
+ },
+ "Église, salle mixte (4300 K)": {
+  "en": "Church, mixed room (4300 K)",
+  "es": "Iglesia, sala mixta (4300 K)"
+ },
+ "Extérieur plein soleil": {
+  "en": "Outdoors, full sun",
+  "es": "Exterior a pleno sol"
+ },
+ "Concert, peu de lumière": {
+  "en": "Concert, low light",
+  "es": "Concierto, poca luz"
+ },
+ "Anti-scintillement 50 Hz (172,8°)": {
+  "en": "Anti-flicker 50 Hz (172.8°)",
+  "es": "Antiparpadeo 50 Hz (172,8°)"
+ },
+ "Ce montage ne vient pas d'un enregistrement de la régie.": {
+  "en": "This edit does not come from a régie recording.",
+  "es": "Este montaje no viene de una grabación de la régie."
+ },
+ "Neutre (les caméras telles quelles)": {
+  "en": "Neutral (cameras as they are)",
+  "es": "Neutro (cámaras tal cual)"
+ },
+ "Culte chaleureux": {
+  "en": "Warm worship",
+  "es": "Culto cálido"
+ },
+ "Louange, concert (contrasté, vivant)": {
+  "en": "Praise, concert (contrasty, lively)",
+  "es": "Alabanza, concierto (contrastado, vivo)"
+ },
+ "Podcast doux (peau naturelle)": {
+  "en": "Soft podcast (natural skin)",
+  "es": "Podcast suave (piel natural)"
+ },
+ "Le ralenti reprend l'enregistrement : lancez l'enregistrement d'abord.": {
+  "en": "The slow motion replays the recording: start recording first.",
+  "es": "La cámara lenta usa la grabación: inicie la grabación primero."
+ },
+ "La mémoire du ralenti n'est pas prête.": {
+  "en": "The slow-motion memory is not ready.",
+  "es": "La memoria de la cámara lenta no está lista."
+ },
+ "Micro sans fil (téléphone)": {
+  "en": "Wireless mic (phone)",
+  "es": "Micro inalámbrico (teléfono)"
+ },
+ "Un téléphone devient un micro-cravate, par QR code": {
+  "en": "A phone becomes a lavalier mic, by QR code",
+  "es": "Un teléfono se convierte en micro de solapa, con código QR"
+ },
+ "Micro téléphone": {
+  "en": "Phone mic",
+  "es": "Micro teléfono"
+ },
+ "Préréglages ▾": {
+  "en": "Presets ▾",
+  "es": "Preajustes ▾"
+ },
+ "Réglages enregistrés : ISO, obturateur, balance, ND et LUT d'un clic, sur cette caméra ou sur toutes": {
+  "en": "Saved settings: ISO, shutter, balance, ND and LUT in one click, on this camera or all of them",
+  "es": "Ajustes guardados: ISO, obturador, balance, ND y LUT en un clic, en esta cámara o en todas"
+ },
+ "GAIN": {
+  "en": "GAIN",
+  "es": "GANANCIA"
+ },
+ "● Moniteur": {
+  "en": "● Monitor",
+  "es": "● Monitor"
+ },
+ "Choisir le look de cette caméra": {
+  "en": "Choose this camera's look",
+  "es": "Elegir el look de esta cámara"
+ },
+ "Look sur l'image : %1": {
+  "en": "Look on the picture: %1",
+  "es": "Look en la imagen: %1"
+ },
+ "Sur cette caméra": {
+  "en": "On this camera",
+  "es": "En esta cámara"
+ },
+ "Sur toutes les caméras": {
+  "en": "On all cameras",
+  "es": "En todas las cámaras"
+ },
+ "Enregistrer les réglages actuels…": {
+  "en": "Save the current settings…",
+  "es": "Guardar los ajustes actuales…"
+ },
+ "Préréglage caméra": {
+  "en": "Camera preset",
+  "es": "Preajuste de cámara"
+ },
+ "Nom du préréglage :": {
+  "en": "Preset name:",
+  "es": "Nombre del preajuste:"
+ },
+ "Mon réglage": {
+  "en": "My setting",
+  "es": "Mi ajuste"
+ },
+ "Supprimer un préréglage": {
+  "en": "Delete a preset",
+  "es": "Borrar un preajuste"
+ },
+ "Canon C70, C80, C400, C300 III, C500 II, XF605, CR-N : menu Réseau > protocole XC (mise à jour Canon si absent), câble Ethernet, adresse fixe. Avec un mot de passe : nom:motdepasse@192.168.1.50.": {
+  "en": "Canon C70, C80, C400, C300 III, C500 II, XF605, CR-N: Network menu > XC protocol (Canon update if missing), Ethernet cable, fixed address. With a password: name:password@192.168.1.50.",
+  "es": "Canon C70, C80, C400, C300 III, C500 II, XF605, CR-N: menú Red > protocolo XC (actualización Canon si falta), cable Ethernet, dirección fija. Con contraseña: nombre:contraseña@192.168.1.50."
+ },
+ "Chercher les caméras sur le réseau": {
+  "en": "Search the network for cameras",
+  "es": "Buscar cámaras en la red"
+ },
+ "Recherche… %1 %": {
+  "en": "Searching… %1 %",
+  "es": "Buscando… %1 %"
+ },
+ "Aucune caméra trouvée : vérifiez le câble réseau et l'accès réseau dans la caméra.": {
+  "en": "No camera found: check the network cable and network access in the camera.",
+  "es": "Ninguna cámara encontrada: revise el cable de red y el acceso de red en la cámara."
+ },
+ "%1 caméra(s) trouvée(s) : cliquez pour la relier.": {
+  "en": "%1 camera(s) found: click to link it.",
+  "es": "%1 cámara(s) encontrada(s): haga clic para conectarla."
+ },
+ "Relier": {
+  "en": "Link",
+  "es": "Conectar"
+ },
+ "LUT du moniteur de la caméra": {
+  "en": "Camera monitor LUT",
+  "es": "LUT del monitor de la cámara"
+ },
+ "LOOK SUR L'IMAGE (antenne et enregistrement)": {
+  "en": "LOOK ON THE PICTURE (on air and recording)",
+  "es": "LOOK EN LA IMAGEN (en antena y grabación)"
+ },
+ "Fichier .cube…": {
+  "en": ".cube file…",
+  "es": "Archivo .cube…"
+ },
+ "LUT (*.cube *.CUBE *.png)": {
+  "en": "LUT (*.cube *.CUBE *.png)",
+  "es": "LUT (*.cube *.CUBE *.png)"
+ },
+ "Mettre ce look sur toutes les caméras": {
+  "en": "Put this look on all cameras",
+  "es": "Poner este look en todas las cámaras"
+ },
+ "Couleur de toutes les caméras": {
+  "en": "Colour of all cameras",
+  "es": "Color de todas las cámaras"
+ },
+ "Régler cette caméra…": {
+  "en": "Adjust this camera…",
+  "es": "Ajustar esta cámara…"
+ },
+ "Chaque caméra garde son réglage, et l'ambiance commune passe par-dessus toutes. Tout s'applique tout de suite, à l'antenne aussi, et reste enregistré.": {
+  "en": "Each camera keeps its own setting, and the common ambiance goes over all of them. Everything applies at once, on air too, and stays saved.",
+  "es": "Cada cámara guarda su ajuste, y el ambiente común va por encima de todas. Todo se aplica al instante, también en antena, y queda guardado."
+ },
+ "Ambiance commune (toutes les caméras)": {
+  "en": "Common ambiance (all cameras)",
+  "es": "Ambiente común (todas las cámaras)"
+ },
+ "Enregistrer cette ambiance…": {
+  "en": "Save this ambiance…",
+  "es": "Guardar este ambiente…"
+ },
+ "Remettre à zéro": {
+  "en": "Reset",
+  "es": "Restablecer"
+ },
+ "Ambiance": {
+  "en": "Ambiance",
+  "es": "Ambiente"
+ },
+ "Nom (ex. Culte du dimanche, Concert jeunes)": {
+  "en": "Name (e.g. Sunday service, Youth concert)",
+  "es": "Nombre (ej. Culto del domingo, Concierto joven)"
+ },
+ "Accorder les caméras entre elles": {
+  "en": "Match the cameras together",
+  "es": "Igualar las cámaras entre sí"
+ },
+ "Les caméras cochées prennent la lumière et les couleurs de la caméra principale. Leur propre réglage de couleur repart de zéro.": {
+  "en": "The ticked cameras take the light and colours of the main camera. Their own colour setting starts from zero.",
+  "es": "Las cámaras marcadas toman la luz y los colores de la cámara principal. Su propio ajuste de color vuelve a cero."
+ },
+ "Caméra principale": {
+  "en": "Main camera",
+  "es": "Cámara principal"
+ },
+ "Égaliser avec la caméra principale": {
+  "en": "Match with the main camera",
+  "es": "Igualar con la cámara principal"
+ },
+ "Copier un réglage": {
+  "en": "Copy a setting",
+  "es": "Copiar un ajuste"
+ },
+ "Réglage de": {
+  "en": "Setting from",
+  "es": "Ajuste de"
+ },
+ "Copier vers les caméras cochées": {
+  "en": "Copy to the ticked cameras",
+  "es": "Copiar a las cámaras marcadas"
+ },
+ "Réglage de %1 copié.": {
+  "en": "%1's setting copied.",
+  "es": "Ajuste de %1 copiado."
+ },
+ "Choisir une ambiance…": {
+  "en": "Choose an ambiance…",
+  "es": "Elegir un ambiente…"
+ },
+ "★ %1": {
+  "en": "★ %1",
+  "es": "★ %1"
+ },
+ "%1 : écart de couleur %2 % → %3 %": {
+  "en": "%1: colour gap %2 % → %3 %",
+  "es": "%1: diferencia de color %2 % → %3 %"
+ },
+ "%1 : pas d'image pour l'instant.": {
+  "en": "%1: no picture yet.",
+  "es": "%1: todavía sin imagen."
+ },
+ "Coche au moins une autre caméra.": {
+  "en": "Tick at least one other camera.",
+  "es": "Marque al menos otra cámara."
+ },
+ "Enregistrer aussi chaque caméra séparément (montage multicam)": {
+  "en": "Also record each camera separately (multicam editing)",
+  "es": "Grabar también cada cámara por separado (montaje multicámara)"
+ },
+ "Un fichier par caméra, plus le journal des plans passés à l'antenne : le studio de montage refait le direct et vous pouvez changer d'angle après.": {
+  "en": "One file per camera, plus the log of shots that went on air: the editing studio rebuilds the live and you can change angles afterwards.",
+  "es": "Un archivo por cámara, más el registro de planos emitidos: el estudio de montaje rehace el directo y puede cambiar de ángulo después."
+ },
+ "✦  Trouver les visages": {
+  "en": "✦  Find the faces",
+  "es": "✦  Encontrar las caras"
+ },
+ "Repère tout seul les visages de l'image : il reste à vérifier les micros.": {
+  "en": "Finds the faces in the picture on its own: just check the mics.",
+  "es": "Encuentra solo las caras de la imagen: solo falta revisar los micros."
+ },
+ "✦  %1 visage(s) trouvé(s)": {
+  "en": "✦  %1 face(s) found",
+  "es": "✦  %1 cara(s) encontrada(s)"
+ },
+ "✦  Aucun nouveau visage": {
+  "en": "✦  No new face",
+  "es": "✦  Ninguna cara nueva"
+ },
+ "COULEUR": {
+  "en": "COLOUR",
+  "es": "COLOR"
+ },
+ "Régler la couleur et l'ambiance de toutes les caméras d'un coup, en direct (touche Y).": {
+  "en": "Adjust the colour and ambiance of all cameras at once, live (key Y).",
+  "es": "Ajustar el color y el ambiente de todas las cámaras a la vez, en directo (tecla Y)."
+ },
+ "⟲  Ralenti": {
+  "en": "⟲  Slow motion",
+  "es": "⟲  Cámara lenta"
+ },
+ "Réglages du ralenti : caméra, durée, vitesse.": {
+  "en": "Slow-motion settings: camera, length, speed.",
+  "es": "Ajustes de cámara lenta: cámara, duración, velocidad."
+ },
+ "Programme": {
+  "en": "Program",
+  "es": "Programa"
+ },
+ "Les caméras apparaissent pendant l'enregistrement": {
+  "en": "Cameras appear during recording",
+  "es": "Las cámaras aparecen durante la grabación"
+ },
+ "Durée rejouée": {
+  "en": "Replayed length",
+  "es": "Duración repetida"
+ },
+ "⟲  Retour au direct": {
+  "en": "⟲  Back to live",
+  "es": "⟲  Volver al directo"
+ },
+ "RALENTI": {
+  "en": "SLOW MO",
+  "es": "CÁMARA LENTA"
+ },
+ "⟲ Ralenti : %1 s à %2 %, retour automatique au plan.": {
+  "en": "⟲ Slow motion: %1 s at %2 %, automatic return to the shot.",
+  "es": "⟲ Cámara lenta: %1 s al %2 %, vuelta automática al plano."
+ },
+ "Monter le direct en cours": {
+  "en": "Edit the live in progress",
+  "es": "Montar el directo en curso"
+ },
+ "hors ligne": {
+  "en": "offline",
+  "es": "sin conexión"
+ },
+ "%1 · %2 · ISO %3 · %4 K": {
+  "en": "%1 · %2 · ISO %3 · %4 K",
+  "es": "%1 · %2 · ISO %3 · %4 K"
+ },
+ "Voix claire (conseillé)": {
+  "en": "Clear voice (recommended)",
+  "es": "Voz clara (recomendado)"
+ },
+ "Débruitage": {
+  "en": "Noise reduction",
+  "es": "Reducción de ruido"
+ },
+ "Graves": {
+  "en": "Bass",
+  "es": "Graves"
+ },
+ "Médiums": {
+  "en": "Mids",
+  "es": "Medios"
+ },
+ "Aigus": {
+  "en": "Treble",
+  "es": "Agudos"
+ },
+ "Couper les basses (vent, clim, table)": {
+  "en": "Cut the lows (wind, air conditioning, table)",
+  "es": "Cortar los graves (viento, aire acondicionado, mesa)"
+ },
+ "Timelines ▾": {
+  "en": "Timelines ▾",
+  "es": "Líneas de tiempo ▾"
+ },
+ "Pistes ▾": {
+  "en": "Tracks ▾",
+  "es": "Pistas ▾"
+ },
+ "Plusieurs timelines dans le projet (version longue, version 9:16, teaser…) et imbrication : un passage devient un seul clip.": {
+  "en": "Several timelines in the project (long version, 9:16 version, teaser…) and nesting: a passage becomes a single clip.",
+  "es": "Varias líneas de tiempo en el proyecto (versión larga, versión 9:16, teaser…) y anidado: un pasaje se vuelve un solo clip."
+ },
+ "Autant de pistes vidéo et son que tu veux.": {
+  "en": "As many video and sound tracks as you want.",
+  "es": "Tantas pistas de vídeo y sonido como quieras."
+ },
+ "Timeline": {
+  "en": "Timeline",
+  "es": "Línea de tiempo"
+ },
+ "Trim (T)": {
+  "en": "Trim (T)",
+  "es": "Recortar (T)"
+ },
+ "Magnétisme (N)": {
+  "en": "Snapping (N)",
+  "es": "Imán (N)"
+ },
+ "Les clips s'accrochent aux bords, aux repères, à la tête de lecture et aux marques In / Out.": {
+  "en": "Clips snap to edges, markers, the playhead and In / Out marks.",
+  "es": "Los clips se pegan a los bordes, marcadores, cabezal y marcas In / Out."
+ },
+ "Insérer (F9)": {
+  "en": "Insert (F9)",
+  "es": "Insertar (F9)"
+ },
+ "Écraser (F10)": {
+  "en": "Overwrite (F10)",
+  "es": "Sobrescribir (F10)"
+ },
+ "Montage 3 points : I et O marquent l'entrée et la sortie sur la timeline, puis le média choisi dans les médias se place là. Insérer pousse la suite.": {
+  "en": "3-point editing: I and O mark the in and out on the timeline, then the media chosen in the media goes there. Insert pushes the rest.",
+  "es": "Montaje de 3 puntos: I y O marcan la entrada y la salida en la línea de tiempo, y el medio elegido se coloca ahí. Insertar empuja el resto."
+ },
+ "Montage 3 points : le média choisi remplace ce qui est entre I et O (ou depuis la tête de lecture).": {
+  "en": "3-point editing: the chosen media replaces what is between I and O (or from the playhead).",
+  "es": "Montaje de 3 puntos: el medio elegido reemplaza lo que hay entre I y O (o desde el cabezal)."
+ },
+ "Sélectionne un clip son (pistes A) ou une vidéo.": {
+  "en": "Select a sound clip (A tracks) or a video.",
+  "es": "Selecciona un clip de sonido (pistas A) o un vídeo."
+ },
+ "◆ Clé de volume ici": {
+  "en": "◆ Volume key here",
+  "es": "◆ Clave de volumen aquí"
+ },
+ "◀": {
+  "en": "◀",
+  "es": "◀"
+ },
+ "▶": {
+  "en": "▶",
+  "es": "▶"
+ },
+ "Nettoyer la voix de ce clip": {
+  "en": "Clean the voice of this clip",
+  "es": "Limpiar la voz de este clip"
+ },
+ "Le débruitage baisse le souffle et le bruit de fond entre les phrases. Le compresseur égalise les voix fortes et faibles.": {
+  "en": "Noise reduction lowers hiss and background noise between sentences. The compressor evens out loud and soft voices.",
+  "es": "La reducción de ruido baja el soplo y el ruido de fondo entre frases. El compresor iguala voces fuertes y suaves."
+ },
+ "File d'attente": {
+  "en": "Queue",
+  "es": "Cola"
+ },
+ "Prépare plusieurs versions (16:9 YouTube, 9:16 Reels, une autre timeline…) puis lance-les d'un coup, par exemple la nuit.": {
+  "en": "Prepare several versions (16:9 YouTube, 9:16 Reels, another timeline…) then start them all at once, for example at night.",
+  "es": "Prepara varias versiones (16:9 YouTube, 9:16 Reels, otra línea de tiempo…) y lánzalas todas a la vez, por ejemplo de noche."
+ },
+ "＋ Ajouter cette version": {
+  "en": "＋ Add this version",
+  "es": "＋ Añadir esta versión"
+ },
+ "Lancer la file": {
+  "en": "Start the queue",
+  "es": "Lanzar la cola"
+ },
+ "Vider la file": {
+  "en": "Empty the queue",
+  "es": "Vaciar la cola"
+ },
+ "⟳ Actualiser le direct": {
+  "en": "⟳ Refresh the live",
+  "es": "⟳ Actualizar el directo"
+ },
+ "Ajoute au montage ce que la régie a enregistré depuis (caméras, repères, sous-titres), sans toucher au montage déjà fait.": {
+  "en": "Adds to the edit what the régie recorded since (cameras, markers, subtitles), without touching the edit already done.",
+  "es": "Añade al montaje lo que la régie grabó desde entonces (cámaras, marcadores, subtítulos), sin tocar el montaje ya hecho."
+ },
+ "Rien de nouveau dans l'enregistrement.": {
+  "en": "Nothing new in the recording.",
+  "es": "Nada nuevo en la grabación."
+ },
+ "+%1 s du direct ajoutées.": {
+  "en": "+%1 s of the live added.",
+  "es": "+%1 s del directo añadidos."
+ },
+ "Multicam": {
+  "en": "Multicam",
+  "es": "Multicámara"
+ },
+ "★ Moments": {
+  "en": "★ Moments",
+  "es": "★ Momentos"
+ },
+ "✦ IA": {
+  "en": "✦ AI",
+  "es": "✦ IA"
+ },
+ "Images clés": {
+  "en": "Keyframes",
+  "es": "Fotogramas clave"
+ },
+ "◆ Clé ici": {
+  "en": "◆ Key here",
+  "es": "◆ Clave aquí"
+ },
+ "◀ Précédente": {
+  "en": "◀ Previous",
+  "es": "◀ Anterior"
+ },
+ "Suivante ▶": {
+  "en": "Next ▶",
+  "es": "Siguiente ▶"
+ },
+ "Pose une image clé à la tête de lecture (Alt+K)": {
+  "en": "Set a keyframe at the playhead (Alt+K)",
+  "es": "Pon un fotograma clave en el cabezal (Alt+K)"
+ },
+ "Courbe vers la suivante": {
+  "en": "Curve to the next",
+  "es": "Curva hacia la siguiente"
+ },
+ "Incrustation (fond vert ou bleu)": {
+  "en": "Keying (green or blue screen)",
+  "es": "Incrustación (fondo verde o azul)"
+ },
+ "Rendre le fond transparent": {
+  "en": "Make the background transparent",
+  "es": "Hacer transparente el fondo"
+ },
+ "Pipette": {
+  "en": "Eyedropper",
+  "es": "Cuentagotas"
+ },
+ "Mets la personne filmée sur fond vert en V2 et le décor (photo, vidéo) en V1 : le décor apparaît derrière.": {
+  "en": "Put the filmed person on green screen in V2 and the set (photo, video) in V1: the set appears behind.",
+  "es": "Pon a la persona filmada en fondo verde en V2 y el decorado (foto, vídeo) en V1: el decorado aparece detrás."
+ },
+ "Stabilisation": {
+  "en": "Stabilisation",
+  "es": "Estabilización"
+ },
+ "Stabiliser ce plan (caméra à la main, téléphone)": {
+  "en": "Stabilise this shot (handheld camera, phone)",
+  "es": "Estabilizar este plano (cámara en mano, teléfono)"
+ },
+ "Analyser le tremblement": {
+  "en": "Analyse the shake",
+  "es": "Analizar el temblor"
+ },
+ "Calme de la caméra": {
+  "en": "Camera calm",
+  "es": "Calma de la cámara"
+ },
+ "Zoom pour cacher les bords": {
+  "en": "Zoom to hide the edges",
+  "es": "Zoom para ocultar los bordes"
+ },
+ "Scopes": {
+  "en": "Scopes",
+  "es": "Scopes"
+ },
+ "Forme d'onde": {
+  "en": "Waveform",
+  "es": "Forma de onda"
+ },
+ "Parade RVB": {
+  "en": "RGB parade",
+  "es": "Desfile RGB"
+ },
+ "Vecteurscope": {
+  "en": "Vectorscope",
+  "es": "Vectorscopio"
+ },
+ "Histogramme": {
+  "en": "Histogram",
+  "es": "Histograma"
+ },
+ "Sélection du qualificateur": {
+  "en": "Qualifier selection",
+  "es": "Selección del calificador"
+ },
+ "7 Courbes": {
+  "en": "7 Curves",
+  "es": "7 Curvas"
+ },
+ "8 Qualificateur": {
+  "en": "8 Qualifier",
+  "es": "8 Calificador"
+ },
+ "◀ Suivre": {
+  "en": "◀ Track",
+  "es": "◀ Seguir"
+ },
+ "Suivre ▶": {
+  "en": "Track ▶",
+  "es": "Seguir ▶"
+ },
+ "Effacer le suivi": {
+  "en": "Clear the tracking",
+  "es": "Borrar el seguimiento"
+ },
+ "La forme suit ce qu'elle entoure, de la tête de lecture vers le début du clip.": {
+  "en": "The shape follows what it surrounds, from the playhead back to the start of the clip.",
+  "es": "La forma sigue lo que rodea, del cabezal hacia el inicio del clip."
+ },
+ "La forme suit ce qu'elle entoure, de la tête de lecture jusqu'à la fin du clip.": {
+  "en": "The shape follows what it surrounds, from the playhead to the end of the clip.",
+  "es": "La forma sigue lo que rodea, del cabezal hasta el final del clip."
+ },
+ "Courbe en S": {
+  "en": "S curve",
+  "es": "Curva en S"
+ },
+ "Remettre droite": {
+  "en": "Straighten",
+  "es": "Enderezar"
+ },
+ "Clique pour poser un point, glisse-le ; double-clic pour l'enlever. Courbe en S = plus de contraste en gardant les détails.": {
+  "en": "Click to set a point, drag it; double-click to remove it. S curve = more contrast while keeping detail.",
+  "es": "Haz clic para poner un punto, arrástralo; doble clic para quitarlo. Curva en S = más contraste conservando el detalle."
+ },
+ "Isoler une couleur (peau, ciel, maillot…)": {
+  "en": "Isolate a colour (skin, sky, jersey…)",
+  "es": "Aislar un color (piel, cielo, camiseta…)"
+ },
+ "Pipette : clique la couleur dans l'image": {
+  "en": "Eyedropper: click the colour in the picture",
+  "es": "Cuentagotas: haz clic en el color de la imagen"
+ },
+ "Correction dans la sélection": {
+  "en": "Correction in the selection",
+  "es": "Corrección en la selección"
+ },
+ "Inverser (tout sauf cette couleur)": {
+  "en": "Invert (everything but this colour)",
+  "es": "Invertir (todo menos este color)"
+ },
+ "« Voir → Sélection du qualificateur » montre ce qui est pris en couleur, le reste en gris. Exemple : la peau, puis chaleur + un peu d'exposition.": {
+  "en": "\"View → Qualifier selection\" shows what is picked in colour, the rest in grey. Example: skin, then warmth + a little exposure.",
+  "es": "«Ver → Selección del calificador» muestra lo elegido en color, el resto en gris. Ejemplo: la piel, luego calidez + algo de exposición."
+ },
+ "Égaliser avec… (shot match)": {
+  "en": "Match with… (shot match)",
+  "es": "Igualar con… (shot match)"
+ },
+ "Le clip prend les couleurs et la lumière d'un autre plan : idéal quand deux caméras ne rendent pas pareil.": {
+  "en": "The clip takes the colours and light of another shot: ideal when two cameras do not render the same.",
+  "es": "El clip toma los colores y la luz de otro plano: ideal cuando dos cámaras no dan lo mismo."
+ },
+ "Mixeur": {
+  "en": "Mixer",
+  "es": "Mezclador"
+ },
+ "Une tranche par piste son. « Voix » fait baisser les pistes « Musique » quand quelqu'un parle.": {
+  "en": "One strip per sound track. \"Voice\" lowers the \"Music\" tracks when someone speaks.",
+  "es": "Un canal por pista de sonido. «Voz» baja las pistas «Música» cuando alguien habla."
+ },
+ "Master": {
+  "en": "Master",
+  "es": "Máster"
+ },
+ "Baisser la musique quand on parle": {
+  "en": "Lower the music when someone speaks",
+  "es": "Bajar la música cuando se habla"
+ },
+ "De combien": {
+  "en": "By how much",
+  "es": "Cuánto"
+ },
+ "−14 LUFS · YouTube, Spotify, Instagram": {
+  "en": "−14 LUFS · YouTube, Spotify, Instagram",
+  "es": "−14 LUFS · YouTube, Spotify, Instagram"
+ },
+ "−16 LUFS · Podcasts (Apple)": {
+  "en": "−16 LUFS · Podcasts (Apple)",
+  "es": "−16 LUFS · Pódcasts (Apple)"
+ },
+ "−23 LUFS · Télévision (EBU R128)": {
+  "en": "−23 LUFS · Television (EBU R128)",
+  "es": "−23 LUFS · Televisión (EBU R128)"
+ },
+ "Volume final": {
+  "en": "Final loudness",
+  "es": "Volumen final"
+ },
+ "Ajuster le film à ce volume à l'export": {
+  "en": "Adjust the film to this loudness on export",
+  "es": "Ajustar la película a este volumen al exportar"
+ },
+ "Mesurer le film": {
+  "en": "Measure the film",
+  "es": "Medir la película"
+ },
+ "Appliquer à l'écoute": {
+  "en": "Apply to monitoring",
+  "es": "Aplicar a la escucha"
+ },
+ "Le volume se mesure comme YouTube et Spotify (LUFS).": {
+  "en": "Loudness is measured like YouTube and Spotify (LUFS).",
+  "es": "El volumen se mide como YouTube y Spotify (LUFS)."
+ },
+ "Film : %1 LUFS. Gain du master : %2 dB, l'écoute est au volume final.": {
+  "en": "Film: %1 LUFS. Master gain: %2 dB, monitoring is at the final loudness.",
+  "es": "Película: %1 LUFS. Ganancia del máster: %2 dB, la escucha está al volumen final."
+ },
+ "Voix": {
+  "en": "Voice",
+  "es": "Voz"
+ },
+ "Musique": {
+  "en": "Music",
+  "es": "Música"
+ },
+ "Solo : écouter cette piste seule": {
+  "en": "Solo: listen to this track alone",
+  "es": "Solo: escuchar esta pista sola"
+ },
+ "Gauche · droite": {
+  "en": "Left · right",
+  "es": "Izquierda · derecha"
+ },
+ "Égaliseur, compresseur, débruitage ▾": {
+  "en": "Equaliser, compressor, noise reduction ▾",
+  "es": "Ecualizador, compresor, reducción de ruido ▾"
+ },
+ "coupé": {
+  "en": "muted",
+  "es": "silenciado"
+ },
+ "Égaliseur, compresseur, débruitage ● ▾": {
+  "en": "Equaliser, compressor, noise reduction ● ▾",
+  "es": "Ecualizador, compresor, reducción de ruido ● ▾"
+ },
+ "Mesure du volume du film…": {
+  "en": "Measuring the film's loudness…",
+  "es": "Midiendo el volumen de la película…"
+ },
+ "Le film n'a pas encore de son.": {
+  "en": "The film has no sound yet.",
+  "es": "La película aún no tiene sonido."
+ },
+ "Film : %1 LUFS, crête %2 dB. Pour %3 LUFS : %4 dB, fait tout seul à l'export si la case est cochée.": {
+  "en": "Film: %1 LUFS, peak %2 dB. For %3 LUFS: %4 dB, done automatically on export if the box is ticked.",
+  "es": "Película: %1 LUFS, pico %2 dB. Para %3 LUFS: %4 dB, hecho solo al exportar si la casilla está marcada."
+ },
+ "H.264 · lu partout": {
+  "en": "H.264 · plays everywhere",
+  "es": "H.264 · se lee en todas partes"
+ },
+ "H.265 · même image, fichier plus léger": {
+  "en": "H.265 · same picture, lighter file",
+  "es": "H.265 · misma imagen, archivo más ligero"
+ },
+ "ProRes 422 HQ · pour retoucher ailleurs": {
+  "en": "ProRes 422 HQ · for retouching elsewhere",
+  "es": "ProRes 422 HQ · para retocar en otro programa"
+ },
+ "Fichier": {
+  "en": "File",
+  "es": "Archivo"
+ },
+ "Utiliser la carte graphique (plus rapide)": {
+  "en": "Use the graphics card (faster)",
+  "es": "Usar la tarjeta gráfica (más rápido)"
+ },
+ "Chapitres YouTube": {
+  "en": "YouTube chapters",
+  "es": "Capítulos de YouTube"
+ },
+ "Faits avec les repères « chapitre » (posés en direct ou sur la timeline). Ils sont aussi écrits dans le fichier.": {
+  "en": "Made from the \"chapter\" markers (set live or on the timeline). They are also written into the file.",
+  "es": "Hechos con los marcadores «capítulo» (puestos en directo o en la línea de tiempo). También se escriben en el archivo."
+ },
+ "Copier pour la description YouTube": {
+  "en": "Copy for the YouTube description",
+  "es": "Copiar para la descripción de YouTube"
+ },
+ "Chapitres copiés : colle-les dans la description de la vidéo.": {
+  "en": "Chapters copied: paste them into the video description.",
+  "es": "Capítulos copiados: pégalos en la descripción del vídeo."
+ },
+ "Analyse du tremblement…": {
+  "en": "Analysing the shake…",
+  "es": "Analizando el temblor…"
+ },
+ "Plan stabilisé.": {
+  "en": "Shot stabilised.",
+  "es": "Plano estabilizado."
+ },
+ "Pose d'abord une forme (ellipse ou rectangle) autour de ce qu'il faut suivre.": {
+  "en": "First draw a shape (ellipse or rectangle) around what to track.",
+  "es": "Primero dibuja una forma (elipse o rectángulo) alrededor de lo que hay que seguir."
+ },
+ "Suivi de la forme…": {
+  "en": "Tracking the shape…",
+  "es": "Siguiendo la forma…"
+ },
+ "Suivi fait : %1 positions.": {
+  "en": "Tracking done: %1 positions.",
+  "es": "Seguimiento hecho: %1 posiciones."
+ },
+ "Couleurs égalisées sur le plan choisi.": {
+  "en": "Colours matched on the chosen shot.",
+  "es": "Colores igualados con el plano elegido."
+ },
+ "Timeline « %1 »": {
+  "en": "Timeline \"%1\"",
+  "es": "Línea de tiempo «%1»"
+ },
+ "Nouvelle timeline vide": {
+  "en": "New empty timeline",
+  "es": "Nueva línea de tiempo vacía"
+ },
+ "Dupliquer cette timeline": {
+  "en": "Duplicate this timeline",
+  "es": "Duplicar esta línea de tiempo"
+ },
+ "Renommer cette timeline…": {
+  "en": "Rename this timeline…",
+  "es": "Renombrar esta línea de tiempo…"
+ },
+ "Supprimer une autre timeline…": {
+  "en": "Delete another timeline…",
+  "es": "Borrar otra línea de tiempo…"
+ },
+ "Imbriquer le passage In → Out (Alt+N)": {
+  "en": "Nest the In → Out passage (Alt+N)",
+  "es": "Anidar el pasaje In → Out (Alt+N)"
+ },
+ "Imbriquer le clip sélectionné (Alt+N)": {
+  "en": "Nest the selected clip (Alt+N)",
+  "es": "Anidar el clip seleccionado (Alt+N)"
+ },
+ "Mettre une timeline ici (à la tête de lecture, V1)": {
+  "en": "Put a timeline here (at the playhead, V1)",
+  "es": "Poner una línea de tiempo aquí (en el cabezal, V1)"
+ },
+ "Ouvrir la timeline imbriquée « %1 » (double-clic)": {
+  "en": "Open the nested timeline \"%1\" (double-click)",
+  "es": "Abrir la línea de tiempo anidada «%1» (doble clic)"
+ },
+ "%1 (copie)": {
+  "en": "%1 (copy)",
+  "es": "%1 (copia)"
+ },
+ "Timeline %1": {
+  "en": "Timeline %1",
+  "es": "Línea de tiempo %1"
+ },
+ "Nouvelle timeline": {
+  "en": "New timeline",
+  "es": "Nueva línea de tiempo"
+ },
+ "Supprimer une timeline": {
+  "en": "Delete a timeline",
+  "es": "Borrar una línea de tiempo"
+ },
+ "Cette timeline est imbriquée dans une autre : retire d'abord ce clip.": {
+  "en": "This timeline is nested in another: remove that clip first.",
+  "es": "Esta línea de tiempo está anidada en otra: quita primero ese clip."
+ },
+ "Imbriqué %1": {
+  "en": "Nested %1",
+  "es": "Anidado %1"
+ },
+ "Passage imbriqué : double-clique le clip pour l'ouvrir.": {
+  "en": "Nested passage: double-click the clip to open it.",
+  "es": "Pasaje anidado: haz doble clic en el clip para abrirlo."
+ },
+ "Ajouter une piste vidéo (V%1)": {
+  "en": "Add a video track (V%1)",
+  "es": "Añadir una pista de vídeo (V%1)"
+ },
+ "Ajouter une piste son (A%1)": {
+  "en": "Add a sound track (A%1)",
+  "es": "Añadir una pista de sonido (A%1)"
+ },
+ "Retirer la piste V%1 si elle est vide": {
+  "en": "Remove track V%1 if empty",
+  "es": "Quitar la pista V%1 si está vacía"
+ },
+ "Retirer la piste A%1 si elle est vide": {
+  "en": "Remove track A%1 if empty",
+  "es": "Quitar la pista A%1 si está vacía"
+ },
+ "Cette piste n'est pas vide.": {
+  "en": "This track is not empty.",
+  "es": "Esta pista no está vacía."
+ },
+ "Couleur du fond : <b style='color:%1'>■</b> %1. Monte la tolérance si des bouts de fond restent, baisse-la si la personne s'efface.": {
+  "en": "Background colour: <b style='color:%1'>■</b> %1. Raise the tolerance if bits of background remain, lower it if the person fades.",
+  "es": "Color del fondo: <b style='color:%1'>■</b> %1. Sube la tolerancia si quedan trozos de fondo, bájala si la persona se borra."
+ },
+ "Pas encore analysé.": {
+  "en": "Not analysed yet.",
+  "es": "Aún sin analizar."
+ },
+ "Analysé : %1 images mesurées.": {
+  "en": "Analysed: %1 frames measured.",
+  "es": "Analizado: %1 imágenes medidas."
+ },
+ "Pas encore d'image clé. Place la tête de lecture, règle l'image, puis « ◆ Clé ici ». Chaque nouvelle clé crée un mouvement depuis la précédente.": {
+  "en": "No keyframe yet. Place the playhead, adjust the picture, then \"◆ Key here\". Each new key creates a movement from the previous one.",
+  "es": "Aún no hay fotograma clave. Coloca el cabezal, ajusta la imagen y luego «◆ Clave aquí». Cada nueva clave crea un movimiento desde la anterior."
+ },
+ "%1 images clés. Place la tête de lecture sur le clip pour les modifier.": {
+  "en": "%1 keyframes. Place the playhead on the clip to edit them.",
+  "es": "%1 fotogramas clave. Coloca el cabezal en el clip para modificarlos."
+ },
+ "◆ Sur la clé %1 / %2 : les réglages ci-dessus la modifient.": {
+  "en": "◆ On key %1 / %2: the settings above change it.",
+  "es": "◆ En la clave %1 / %2: los ajustes de arriba la modifican."
+ },
+ "%1 images clés. Entre deux clés : changer un réglage ajoute une clé ici.": {
+  "en": "%1 keyframes. Between two keys: changing a setting adds a key here.",
+  "es": "%1 fotogramas clave. Entre dos claves: cambiar un ajuste añade una clave aquí."
+ },
+ "Pas de suivi : la forme reste en place.": {
+  "en": "No tracking: the shape stays in place.",
+  "es": "Sin seguimiento: la forma se queda en su sitio."
+ },
+ "Suivi : %1 positions, de %2 à %3 s du clip.": {
+  "en": "Tracking: %1 positions, from %2 to %3 s of the clip.",
+  "es": "Seguimiento: %1 posiciones, de %2 a %3 s del clip."
+ },
+ "Clés de volume : baisse la musique sous une voix, monte-la à la fin. Place la tête de lecture, règle le volume, puis « ◆ ».": {
+  "en": "Volume keys: lower the music under a voice, raise it at the end. Place the playhead, set the volume, then \"◆\".",
+  "es": "Claves de volumen: baja la música bajo una voz, súbela al final. Coloca el cabezal, ajusta el volumen y luego «◆»."
+ },
+ "%1 clés de volume. Le curseur règle le volume à la tête de lecture.": {
+  "en": "%1 volume keys. The slider sets the volume at the playhead.",
+  "es": "%1 claves de volumen. El cursor ajusta el volumen en el cabezal."
+ },
+ "Pas encore de repère « chapitre ». Pose-en avec Repères ▾ sur la timeline.": {
+  "en": "No \"chapter\" marker yet. Add some with Markers ▾ on the timeline.",
+  "es": "Aún no hay marcador «capítulo». Ponlos con Marcadores ▾ en la línea de tiempo."
+ },
+ "YouTube demande au moins 3 chapitres espacés de 10 s ou plus (il y en a %1).": {
+  "en": "YouTube needs at least 3 chapters 10 s or more apart (there are %1).",
+  "es": "YouTube pide al menos 3 capítulos separados 10 s o más (hay %1)."
+ },
+ "Version %1 sur %2 · ": {
+  "en": "Version %1 of %2 · ",
+  "es": "Versión %1 de %2 · "
+ },
+ "%1 (%2 s, %3, %4)": {
+  "en": "%1 (%2 s, %3, %4)",
+  "es": "%1 (%2 s, %3, %4)"
+ },
+ "son tel quel": {
+  "en": "sound as is",
+  "es": "sonido tal cual"
+ },
+ "Terminé :": {
+  "en": "Done:",
+  "es": "Terminado:"
+ },
+ "0 · Programme": {
+  "en": "0 · Program",
+  "es": "0 · Programa"
+ },
+ "Ce montage n'est pas un direct enregistré caméra par caméra.": {
+  "en": "This edit is not a live recorded camera by camera.",
+  "es": "Este montaje no es un directo grabado cámara por cámara."
+ },
+ "Pas d'image ici": {
+  "en": "No picture here",
+  "es": "Sin imagen aquí"
+ },
+ "Direct enregistré avec %1 caméras. À l'antenne ici : %2.": {
+  "en": "Live recorded with %1 cameras. On air here: %2.",
+  "es": "Directo grabado con %1 cámaras. En antena aquí: %2."
+ },
+ "le programme": {
+  "en": "the program",
+  "es": "el programa"
+ },
+ "aucun plan": {
+  "en": "no shot",
+  "es": "ningún plano"
+ },
+ "Cette caméra n'a pas d'image à ce moment-là.": {
+  "en": "This camera has no picture at that moment.",
+  "es": "Esta cámara no tiene imagen en ese momento."
+ },
+ "Choisis d'abord un média dans « Médias ».": {
+  "en": "First choose a media in \"Media\".",
+  "es": "Primero elige un medio en «Medios»."
+ },
+ "En vertical 9:16 (Reels, TikTok, Shorts)": {
+  "en": "Vertical 9:16 (Reels, TikTok, Shorts)",
+  "es": "En vertical 9:16 (Reels, TikTok, Shorts)"
+ },
+ "Ouvrir la séquence": {
+  "en": "Open the sequence",
+  "es": "Abrir la secuencia"
+ },
+ "Tout créer": {
+  "en": "Create all",
+  "es": "Crear todo"
+ },
+ "%1 séquences enregistrées à côté du montage.": {
+  "en": "%1 sequences saved next to the edit.",
+  "es": "%1 secuencias guardadas junto al montaje."
+ },
+ "Version 9:16": {
+  "en": "9:16 version",
+  "es": "Versión 9:16"
+ },
+ "Débat Grace et Nadia": {
+  "en": "Grace and Nadia debate",
+  "es": "Debate Grace y Nadia"
+ },
+ "Accueil et louange": {
+  "en": "Welcome and praise",
+  "es": "Bienvenida y alabanza"
+ },
+ "Le message": {
+  "en": "The message",
+  "es": "El mensaje"
+ },
+ "Prière et annonces": {
+  "en": "Prayer and announcements",
+  "es": "Oración y anuncios"
+ },
+ "Ce qui est dit": {
+  "en": "What is said",
+  "es": "Lo que se dice"
+ },
+ "Transcrire le son (sur cet ordinateur)": {
+  "en": "Transcribe the sound (on this computer)",
+  "es": "Transcribir el sonido (en este ordenador)"
+ },
+ "Importer un .srt comme texte": {
+  "en": "Import a .srt as text",
+  "es": "Importar un .srt como texto"
+ },
+ "Texte du film": {
+  "en": "Text of the film",
+  "es": "Texto de la película"
+ },
+ "Couper les silences": {
+  "en": "Cut the silences",
+  "es": "Cortar los silencios"
+ },
+ "Plus fort que ce niveau, c'est de la parole. Monte-le si la salle est bruyante.": {
+  "en": "Louder than this level is speech. Raise it if the room is noisy.",
+  "es": "Más fuerte que este nivel es habla. Súbelo si la sala es ruidosa."
+ },
+ "Seuil": {
+  "en": "Threshold",
+  "es": "Umbral"
+ },
+ "plus de %1 s": {
+  "en": "more than %1 s",
+  "es": "más de %1 s"
+ },
+ "Pauses": {
+  "en": "Pauses",
+  "es": "Pausas"
+ },
+ "Aussi les « euh », « hum »": {
+  "en": "Also the \"uh\", \"um\"",
+  "es": "También los «eh», «mm»"
+ },
+ "Trouver": {
+  "en": "Find",
+  "es": "Buscar"
+ },
+ "Tout couper": {
+  "en": "Cut all",
+  "es": "Cortar todo"
+ },
+ "Rien n'est coupé avant que tu aies vu la liste.": {
+  "en": "Nothing is cut before you have seen the list.",
+  "es": "No se corta nada antes de que hayas visto la lista."
+ },
+ "silences": {
+  "en": "silences",
+  "es": "silencios"
+ },
+ "Monter par le texte": {
+  "en": "Edit by text",
+  "es": "Montar por el texto"
+ },
+ "Le film devient un texte : efface des mots, le film se coupe au même endroit.": {
+  "en": "The film becomes a text: delete words, the film is cut at the same place.",
+  "es": "La película se vuelve un texto: borra palabras y la película se corta en el mismo sitio."
+ },
+ "Ouvrir le texte du film": {
+  "en": "Open the film's text",
+  "es": "Abrir el texto de la película"
+ },
+ "Sous-titres animés": {
+  "en": "Animated subtitles",
+  "es": "Subtítulos animados"
+ },
+ "Créer les sous-titres mot par mot": {
+  "en": "Create word-by-word subtitles",
+  "es": "Crear los subtítulos palabra por palabra"
+ },
+ "Un mot dit, un repère, un titre… (Ctrl+F)": {
+  "en": "A spoken word, a marker, a title… (Ctrl+F)",
+  "es": "Una palabra dicha, un marcador, un título… (Ctrl+F)"
+ },
+ "Angle auto (multicam)": {
+  "en": "Auto angle (multicam)",
+  "es": "Ángulo automático (multicámara)"
+ },
+ "Calme (culte, conférence)": {
+  "en": "Calm (service, conference)",
+  "es": "Tranquilo (culto, conferencia)"
+ },
+ "Vif (débat, podcast)": {
+  "en": "Lively (debate, podcast)",
+  "es": "Vivo (debate, pódcast)"
+ },
+ "Rythme": {
+  "en": "Pace",
+  "es": "Ritmo"
+ },
+ "Plan large": {
+  "en": "Wide shot",
+  "es": "Plano general"
+ },
+ "Seulement entre l'entrée et la sortie (I / O)": {
+  "en": "Only between in and out (I / O)",
+  "es": "Solo entre la entrada y la salida (I / O)"
+ },
+ "Choisir les angles tout seul": {
+  "en": "Choose the angles automatically",
+  "es": "Elegir los ángulos solo"
+ },
+ "Le micro le plus fort donne la caméra ; quand personne ne parle, le plan large.": {
+  "en": "The loudest mic gives the camera; when nobody speaks, the wide shot.",
+  "es": "El micro más fuerte da la cámara; cuando nadie habla, el plano general."
+ },
+ "Version 9:16 (Reels, TikTok, Shorts)": {
+  "en": "9:16 version (Reels, TikTok, Shorts)",
+  "es": "Versión 9:16 (Reels, TikTok, Shorts)"
+ },
+ "Le film entier en vertical : le cadre suit la personne qui parle, sous-titres pop.": {
+  "en": "The whole film in vertical: the frame follows the person speaking, pop subtitles.",
+  "es": "Toda la película en vertical: el encuadre sigue a quien habla, subtítulos pop."
+ },
+ "Créer la version 9:16": {
+  "en": "Create the 9:16 version",
+  "es": "Crear la versión 9:16"
+ },
+ "Pas encore de texte. Transcris le son : tout reste sur cet ordinateur.": {
+  "en": "No text yet. Transcribe the sound: everything stays on this computer.",
+  "es": "Aún no hay texto. Transcribe el sonido: todo se queda en este ordenador."
+ },
+ "Pas encore de texte. Les sous-titres du direct (.srt) ou un .srt importé servent de texte.": {
+  "en": "No text yet. The live subtitles (.srt) or an imported .srt serve as text.",
+  "es": "Aún no hay texto. Los subtítulos del directo (.srt) o un .srt importado sirven de texto."
+ },
+ "%1 mots dans le film, dont %2 « euh ».": {
+  "en": "%1 words in the film, including %2 \"uh\".",
+  "es": "%1 palabras en la película, de ellas %2 «eh»."
+ },
+ "Trouvé tout seul": {
+  "en": "Found automatically",
+  "es": "Encontrado solo"
+ },
+ "Transcrire le son": {
+  "en": "Transcribe the sound",
+  "es": "Transcribir el sonido"
+ },
+ "Le modèle de reconnaissance se télécharge une fois (environ %1 Mo), puis tout se fait sur cet ordinateur. Relance quand il est prêt.": {
+  "en": "The recognition model downloads once (about %1 MB), then everything happens on this computer. Run again when it is ready.",
+  "es": "El modelo de reconocimiento se descarga una vez (unos %1 MB) y luego todo se hace en este ordenador. Vuelve a lanzar cuando esté listo."
+ },
+ "Transcription du son…": {
+  "en": "Transcribing the sound…",
+  "es": "Transcribiendo el sonido…"
+ },
+ "Recherche des silences…": {
+  "en": "Looking for silences…",
+  "es": "Buscando silencios…"
+ },
+ "« euh »": {
+  "en": "\"uh\"",
+  "es": "«eh»"
+ },
+ "silence": {
+  "en": "silence",
+  "es": "silencio"
+ },
+ "Aucun silence trop long : le rythme est bon.": {
+  "en": "No silence too long: the pace is good.",
+  "es": "Ningún silencio demasiado largo: el ritmo es bueno."
+ },
+ "%1 silences et %2 « euh » : le film perd %3 (%4 → %5). Clique une ligne pour l'écouter.": {
+  "en": "%1 silences and %2 \"uh\": the film loses %3 (%4 → %5). Click a line to listen to it.",
+  "es": "%1 silencios y %2 «eh»: la película pierde %3 (%4 → %5). Haz clic en una línea para escucharla."
+ },
+ "%1 coupés : %2 en moins (%3 → %4). Ctrl+Z pour revenir.": {
+  "en": "%1 cut: %2 less (%3 → %4). Ctrl+Z to go back.",
+  "es": "%1 cortados: %2 menos (%3 → %4). Ctrl+Z para volver."
+ },
+ "Le texte du film": {
+  "en": "The film's text",
+  "es": "El texto de la película"
+ },
+ "Trouver dans le texte…": {
+  "en": "Find in the text…",
+  "es": "Buscar en el texto…"
+ },
+ "Couper les mots choisis (Suppr)": {
+  "en": "Cut the chosen words (Del)",
+  "es": "Cortar las palabras elegidas (Supr)"
+ },
+ "Couper tous les « euh »": {
+  "en": "Cut all the \"uh\"",
+  "es": "Cortar todos los «eh»"
+ },
+ "▶ Écouter d'ici": {
+  "en": "▶ Listen from here",
+  "es": "▶ Escuchar desde aquí"
+ },
+ "Mots": {
+  "en": "Words",
+  "es": "Palabras"
+ },
+ "Le film n'a pas encore de texte. Transcris le son ou importe un .srt (onglet ✦ IA).": {
+  "en": "The film has no text yet. Transcribe the sound or import a .srt (✦ AI tab).",
+  "es": "La película aún no tiene texto. Transcribe el sonido o importa un .srt (pestaña ✦ IA)."
+ },
+ "%1 mots · %2. Choisis des mots à la souris puis Suppr : le film se coupe là. Clique un mot pour y aller.": {
+  "en": "%1 words · %2. Choose words with the mouse then Del: the film is cut there. Click a word to go to it.",
+  "es": "%1 palabras · %2. Elige palabras con el ratón y luego Supr: la película se corta ahí. Haz clic en una palabra para ir a ella."
+ },
+ "Il faut d'abord le texte du film (transcription ou .srt).": {
+  "en": "The film's text is needed first (transcription or .srt).",
+  "es": "Primero hace falta el texto de la película (transcripción o .srt)."
+ },
+ "%1 sous-titres créés, animés mot par mot (%2).": {
+  "en": "%1 subtitles created, animated word by word (%2).",
+  "es": "%1 subtítulos creados, animados palabra por palabra (%2)."
+ },
+ "Rien trouvé.": {
+  "en": "Nothing found.",
+  "es": "No se encontró nada."
+ },
+ "Écoute des micros et choix des angles…": {
+  "en": "Listening to the mics and choosing the angles…",
+  "es": "Escuchando los micros y eligiendo los ángulos…"
+ },
+ "%1 changements de plan, choisis %2. %3. Tout se retouche à la main, Ctrl+Z pour revenir.": {
+  "en": "%1 shot changes, chosen %2. %3. Everything can be retouched by hand, Ctrl+Z to go back.",
+  "es": "%1 cambios de plano, elegidos %2. %3. Todo se retoca a mano, Ctrl+Z para volver."
+ },
+ "d'après les micros des caméras": {
+  "en": "from the cameras' mics",
+  "es": "según los micros de las cámaras"
+ },
+ "d'après qui bouge à l'image (les micros entendent tous la même chose)": {
+  "en": "from who moves in the picture (the mics all hear the same thing)",
+  "es": "según quién se mueve en la imagen (los micros oyen todos lo mismo)"
+ },
+ "Recadrage 9:16 : on suit la personne…": {
+  "en": "9:16 reframing: following the person…",
+  "es": "Reencuadre 9:16: seguimos a la persona…"
+ },
+ "Version 9:16 enregistrée à côté du projet : « %1 ». Elle s'ouvre comme un projet normal.": {
+  "en": "9:16 version saved next to the project: \"%1\". It opens like a normal project.",
+  "es": "Versión 9:16 guardada junto al proyecto: «%1». Se abre como un proyecto normal."
+ },
+ "La version 9:16 est prête. L'ouvrir maintenant ?": {
+  "en": "The 9:16 version is ready. Open it now?",
+  "es": "La versión 9:16 está lista. ¿Abrirla ahora?"
+ },
+ "Les plans serrés des visages suivent la personne quand elle bouge, en douceur.": {
+  "en": "The faces' tight shots follow the person when they move, gently.",
+  "es": "Los planos cerrados de las caras siguen a la persona cuando se mueve, con suavidad."
+ },
+ "● Suivre les visages : oui": {
+  "en": "● Follow the faces: on",
+  "es": "● Seguir las caras: sí"
+ },
+ "Suivre les visages : non": {
+  "en": "Follow the faces: off",
+  "es": "Seguir las caras: no"
  }
 }
