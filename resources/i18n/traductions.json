@@ -7994,5 +7994,77 @@
  "Un plan découpé dans une caméra fixe suit la personne choisie (prédicateur, chanteur) sur la scène.": {
   "en": "A shot cropped from a fixed camera follows the chosen person (preacher, singer) on stage.",
   "es": "Un plano recortado de una cámara fija sigue a la persona elegida (predicador, cantante) en el escenario."
+ },
+ "Synchro au clap": {
+  "en": "Clap sync",
+  "es": "Sincronía con palmada"
+ },
+ "Synchro <b>au clap</b>": {
+  "en": "Clap <b>sync</b>",
+  "es": "Sincronía <b>con palmada</b>"
+ },
+ "CAMÉRA DE RÉFÉRENCE": {
+  "en": "REFERENCE CAMERA",
+  "es": "CÁMARA DE REFERENCIA"
+ },
+ "MICROS À CALER": {
+  "en": "MICROPHONES TO ALIGN",
+  "es": "MICRÓFONOS A AJUSTAR"
+ },
+ "Aucun micro dans la console.": {
+  "en": "No microphone in the console.",
+  "es": "Ningún micrófono en la consola."
+ },
+ "Écouter 5 s": {
+  "en": "Listen 5 s",
+  "es": "Escuchar 5 s"
+ },
+ "Appliquer les décalages": {
+  "en": "Apply the delays",
+  "es": "Aplicar los desfases"
+ },
+ "Décalages appliqués ✓": {
+  "en": "Delays applied ✓",
+  "es": "Desfases aplicados ✓"
+ },
+ "Clap ! … %1 s": {
+  "en": "Clap! … %1 s",
+  "es": "¡Palmada! … %1 s"
+ },
+ "Recommencer": {
+  "en": "Start again",
+  "es": "Volver a empezar"
+ },
+ "Clap vu sur l'image": {
+  "en": "Clap seen in the picture",
+  "es": "Palmada vista en la imagen"
+ },
+ "Clap entendu": {
+  "en": "Clap heard",
+  "es": "Palmada oída"
+ },
+ "Pas de clap entendu : recommencez plus fort, près des micros.": {
+  "en": "No clap heard: try again louder, near the microphones.",
+  "es": "No se oyó la palmada: repita más fuerte, cerca de los micrófonos."
+ },
+ "%1 ms (avant : %2 ms)": {
+  "en": "%1 ms (before: %2 ms)",
+  "es": "%1 ms (antes: %2 ms)"
+ },
+ "pas entendu": {
+  "en": "not heard",
+  "es": "no oído"
+ },
+ "La caméra n'a pas de son : le clap est lu sur l'image, à une image près.": {
+  "en": "The camera has no sound: the clap is read from the picture, to within one frame.",
+  "es": "La cámara no tiene sonido: la palmada se lee en la imagen, con precisión de un fotograma."
+ },
+ "👏 Synchro au clap": {
+  "en": "👏 Clap sync",
+  "es": "👏 Sincronía con palmada"
+ },
+ "Un clap devant la caméra cale le décalage de chaque micro sur l'image.": {
+  "en": "One clap in front of the camera aligns each microphone's delay with the picture.",
+  "es": "Una palmada frente a la cámara ajusta el desfase de cada micrófono a la imagen."
  }
 }

@@ -3,6 +3,7 @@
 #include "core/facetrack.h"
 #include "core/subjecttrack.h"
 #include "subjectdialog.h"
+#include "clapsyncdialog.h"
 #include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
@@ -1302,6 +1303,11 @@ void RegieWindow::openViewEditor(int shot)
 void RegieWindow::openAudioConsole()
 {
 	AudioConsole dlg(m_mixer, this);
+	connect(&dlg, &AudioConsole::clapWanted, this, [this, &dlg] {
+		ClapSyncDialog clap(m_studio, m_mixer, m_engine, &dlg);
+		clap.exec();
+		dlg.refresh();
+	});
 	dlg.exec();
 	emit m_mixer->changed(); // faders and buttons moved: refresh and save
 }

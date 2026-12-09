@@ -45,6 +45,7 @@ namespace edit { int runEditTests(); }
 #include <QThread>
 #include "ui/camerascolordialog.h"
 #include "core/livegrade.h"
+#include "core/clapsync.h"
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
@@ -125,6 +126,8 @@ int main(int argc, char **argv)
 	cli.addOption(exportOpt);
 	QCommandLineOption camColOpt("cameras-couleur-test", "Deux images comme caméras (--fond a,b) : égalise b sur a, pose l'ambiance « culte », écrit les images et la fenêtre dans ce dossier, puis quitte (tests).", "dossier");
 	cli.addOption(camColOpt);
+	QCommandLineOption clapOpt("clap-test", "Synchro au clap : --fond camera.mp4,micro.wav ; mesure le décalage du micro sur le son de la caméra, l'affiche et quitte (tests).");
+	cli.addOption(clapOpt);
 	QCommandLineOption fromRecOpt("montage-depuis", "Construit le montage d'un enregistrement de la régie (multicam si les caméras sont là), l'écrit à côté (.studiomontage), affiche ses clips et quitte (tests).", "enregistrement");
 	QCommandLineOption unitOpt("montage-unitaire", "Vérifie les opérations de montage (trims, 3 points…) et quitte (tests).");
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
@@ -233,7 +236,7 @@ int main(int argc, char **argv)
 	// Before the project is loaded, so guest shots find their call.
 	auto *guestHub = new GuestHub;
 	auto *studio = new Studio(s.width, s.height);
-	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch) || cli.isSet(camColOpt);
+	const bool headless = cli.isSet(bench) || cli.isSet(snap) || cli.isSet(vsnap) || cli.isSet(recTest) || cli.isSet(ptzTest) || cli.isSet(dirTest) || cli.isSet(liveTest) || cli.isSet(srcTest) || cli.isSet(remoteTest) || cli.isSet(undoTest) || cli.isSet(scriptTest) || cli.isSet(netTest) || cli.isSet(camSearch) || cli.isSet(camColOpt) || cli.isSet(clapOpt);
 	const bool useDemo = cli.isSet(demo) || headless;
 	const QString projectPath =
 		QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/projet.json";
@@ -525,6 +528,38 @@ int main(int argc, char **argv)
 		while (t.elapsed() < 1500)
 			QCoreApplication::processEvents();
 		code = engine.snapshot(cli.value(snap)) ? 0 : 1;
+	} else if (cli.isSet(clapOpt)) {
+		const QStringList files = cli.value(catBack).split(',', Qt::SkipEmptyParts);
+		QVector<obs_source_t *> src;
+		for (int i = 0; i < files.size(); ++i) {
+			obs_data_t *st = obs_data_create();
+			obs_data_set_string(st, "local_file", files[i].toUtf8().constData());
+			obs_data_set_bool(st, "looping", false);
+			src.push_back(obs_source_create("ffmpeg_source", qPrintable(QString("Clap %1").arg(i + 1)), st, nullptr));
+			obs_data_release(st);
+			obs_source_set_sync_offset(src.last(), 300 * 1000000); // must be ignored while measuring
+			obs_set_output_source(40 + i, src.last());
+		}
+		code = 1;
+		if (src.size() >= 2) {
+			ClapSync clap(&engine);
+			bool done = false;
+			QObject::connect(&clap, &ClapSync::finished, [&](bool) { done = true; });
+			clap.start(src[0], QVector<obs_source_t *>(src.begin() + 1, src.end()), 4500);
+			QElapsedTimer t;
+			t.start();
+			while (!done && t.elapsed() < 8000)
+				QCoreApplication::processEvents();
+			for (const ClapSync::Result &r : clap.results())
+				printf("CLAP %s : entendu %d, décalage %d ms (avant %d ms), image %d\n", obs_source_get_name(r.mic), r.heard,
+				       r.offsetMs, r.oldMs, clap.usedPicture());
+			printf("CLAP caméra garde %d ms\n", int(obs_source_get_sync_offset(src[0]) / 1000000));
+			code = done ? 0 : 1;
+		}
+		for (int i = 0; i < src.size(); ++i) {
+			obs_set_output_source(40 + i, nullptr);
+			obs_source_release(src[i]);
+		}
 	} else if (cli.isSet(camColOpt)) {
 		const QString dir = cli.value(camColOpt);
 		QDir().mkpath(dir);

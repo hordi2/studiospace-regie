@@ -13,6 +13,11 @@ class AudioConsole : public QDialog {
 	Q_OBJECT
 public:
 	AudioConsole(AudioMixer *mixer, QWidget *parent = nullptr);
+	// Refreshes the strips (after the clap sync changed the delays).
+	void refresh() { rebuild(); }
+
+signals:
+	void clapWanted();
 
 private:
 	void rebuild();

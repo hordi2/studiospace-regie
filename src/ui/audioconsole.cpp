@@ -74,6 +74,12 @@ QScrollArea { background: transparent; border: none; }
 	head->addWidget(lbl(T("Les micros sont toujours dans le mix · le son d'un plan suit l'image · "
 			      "une piste séparée va aussi seule dans l'enregistrement"),
 			    "muted"));
+	auto *clap = new QPushButton(T("👏 Synchro au clap"));
+	clap->setObjectName("pill");
+	clap->setCursor(Qt::PointingHandCursor);
+	clap->setToolTip(T("Un clap devant la caméra cale le décalage de chaque micro sur l'image."));
+	connect(clap, &QPushButton::clicked, this, &AudioConsole::clapWanted);
+	head->addWidget(clap);
 	root->addLayout(head);
 
 	auto *body = new QHBoxLayout;
