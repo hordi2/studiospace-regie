@@ -1,5 +1,6 @@
 #include "remote.h"
 #include "levelwatch.h"
+#include "camcontrol.h"
 #include "appsettings.h"
 #include "broadcaster.h"
 #include "habillage.h"
@@ -240,6 +241,31 @@ QByteArray Remote::state()
 								 : m_taps[i]->watch.state() == LevelWatch::Low ? "bas" : "") : QString()}});
 		}
 	}
+	// Cinema cameras driven over the network (one entry per camera, with its first shot).
+	QJsonArray cams;
+	{
+		QList<CameraLink *> seen;
+		const auto &all = m_studio->shots();
+		for (int i = 0; i < all.size(); ++i) {
+			CameraLink *l = camcontrol::link(all[i].input);
+			if (!l || seen.contains(l))
+				continue;
+			seen << l;
+			const CamState &c = l->state();
+			auto ints = [](const QList<int> &v) { QJsonArray a; for (int x : v) a.append(x); return a; };
+			auto dbls = [](const QList<double> &v) { QJsonArray a; for (double x : v) a.append(x); return a; };
+			cams.append(QJsonObject{{"plan", i + 1}, {"nom", all[i].name}, {"marque", CameraLink::brandLabel(l->brand())},
+						{"enLigne", c.online}, {"message", c.message}, {"modele", c.product},
+						{"iso", c.iso}, {"isos", ints(c.isos)},
+						{"angle", c.shutterAngleMode}, {"obturateur", c.shutterAngleMode ? c.shutterAngle : double(c.shutterSpeed)},
+						{"angles", dbls(c.angles)}, {"vitesses", ints(c.speeds)},
+						{"iris", c.iris}, {"irisPilotable", c.irisControllable},
+						{"balance", c.whiteBalance}, {"teinte", c.tint}, {"nd", c.nd}, {"nds", dbls(c.nds)},
+						{"af", c.focusControllable}, {"lut", c.lut}, {"rec", c.recording}, {"tc", c.timecode},
+						{"carte", c.card}, {"reste", camcontrol::remaining(c.remainingS)}, {"resteS", c.remainingS},
+						{"batterie", c.batteryPct}, {"alim", c.power}});
+		}
+	}
 	QJsonArray gfx;
 	for (const Graphic &g : m_h->graphics()) {
 		QString name = g.kind == GraphicKind::Subtitle || g.kind == GraphicKind::Text ? g.text : g.title;
@@ -254,6 +280,7 @@ QByteArray Remote::state()
 					 {"plans", shots},
 					 {"graphiques", gfx},
 					 {"son", sound},
+					 {"cameras", cams},
 					 {"general", m_mixer ? std::round(double(std::max(m_mixer->masterPeakDb(), -60.0f)) * 10) / 10 : -60.0},
 					 {"direct", m_b->streaming()},
 					 {"enregistrement", m_b->recording()},
@@ -295,6 +322,30 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 		m_director->rules().minShotMs = n * 1000;
 		m_director->rulesChanged();
 		emit m_director->stateChanged();
+	} else if (a == "camera" && ok && n >= 1 && n <= count) { // /api/camera/<shot>/<what>/<value>
+		CameraLink *l = camcontrol::link(m_studio->shots()[n - 1].input);
+		const QString what = p.value(3);
+		bool good = false;
+		const double v = p.value(4).toDouble(&good);
+		if (!l) {
+			*code = 404;
+			return R"({"erreur":"camera"})";
+		}
+		if (what == "rec")
+			l->record(p.value(4) == "on" ? true : p.value(4) == "off" ? false : !l->state().recording);
+		else if (what == "af")
+			l->autoFocus();
+		else if (what == "balanceauto")
+			l->autoWhiteBalance();
+		else if (what == "lut")
+			l->set("lut", p.value(4) == "on" ? true : p.value(4) == "off" ? false : !l->state().lut);
+		else if (good && (what == "iso" || what == "wb" || what == "tint" || what == "nd" || what == "irisStep" ||
+				  what == "shutterAngle" || what == "shutterSpeed" || what == "iris"))
+			l->set(what, v);
+		else {
+			*code = 400;
+			return R"({"erreur":"camera"})";
+		}
 	} else if (a == "cut") {
 		m_studio->cut();
 	} else if (a == "auto") {

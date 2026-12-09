@@ -300,6 +300,22 @@
   nav button svg { width:19px; height:19px; }
   @media (max-width: 899px) { .shots { gap:8px; } }
   @media (min-width: 900px) { .strips { grid-template-columns:1fr; } .strip:nth-last-child(2) { border-bottom:1px solid var(--line); } }
+  .camgrid { display:grid; grid-template-columns:repeat(2,1fr); gap:6px; background:var(--capsule); border:1px solid var(--edge); border-radius:18px; padding:8px; }
+  @media (min-width: 600px) { .camgrid { grid-template-columns:repeat(3,1fr); } }
+  .cs { border-radius:12px; padding:6px 8px; background:rgba(255,255,255,.04); }
+  .cs small, .caminfo small { display:block; color:var(--muted); font-size:9px; font-weight:700; letter-spacing:1.3px; }
+  .cs div { display:flex; align-items:center; justify-content:space-between; gap:4px; margin-top:2px; }
+  .cs b { font-family:"Sora",sans-serif; font-size:14px; font-weight:600; white-space:nowrap; }
+  .cs button { width:28px; height:28px; padding:0; border-radius:50%; background:transparent; border:1px solid var(--edge); font-size:15px; line-height:1; }
+  .cs button:disabled, .camact button:disabled { opacity:.35; }
+  .camact { margin-top:8px; }
+  .camact button.on { background:#fff; color:#000; }
+  .caminfo { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; font-size:11px; color:var(--muted); }
+  .caminfo span { background:var(--capsule); border:1px solid var(--line); border-radius:14px; padding:7px 10px; }
+  .caminfo b { display:block; color:#fff; font-family:"Sora",sans-serif; font-size:15px; }
+  .caminfo b.warn { color:#FFC83D; } .caminfo b.low { color:var(--red); }
+  .camrec { width:100%; margin:8px 0 6px; padding:11px; font-weight:700; font-size:13px; border-radius:14px; color:var(--red); background:transparent; border:1px solid var(--red); }
+  .camrec.on { background:var(--red); color:#fff; }
 </style>
 </head>
 <body>
@@ -356,6 +372,9 @@
     <div class="card">Le direct part vers les destinations réglées dans la régie (YouTube, Facebook, TikTok…). Le téléphone demande toujours une confirmation avant de lancer ou d'arrêter.</div>
   </section>
   <section class="tab" id="t-cam">
+    <h2>RÉGLAGES CAMÉRA</h2>
+    <div class="camsel" id="csel"></div>
+    <div id="cambox"></div>
     <h2>PILOTER UNE CAMÉRA</h2>
     <div class="camsel" id="camsel"></div>
     <div id="ptzbox"></div>
@@ -544,7 +563,7 @@ function tapShot(i) {
   act('apercu/' + (i + 1));
 }
 
-let shotSig = '', stripSig = '', camSig = '';
+let shotSig = '', stripSig = '', camSig = '', camSet = '', ccam = -1;
 function render(s) {
   S = s;
   $('pin').style.display = 'none'; $('app').style.display = 'block';
@@ -597,6 +616,38 @@ function render(s) {
   }
   $('mastermeter').style.width = pct(s.general) + '%';
   $('masterdb').textContent = s.general > -59 ? s.general.toFixed(0) + ' dB' : '–';
+
+  // cinema cameras: exposure, colour, card recording
+  const cams = s.cameras || [];
+  if (ccam < 0 || !cams.some(c => c.plan === ccam)) ccam = cams.length ? cams[0].plan : -1;
+  const cc = cams.find(c => c.plan === ccam);
+  const csig = JSON.stringify(cams.map(c => c.plan)) + '/' + ccam + '/' + JSON.stringify(cc || {});
+  if (csig !== camSet) {
+    camSet = csig;
+    $('csel').innerHTML = cams.length > 1 ? cams.map(c => `<button class="${c.plan === ccam ? 'on' : ''}" onclick="ccam=${c.plan};camSet='';render(S)">${c.plan} · ${esc(c.nom)}</button>`).join('') : '';
+    const step = (lbl, val, minus, plus, dis) => `<div class="cs"><small>${lbl}</small><div><button ${dis ? 'disabled' : ''} onclick="cact(${minus})">−</button><b>${val}</b><button ${dis ? 'disabled' : ''} onclick="cact(${plus})">+</button></div></div>`;
+    const near = (list, v, d) => { if (!list || !list.length) return null; let i = list.findIndex(x => Math.abs(x - v) < 0.05); if (i < 0) i = list.findIndex(x => x > v) - (d > 0 ? 1 : 0); const j = Math.max(0, Math.min(list.length - 1, i + d)); return list[j]; };
+    window.cact = (pair) => act(`camera/${ccam}/${pair[0]}/${pair[1]}`);
+    if (!cc) $('cambox').innerHTML = '<div class="empty">Aucune caméra reliée. Dans la régie, barre « Réglages caméra », reliez une Blackmagic, Canon ou Sony : ISO, balance, iris et enregistrement sur sa carte se règlent ensuite d\'ici.</div>';
+    else if (!cc.enLigne) $('cambox').innerHTML = `<div class="empty"><b>${esc(cc.nom)} · ${esc(cc.marque)}</b><br>${esc(cc.message)}</div>`;
+    else {
+      const q = v => JSON.stringify(v).replace(/"/g, '&quot;');
+      const iso = d => q(['iso', near(cc.isos, cc.iso, d) ?? cc.iso + d * 100]);
+      const sh = d => cc.angle ? q(['shutterAngle', near(cc.angles, cc.obturateur, d) ?? cc.obturateur]) : q(['shutterSpeed', near(cc.vitesses, cc.obturateur, d) ?? cc.obturateur]);
+      const nd = d => q(['nd', near(cc.nds, cc.nd, d) ?? cc.nd]);
+      $('cambox').innerHTML = `<div class="camgrid">
+        ${step('ISO', cc.iso, iso(-1), iso(1))}
+        ${step('OBTURATEUR', cc.angle ? cc.obturateur + '°' : '1/' + cc.obturateur, sh(-1), sh(1))}
+        ${step('IRIS', cc.iris ? 'f/' + (+cc.iris.toFixed(1)) : '—', q(['irisStep', 1]), q(['irisStep', -1]), !cc.irisPilotable)}
+        ${step('BALANCE', cc.balance + ' K', q(['wb', cc.balance - 100]), q(['wb', cc.balance + 100]))}
+        ${step('TEINTE', (cc.teinte > 0 ? '+' : '') + cc.teinte, q(['tint', cc.teinte - 1]), q(['tint', cc.teinte + 1]))}
+        ${step('ND', cc.nd ? cc.nd : 'Aucun', nd(-1), nd(1))}
+      </div>
+      <div class="three camact"><button ${cc.af ? '' : 'disabled'} onclick="act('camera/${ccam}/af')">AF auto</button><button onclick="act('camera/${ccam}/balanceauto')">Balance auto</button><button class="${cc.lut ? 'on' : ''}" onclick="act('camera/${ccam}/lut')">LUT ${cc.lut ? '●' : ''}</button></div>
+      <div class="caminfo"><span><small>CARTE</small><b class="${cc.resteS >= 0 && cc.resteS < 600 ? 'warn' : ''}">${esc(cc.reste)}</b>${esc(cc.carte || 'Pas de carte')}</span><span><small>BATTERIE</small><b class="${cc.batterie >= 0 && cc.batterie < 20 ? 'low' : ''}">${cc.batterie >= 0 ? cc.batterie + ' %' : 'Secteur'}</b>${esc(cc.modele)}</span></div>
+      <button class="camrec ${cc.rec ? 'on' : ''}" onclick="act('camera/${ccam}/rec')">${cc.rec ? '■ Arrêter REC carte · ' + esc(cc.tc) : '● REC sur la carte'}</button>`;
+    }
+  }
 
   // cameras that move
   const ptz = s.plans.map((p, i) => ({ p, i })).filter(o => o.p.ptz);

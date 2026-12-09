@@ -13,6 +13,7 @@
 #include <QDir>
 #include "core/sdiout.h"
 #include "core/remote.h"
+#include "core/camcontrol.h"
 #include "core/remotelink.h"
 #include "core/undo.h"
 #include "core/scripts.h"
@@ -444,6 +445,12 @@ int main(int argc, char **argv)
 		// STUDIOSPACE_TEST_VOIX="Entrée 1=Grace,Entrée 4=Nadia": voices paired with shots, for « qui parle ».
 		for (const QString &pair : qEnvironmentVariable("STUDIOSPACE_TEST_VOIX").split(',', Qt::SkipEmptyParts))
 			director->rules().voiceShot.insert(pair.section('=', 0, 0), pair.section('=', 1));
+		// STUDIOSPACE_CAMERA=demo or blackmagic:host: the 2nd shot's camera is driven (tests of « Réglages caméra »).
+		if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERA") && studio->shots().size() > 1) {
+			const QString spec = qEnvironmentVariable("STUDIOSPACE_CAMERA");
+			const int at = spec.indexOf(':');
+			camcontrol::setAddress(studio->shots()[1].input, {at < 0 ? spec : spec.left(at), at < 0 ? QString() : spec.mid(at + 1)});
+		}
 		QString why;
 		if (!remote.setEnabled(true, &why)) {
 			fprintf(stderr, "télécommande : %s\n", qPrintable(why));
