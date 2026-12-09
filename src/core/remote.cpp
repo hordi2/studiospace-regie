@@ -1,4 +1,6 @@
 #include "remote.h"
+#include "camlook.h"
+#include "cinelut.h"
 #include "levelwatch.h"
 #include "camcontrol.h"
 #include "appsettings.h"
@@ -263,7 +265,8 @@ QByteArray Remote::state()
 						{"balance", c.whiteBalance}, {"teinte", c.tint}, {"nd", c.nd}, {"nds", dbls(c.nds)},
 						{"af", c.focusControllable}, {"lut", c.lut}, {"rec", c.recording}, {"tc", c.timecode},
 						{"carte", c.card}, {"reste", camcontrol::remaining(c.remainingS)}, {"resteS", c.remainingS},
-						{"batterie", c.batteryPct}, {"alim", c.power}});
+						{"batterie", c.batteryPct}, {"alim", c.power},
+						{"look", camlook::current(all[i].input)}, {"lookNom", camlook::label(camlook::current(all[i].input))}});
 		}
 	}
 	QJsonArray gfx;
@@ -285,6 +288,12 @@ QByteArray Remote::state()
 						  QJsonArray a;
 						  for (const auto &pr : camcontrol::presets())
 							  a.append(pr.name);
+						  return a;
+					  }()},
+					 {"looks", [] {
+						  QJsonArray a;
+						  for (const auto &l : cinelut::looks())
+							  a.append(QJsonObject{{"id", l.id}, {"nom", camlook::label(l.id)}});
 						  return a;
 					  }()},
 					 {"general", m_mixer ? std::round(double(std::max(m_mixer->masterPeakDb(), -60.0f)) * 10) / 10 : -60.0},
@@ -364,6 +373,21 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 					}
 				}
 			}
+		}
+		else if (what == "look" || what == "lookTous") { // index in "looks", -1 = none
+			const auto looks = cinelut::looks();
+			const int i = p.value(4).toInt(&good);
+			if (!good || i < -1 || i >= looks.size()) {
+				*code = 400;
+				return R"({"erreur":"look"})";
+			}
+			const QString id = i < 0 ? QString() : looks[i].id;
+			if (what == "look")
+				camlook::set(m_studio->shots()[n - 1].input, id);
+			else
+				for (const Shot &shot : m_studio->shots())
+					if (shot.input)
+						camlook::set(shot.input, id);
 		}
 		else if (what == "lut")
 			l->set("lut", p.value(4) == "on" ? true : p.value(4) == "off" ? false : !l->state().lut);

@@ -2,10 +2,13 @@
 #include "i18n.h"
 #include "theme.h"
 #include "core/camcontrol.h"
+#include "core/camlook.h"
+#include "core/cinelut.h"
 #include "core/studio.h"
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QFileDialog>
 #include <QFormLayout>
 #include <QGraphicsDropShadowEffect>
 #include <QHBoxLayout>
@@ -269,7 +272,7 @@ CameraBar::CameraBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio
 	m_irisMinus->setToolTip(T("Fermer d'un cran (image plus sombre)"));
 	m_irisPlus->setToolTip(T("Ouvrir d'un cran (image plus claire)"));
 	connect(m_af, &QPushButton::clicked, this, [this] { if (m_link) m_link->autoFocus(); });
-	connect(m_lut, &QPushButton::clicked, this, [this] { if (m_link) m_link->set("lut", !m_link->state().lut); });
+	connect(m_lut, &QPushButton::clicked, this, &CameraBar::lutMenu);
 	connect(m_rec, &QPushButton::clicked, this, [this] { if (m_link) m_link->record(!m_link->state().recording); });
 	connect(m_copy, &QPushButton::clicked, this, &CameraBar::copyToAll);
 
@@ -356,7 +359,11 @@ void CameraBar::refresh()
 	m_wb->setText(QString("%1 K  ▾").arg(s.whiteBalance));
 	m_tint->setText(QString("%1%2  ▾").arg(s.tint > 0 ? "+" : "").arg(s.tint));
 	m_nd->setText((s.nd <= 0 ? T("Aucun") : QString("%1").arg(s.nd)) + "  ▾");
-	m_lut->setText(s.lut ? T("● Activée") : T("Éteinte"));
+	{
+		const QString look = camlook::current(shotSource());
+		m_lut->setText(look.isEmpty() ? (s.lut ? T("● Moniteur") : T("Aucun")) + "  ▾" : camlook::label(look) + "  ▾");
+		m_lut->setToolTip(look.isEmpty() ? T("Choisir le look de cette caméra") : QString(T("Look sur l'image : %1")).arg(camlook::label(look)));
+	}
 	m_card->setText(s.card.isEmpty() ? T("Pas de carte") : QString("%1 · %2").arg(camcontrol::remaining(s.remainingS), s.card));
 	m_card->setStyleSheet(s.remainingS >= 0 && s.remainingS < 600 ? "color:#FFC83D" : "");
 	if (s.batteryPct >= 0) {
@@ -553,4 +560,57 @@ void CameraBar::configure(int shot)
 		return;
 	camcontrol::setAddress(src, {brand->currentData().toString(), host->text().trimmed()});
 	bindToShot(shot);
+}
+
+obs_source_t *CameraBar::shotSource() const
+{
+	const auto &shots = m_studio->shots();
+	return m_shot >= 0 && m_shot < shots.size() ? shots[m_shot].input : nullptr;
+}
+
+// LUT: the camera's own monitor LUT (Blackmagic) and the look put on its
+// picture in the régie (one of the cinema LUTs or a .cube file), for this
+// camera or every camera.
+void CameraBar::lutMenu()
+{
+	obs_source_t *src = shotSource();
+	if (!src)
+		return;
+	const QString now = camlook::current(src);
+	QMenu menu(this);
+	if (m_link && m_link->brand() == "blackmagic") {
+		QAction *mon = menu.addAction(T("LUT du moniteur de la caméra"));
+		mon->setCheckable(true);
+		mon->setChecked(m_link->state().lut);
+		connect(mon, &QAction::triggered, this, [this](bool on) { if (m_link) m_link->set("lut", on); });
+		menu.addSeparator();
+	}
+	menu.addAction(T("LOOK SUR L'IMAGE (antenne et enregistrement)"))->setEnabled(false);
+	auto add = [&](QMenu *m, const QString &label, const QString &look) {
+		QAction *a = m->addAction(label);
+		a->setCheckable(true);
+		a->setChecked(now == look);
+		connect(a, &QAction::triggered, this, [this, look] {
+			camlook::set(shotSource(), look);
+			refresh();
+		});
+	};
+	add(&menu, T("Aucun"), QString());
+	for (const cinelut::Look &l : cinelut::looks())
+		add(&menu, T(l.name.toUtf8().constData()), l.id);
+	menu.addAction(T("Fichier .cube…"), this, [this] {
+		const QString f = QFileDialog::getOpenFileName(this, T("Fichier LUT"), {}, T("LUT (*.cube *.CUBE *.png)"));
+		if (!f.isEmpty()) {
+			camlook::set(shotSource(), "file:" + f);
+			refresh();
+		}
+	});
+	menu.addSeparator();
+	menu.addAction(T("Mettre ce look sur toutes les caméras"), this, [this, now] {
+		for (const Shot &sh : m_studio->shots())
+			if (sh.input)
+				camlook::set(sh.input, now);
+		refresh();
+	});
+	menu.exec(m_lut->mapToGlobal(QPoint(0, m_lut->height())));
 }

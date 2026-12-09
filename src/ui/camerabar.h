@@ -19,12 +19,14 @@ public:
 	// For tests and captures: drive this shot's camera.
 	void follow(int shot);
 	void configure(int shot); // the "Relier une caméra" dialog
+	void lutMenu();           // the look of this camera
 
 private:
 	void bindToShot(int shot);
 	void refresh();
 	void copyToAll();
 	void presetsMenu();
+	struct obs_source *shotSource() const;
 	QList<CameraLink *> allCameras() const;
 	QPushButton *valueButton();
 	Studio *m_studio;

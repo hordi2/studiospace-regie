@@ -1,4 +1,6 @@
 #include "regiewindow.h"
+#include "core/camlook.h"
+#include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
 #include <QDesktopServices>
@@ -209,6 +211,15 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 				}
 			});
 	}
+	// Captures: STUDIOSPACE_CAMERA_LOOK=<n> puts look n on the preview's camera and opens the LUT menu.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_CAMERA_LOOK") && studio->preview() >= 0)
+		QTimer::singleShot(5000, this, [this, studio] {
+			const auto looks = cinelut::looks();
+			const int n = qEnvironmentVariableIntValue("STUDIOSPACE_CAMERA_LOOK");
+			if (n >= 0 && n < looks.size())
+				camlook::set(studio->shots()[studio->preview()].input, looks[n].id);
+			QTimer::singleShot(1500, m_cameraBar, &CameraBar::lutMenu);
+		});
 	// Captures: STUDIOSPACE_RELIER=1 opens "Relier la caméra" on the preview's camera.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_RELIER") && studio->preview() >= 0)
 		QTimer::singleShot(2500, this, [this, studio] { m_cameraBar->configure(studio->preview()); });

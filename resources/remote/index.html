@@ -626,7 +626,7 @@ function render(s) {
   const cams = s.cameras || [];
   if (ccam < 0 || !cams.some(c => c.plan === ccam)) ccam = cams.length ? cams[0].plan : -1;
   const cc = cams.find(c => c.plan === ccam);
-  const csig = JSON.stringify(cams.map(c => c.plan)) + '/' + ccam + '/' + JSON.stringify(cc || {}) + JSON.stringify(s.preglages || []);
+  const csig = JSON.stringify(cams.map(c => c.plan)) + '/' + ccam + '/' + JSON.stringify(cc || {}) + JSON.stringify(s.preglages || []) + JSON.stringify((s.looks || []).length);
   if (csig !== camSet) {
     camSet = csig;
     $('csel').innerHTML = cams.length > 1 ? cams.map(c => `<button class="${c.plan === ccam ? 'on' : ''}" onclick="ccam=${c.plan};camSet='';render(S)">${c.plan} · ${esc(c.nom)}</button>`).join('') : '';
@@ -652,6 +652,7 @@ function render(s) {
       </div>
       <div class="three camact"><button ${cc.af ? '' : 'disabled'} onclick="act('camera/${ccam}/af')">AF auto</button><button onclick="act('camera/${ccam}/balanceauto')">Balance auto</button><button class="${cc.lut ? 'on' : ''}" onclick="act('camera/${ccam}/lut')">LUT ${cc.lut ? '●' : ''}</button></div>
       ${(s.preglages || []).length ? `<div class="campre"><small>PRÉRÉGLAGES</small><select id="cpre">${s.preglages.map((n, i) => `<option value="${i}">${esc(n)}</option>`).join('')}</select><div class="two"><button onclick="act('camera/${ccam}/preglage/'+$('cpre').value)">Cette caméra</button><button onclick="act('camera/${ccam}/preglageTous/'+$('cpre').value)">Toutes</button></div></div>` : ''}
+      ${(s.looks || []).length ? `<div class="campre"><small>LOOK DE L'IMAGE</small><select id="clook"><option value="-1">Aucun</option>${s.looks.map((l, i) => `<option value="${i}" ${l.id === cc.look ? 'selected' : ''}>${esc(l.nom)}</option>`).join('')}</select><div class="two"><button onclick="act('camera/${ccam}/look/'+$('clook').value)">Cette caméra</button><button onclick="act('camera/${ccam}/lookTous/'+$('clook').value)">Toutes</button></div></div>` : ''}
       <div class="caminfo"><span><small>CARTE</small><b class="${cc.resteS >= 0 && cc.resteS < 600 ? 'warn' : ''}">${esc(cc.reste)}</b>${esc(cc.carte || 'Pas de carte')}</span><span><small>BATTERIE</small><b class="${cc.batterie >= 0 && cc.batterie < 20 ? 'low' : ''}">${cc.batterie >= 0 ? cc.batterie + ' %' : 'Secteur'}</b>${esc(cc.modele)}</span></div>
       <button class="camrec ${cc.rec ? 'on' : ''}" onclick="act('camera/${ccam}/rec')">${cc.rec ? '■ Arrêter REC carte · ' + esc(cc.tc) : '● REC sur la carte'}</button>`;
     }
