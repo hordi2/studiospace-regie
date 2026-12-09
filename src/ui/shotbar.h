@@ -49,6 +49,9 @@ public:
 	enum Layout { Row, Column, Grid };
 	void setLayoutMode(Layout l);
 	Layout layoutMode() const { return m_layout; }
+	// Grid arrangement: 0 all the same size, 1 rows of 3, 2 one big then the others below.
+	void setGridStyle(int style);
+	int gridStyle() const { return m_gridStyle; }
 signals:
 	void addRequested();
 	void composeRequested();
@@ -66,6 +69,8 @@ private:
 	QHBoxLayout *m_tabs;
 	QGridLayout *m_tiles;
 	Layout m_layout = Row;
+	int m_gridStyle = 0;
+	int m_bigShot = -1;
 	QWidget *m_compose = nullptr, *m_hint = nullptr, *m_add = nullptr;
 	QButtonGroup *m_tabGroup;
 	QVector<ShotTile *> m_tileWidgets;

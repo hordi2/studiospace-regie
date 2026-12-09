@@ -33,8 +33,10 @@ void VuMeter::attach(obs_source_t *source)
 		m_meter = nullptr;
 	}
 	m_peakDb = -100.0f;
+	m_watching = false;
 	if (!source || !(obs_source_get_output_flags(source) & OBS_SOURCE_AUDIO))
 		return;
+	m_watching = true;
 	m_meter = obs_volmeter_create(OBS_FADER_LOG);
 	obs_volmeter_attach_source(m_meter, source);
 	obs_volmeter_add_callback(m_meter, &VuMeter::onLevels, this);
@@ -48,7 +50,15 @@ void VuMeter::onLevels(void *data, const float *, const float peak[MAX_AUDIO_CHA
 
 void VuMeter::timerEvent(QTimerEvent *)
 {
-	const float target = toLevel(m_peakDb.load());
+	const float db = m_peakDb.load();
+	const float target = toLevel(db);
+	if (m_watching) {
+		m_watch.feed(db);
+		if (m_watch.state() != m_lastAlert) {
+			m_lastAlert = m_watch.state();
+			emit alertChanged(m_lastAlert);
+		}
+	}
 	// Fast attack, slow release, like a hardware meter.
 	m_shown = target > m_shown ? target : std::max(target, m_shown - 0.03f);
 	if (m_shown >= m_hold) {

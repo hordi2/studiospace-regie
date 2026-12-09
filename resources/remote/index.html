@@ -250,6 +250,20 @@
   .shot .badge { font-size:9px; padding:2px 7px; }
   @media (min-width: 900px) { .strips { grid-template-columns:1fr 1fr; column-gap:18px; } .strip:nth-last-child(2) { border-bottom:0; }
     .take { box-shadow:none; } }
+  /* réalisateur auto */
+  .director { background:var(--capsule); border:1px solid var(--edge); border-radius:20px; padding:12px; margin-bottom:10px; }
+  .dtog { width:100%; padding:14px; font-weight:700; border-radius:14px; }
+  .dtog.on { background:var(--blue); border-color:transparent; }
+  .dtog:disabled { opacity:.45; }
+  .hold { display:flex; align-items:center; gap:8px; margin-top:10px; }
+  .hold small { color:var(--muted); font-size:10px; font-weight:700; letter-spacing:1.4px; margin-right:auto; }
+  .hold button { padding:8px 13px; border-radius:999px; font-size:12px; font-weight:700; background:transparent; }
+  .hold button.on { background:#fff; color:#000; border-color:#fff; }
+  /* alertes micro */
+  .strip .nm { display:flex; align-items:center; gap:6px; min-width:0; }
+  .al { display:none; font-style:normal; font-size:9px; font-weight:800; letter-spacing:1px; border-radius:99px; padding:2px 7px; white-space:nowrap; }
+  .al.bas { display:inline-block; background:#FFC83D; color:#241900; }
+  .al.fort { display:inline-block; background:var(--red); color:#fff; }
 </style>
 </head>
 <body>
@@ -294,6 +308,13 @@
   <section class="tab" id="t-live">
     <h2>DIRECT</h2>
     <button class="bigact b-red" id="livebtn" onclick="askLive()">Lancer le direct</button>
+    <h2>RÉALISATEUR AUTO</h2>
+    <div class="director">
+      <button class="dtog" id="dirbtn" onclick="act('realisateur/' + (S && S.realisateur ? 'off' : 'on'))">Éteint</button>
+      <div class="hold"><small>MAINTIEN</small>
+        <button data-h="2" onclick="act('maintien/2')">Rapide</button><button data-h="6" onclick="act('maintien/6')">6 s</button><button data-h="10" onclick="act('maintien/10')">10 s</button></div>
+      <div class="hint" id="dirhint"></div>
+    </div>
     <h2>ENREGISTREMENT</h2>
     <button class="bigact b-blue" id="recbtn" onclick="act('enregistrer')">● Enregistrer</button>
     <div class="card">Le direct part vers les destinations réglées dans la régie (YouTube, Facebook, TikTok…). Le téléphone demande toujours une confirmation avant de lancer ou d'arrêter.</div>
@@ -515,7 +536,7 @@ function render(s) {
   if (ss !== stripSig) {
     stripSig = ss;
     $('strips').innerHTML = s.son.length ? s.son.map((x, i) =>
-      `<div class="strip" id="st${i}"><div class="top"><b>${esc(x.nom)}</b><small>${esc(x.type)}</small></div>
+      `<div class="strip" id="st${i}"><div class="top"><span class="nm"><b>${esc(x.nom)}</b><em class="al" id="al${i}"></em></span><small>${esc(x.type)}</small></div>
        <div class="meter"><i id="lv${i}"></i></div>
        <input type="range" min="-60" max="10" step="0.5" id="vol${i}"
          oninput="dragging=${i};$('db${i}').textContent=fmt(this.value)" onchange="setVol(${i},this.value)">
@@ -526,9 +547,18 @@ function render(s) {
     const st = $('st' + i); if (!st) return;
     st.classList.toggle('muted', x.muet);
     $('lv' + i).style.width = (x.muet ? 0 : pct(x.niveau)) + '%';
+    const al = $('al' + i); al.className = 'al ' + (x.alerte || ''); al.textContent = x.alerte === 'fort' ? 'TROP FORT' : x.alerte === 'bas' ? 'TROP BAS' : '';
     const m = $('mu' + i); m.classList.toggle('on', x.muet); m.textContent = x.muet ? 'Coupé' : 'Couper';
     if (dragging !== i) { $('vol' + i).value = x.db; $('db' + i).textContent = fmt(x.db); }
   });
+  // auto director
+  const db = $('dirbtn');
+  if (db) {
+    db.textContent = s.realisateur ? '● Allumé' : 'Éteint'; db.classList.toggle('on', !!s.realisateur);
+    db.disabled = !s.realisateurPret && !s.realisateur;
+    document.querySelectorAll('.hold button').forEach(b => b.classList.toggle('on', Math.abs(+b.dataset.h - s.maintien) < 1 || (b.dataset.h === '2' && s.maintien < 4)));
+    $('dirhint').textContent = s.realisateurPret ? 'Celui qui parle passe à l\'antenne. Le maintien est le temps minimum d\'un plan.' : 'Associez d\'abord les micros aux caméras dans la régie (Réal. auto).';
+  }
   $('mastermeter').style.width = pct(s.general) + '%';
   $('masterdb').textContent = s.general > -59 ? s.general.toFixed(0) + ' dB' : '–';
 

@@ -6278,5 +6278,57 @@
  "● AUDIO": {
   "en": "● AUDIO",
   "es": "● AUDIO"
+ },
+ "TROP FORT": {
+  "en": "TOO LOUD",
+  "es": "DEMASIADO ALTO"
+ },
+ "TROP BAS": {
+  "en": "TOO LOW",
+  "es": "DEMASIADO BAJO"
+ },
+ "Le son sature : baissez le gain du micro sur la carte son ou la console.": {
+  "en": "The sound is clipping: lower the mic gain on the audio interface or the desk.",
+  "es": "El sonido satura: baje la ganancia del micro en la tarjeta de sonido o la consola."
+ },
+ "On entend la personne, mais trop faiblement : montez le gain ou rapprochez le micro.": {
+  "en": "The person can be heard, but too quietly: raise the gain or move the mic closer.",
+  "es": "Se oye a la persona, pero muy bajo: suba la ganancia o acerque el micro."
+ },
+ "Temps minimum d'un plan avant que le réalisateur auto change de caméra.": {
+  "en": "Minimum time on a shot before the auto director changes camera.",
+  "es": "Tiempo mínimo de un plano antes de que el realizador automático cambie de cámara."
+ },
+ "Rapide (2 s)": {
+  "en": "Fast (2 s)",
+  "es": "Rápido (2 s)"
+ },
+ "6 s": {
+  "en": "6 s",
+  "es": "6 s"
+ },
+ "10 s": {
+  "en": "10 s",
+  "es": "10 s"
+ },
+ "MAINTIEN": {
+  "en": "HOLD",
+  "es": "MANTENER"
+ },
+ "Toutes les caméras. Cliquez encore pour choisir la grille : égale, rangées de 3, une grande et les autres dessous.": {
+  "en": "All cameras. Click again to choose the grid: equal, rows of 3, one big with the others below.",
+  "es": "Todas las cámaras. Haga clic otra vez para elegir la cuadrícula: igual, filas de 3, una grande y las demás debajo."
+ },
+ "Toutes de la même taille": {
+  "en": "All the same size",
+  "es": "Todas del mismo tamaño"
+ },
+ "Rangées de 3": {
+  "en": "Rows of 3",
+  "es": "Filas de 3"
+ },
+ "Une grande, les autres dessous": {
+  "en": "One big, the others below",
+  "es": "Una grande, las demás debajo"
  }
 }

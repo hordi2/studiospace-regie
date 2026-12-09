@@ -1,4 +1,5 @@
 #include "remote.h"
+#include "levelwatch.h"
 #include "appsettings.h"
 #include "broadcaster.h"
 #include "habillage.h"
@@ -40,6 +41,7 @@ struct Remote::Tap {
 	obs_source_t *source = nullptr;
 	obs_volmeter_t *meter = nullptr;
 	std::atomic<float> db{-100.0f};
+	LevelWatch watch; // too low / too loud
 };
 
 Remote::~Remote()
@@ -59,6 +61,7 @@ void Remote::onLevels(void *data, const float *, const float *peak, const float 
 		if (std::isfinite(peak[i]))
 			p = std::max(p, peak[i]);
 	t->db.store(p);
+	t->watch.feed(p);
 }
 
 // Keeps one meter per strip of the console, in the same order.
@@ -232,7 +235,9 @@ QByteArray Remote::state()
 						 {"type", strips[i].kind},
 						 {"db", std::round(double(AudioMixer::volumeDb(strips[i].source)) * 10) / 10},
 						 {"muet", obs_source_muted(strips[i].source)},
-						 {"niveau", std::round(double(std::max(lvl, -60.0f)) * 10) / 10}});
+						 {"niveau", std::round(double(std::max(lvl, -60.0f)) * 10) / 10},
+						 {"alerte", i < m_taps.size() ? QString(m_taps[i]->watch.state() == LevelWatch::High ? "fort"
+								 : m_taps[i]->watch.state() == LevelWatch::Low ? "bas" : "") : QString()}});
 		}
 	}
 	QJsonArray gfx;
@@ -251,7 +256,10 @@ QByteArray Remote::state()
 					 {"son", sound},
 					 {"general", m_mixer ? std::round(double(std::max(m_mixer->masterPeakDb(), -60.0f)) * 10) / 10 : -60.0},
 					 {"direct", m_b->streaming()},
-					 {"enregistrement", m_b->recording()}})
+					 {"enregistrement", m_b->recording()},
+					 {"realisateur", m_director && m_director->enabled()},
+					 {"realisateurPret", m_director && !m_director->rules().voiceShot.isEmpty()},
+					 {"maintien", m_director ? m_director->rules().minShotMs / 1000 : 3}})
 		.toJson(QJsonDocument::Compact);
 }
 
@@ -281,6 +289,12 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 	} else if (a == "plan" && ok && n >= 1 && n <= count) { // straight on air
 		m_studio->setPreview(n - 1);
 		m_studio->cut();
+	} else if (a == "realisateur" && m_director && (p.value(2) == "on" || p.value(2) == "off")) {
+		m_director->setEnabled(p.value(2) == "on" && !m_director->rules().voiceShot.isEmpty());
+	} else if (a == "maintien" && m_director && ok && n >= 1 && n <= 30) { // seconds
+		m_director->rules().minShotMs = n * 1000;
+		m_director->rulesChanged();
+		emit m_director->stateChanged();
 	} else if (a == "cut") {
 		m_studio->cut();
 	} else if (a == "auto") {

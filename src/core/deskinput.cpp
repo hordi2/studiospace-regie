@@ -119,7 +119,12 @@ std::shared_ptr<Capture> open(const QString &name)
 		cap->channels = 8;
 		cap->running = true;
 		Capture *c = cap.get();
-		cap->testThread = std::thread([c] {
+		// Tests: STUDIOSPACE_TEST_GAINS="0.05,1.2" scales inputs 1, 2… (too low, too loud).
+		std::vector<float> gains(8, 1.0f);
+		const QStringList g = qEnvironmentVariable("STUDIOSPACE_TEST_GAINS").split(',', Qt::SkipEmptyParts);
+		for (int i = 0; i < g.size() && i < 8; ++i)
+			gains[size_t(i)] = g[i].toFloat();
+		cap->testThread = std::thread([c, gains] {
 			const uint32_t n = kRate / 100;
 			std::vector<float> frames(size_t(n) * c->channels);
 			uint64_t t = 0;
@@ -130,7 +135,7 @@ std::shared_ptr<Capture> open(const QString &name)
 				const uint32_t speaker = uint32_t(t / (uint64_t(kRate) * 4) % 4);
 				for (uint32_t f = 0; f < n; ++f, ++t)
 					for (uint32_t ch = 0; ch < c->channels; ++ch) {
-						const float level = ch >= 4 || ch == speaker ? 0.25f : 0.0f;
+						const float level = (ch >= 4 || ch == speaker ? 0.25f : 0.0f) * gains[ch];
 						frames[size_t(f) * c->channels + ch] =
 							level * float(std::sin(6.283185307179586 * 220.0 * (ch + 1) * double(t) / kRate));
 					}

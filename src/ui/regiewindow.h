@@ -45,6 +45,7 @@ private:
 	QWidget *buildRail();           // thin left rail: views, drawers, tools
 	QPushButton *railButton(const QString &glyph, const QString &text, const QString &tip);
 	void setView(int view);         // 0 une caméra, 1 grille, 2 réalisateur
+	void chooseGrid(QWidget *anchor); // grid arrangement menu
 	void showDrawer(int page);      // -1 closed, 0 habillage, 1 réalisateur auto
 	void toggleTheme();
 	class QVBoxLayout *m_railTools = nullptr;

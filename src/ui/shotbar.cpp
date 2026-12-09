@@ -276,6 +276,15 @@ void ShotBar::filter(const QString &group)
 		else
 			t->setVisible(false);
 	}
+	// "Une grande": the shot on air is the big one.
+	if (m_layout == Grid && m_gridStyle == 2) {
+		for (int i = 0; i < shown.size(); ++i)
+			if (shown[i]->index() == m_studio->program()) {
+				shown.move(i, 0);
+				break;
+			}
+		m_bigShot = m_studio->program();
+	}
 	const int per = perPage();
 	const int pages = std::max(1, int((shown.size() + per - 1) / per));
 	m_page = std::clamp(m_page, 0, pages - 1);
@@ -304,9 +313,22 @@ void ShotBar::filter(const QString &group)
 		cols = 2;
 	else if (m_layout == Grid)
 		cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
-	for (int i = 0; i < n; ++i)
-		m_tiles->addWidget(page[i], i / cols, i % cols);
-	const int rows = (n + cols - 1) / std::max(cols, 1);
+	if (m_layout == Grid && m_gridStyle == 1)
+		cols = n <= 1 ? 1 : n == 2 ? 2 : 3;
+	int rows = 0;
+	if (m_layout == Grid && m_gridStyle == 2 && n > 1) {
+		// One big tile across the top (the first shot), the others below, two per row,
+		// or three per row when there are many.
+		cols = n > 5 ? 3 : 2;
+		m_tiles->addWidget(page[0], 0, 0, 1, cols);
+		for (int i = 1; i < n; ++i)
+			m_tiles->addWidget(page[i], 1 + (i - 1) / cols, (i - 1) % cols);
+		rows = 1 + (n - 1 + cols - 1) / cols;
+	} else {
+		for (int i = 0; i < n; ++i)
+			m_tiles->addWidget(page[i], i / cols, i % cols);
+		rows = (n + cols - 1) / std::max(cols, 1);
+	}
 	if (m_layout == Row) {
 		for (int c = 0; c < cols; ++c)
 			m_tiles->setColumnStretch(c, page.value(c) == m_add ? 0 : 1);
@@ -315,7 +337,7 @@ void ShotBar::filter(const QString &group)
 		for (int c = 0; c < cols; ++c)
 			m_tiles->setColumnStretch(c, 1);
 		for (int r = 0; r < rows; ++r)
-			m_tiles->setRowStretch(r, m_layout == Column ? 0 : 1);
+			m_tiles->setRowStretch(r, m_layout == Column ? 0 : (m_layout == Grid && m_gridStyle == 2 && r == 0 && n > 1) ? 2 * std::max(1, rows - 1) : 1);
 		if (m_layout == Column)
 			m_tiles->setRowStretch(rows, 1);
 	}
@@ -332,7 +354,7 @@ void ShotBar::filter(const QString &group)
 int ShotBar::perPage() const
 {
 	if (m_layout == Grid)
-		return 25;
+		return m_gridStyle == 0 ? 25 : 12;
 	if (m_layout == Column) {
 		// Two across: 16:9 picture plus its caption, 10 px apart.
 		const int tileH = int((width() - 10) / 2.0 * 9.0 / 16.0) + 46;
@@ -340,6 +362,16 @@ int ShotBar::perPage() const
 	}
 	// Tiles are 150 to 300 px wide, 10 px apart, plus the "Ajouter" tile.
 	return std::max(1, (width() - 150) / 160);
+}
+
+void ShotBar::setGridStyle(int style)
+{
+	style = std::clamp(style, 0, 2);
+	if (style == m_gridStyle)
+		return;
+	m_gridStyle = style;
+	m_page = 0;
+	filter(m_group);
 }
 
 void ShotBar::setLayoutMode(Layout l)
@@ -359,6 +391,8 @@ void ShotBar::resizeEvent(QResizeEvent *e)
 
 void ShotBar::refreshStates()
 {
+	if (m_layout == Grid && m_gridStyle == 2 && m_bigShot != m_studio->program())
+		filter(m_group);
 	for (ShotTile *t : m_tileWidgets)
 		t->setState(t->index() == m_studio->program()   ? "program"
 			    : t->index() == m_studio->preview() ? "preview"

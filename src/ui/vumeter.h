@@ -2,6 +2,7 @@
 #include <obs.h>
 #include <QWidget>
 #include <atomic>
+#include "core/levelwatch.h"
 
 // Vertical audio meter. The filled part blends green (bottom) into yellow
 // (top of the level): the only gradient of the StudioSpace interface.
@@ -14,6 +15,10 @@ public:
 	void setLevelDb(float db) { m_peakDb = db; } // for levels computed elsewhere (master)
 	QSize sizeHint() const override { return {14, 200}; }
 	float level() const { return m_shown; } // 0..1 as drawn
+	LevelWatch::State alert() const { return m_watch.state(); }
+
+signals:
+	void alertChanged(int state); // LevelWatch::State
 
 protected:
 	void paintEvent(QPaintEvent *) override;
@@ -27,4 +32,7 @@ private:
 	float m_shown = 0.0f; // 0..1, smoothed for display
 	float m_hold = 0.0f;  // peak-hold marker, 0..1
 	int m_holdFrames = 0;
+	LevelWatch m_watch;
+	int m_lastAlert = 0;
+	bool m_watching = false;
 };

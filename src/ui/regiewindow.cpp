@@ -186,6 +186,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	v->addWidget(buildControlBar());
 	outer->addWidget(mainW, 1);
 	setCentralWidget(root);
+	m_bar->setGridStyle(appsettings::get("regie/grille", 0).toInt());
 	setView(appsettings::get("regie/vue", 2).toInt());
 	// Captures: STUDIOSPACE_TIROIR=0|1 opens a drawer at start.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
@@ -600,7 +601,18 @@ QWidget *RegieWindow::buildRail()
 		QPushButton *b = railButton(std::get<0>(list[i]), std::get<1>(list[i]), std::get<2>(list[i]));
 		b->setCheckable(true);
 		views->addButton(b);
-		connect(b, &QPushButton::clicked, this, [this, i] { setView(i); });
+		if (i == 1) { // GRILLE: clicked again, or right-click, chooses the arrangement
+			b->setContextMenuPolicy(Qt::CustomContextMenu);
+			connect(b, &QWidget::customContextMenuRequested, this, [this, b] { chooseGrid(b); });
+			connect(b, &QPushButton::clicked, this, [this, b] {
+				if (m_view == 1)
+					chooseGrid(b);
+				setView(1);
+			});
+			b->setToolTip(T("Toutes les caméras. Cliquez encore pour choisir la grille : égale, rangées de 3, une grande et les autres dessous."));
+		} else {
+			connect(b, &QPushButton::clicked, this, [this, i] { setView(i); });
+		}
 		m_viewButtons << b;
 	}
 	auto *line = new QFrame;
@@ -643,6 +655,22 @@ QPushButton *RegieWindow::railButton(const QString &glyph, const QString &text, 
 	b->setToolTip(tip);
 	m_railTools->addWidget(b, 0, Qt::AlignHCenter);
 	return b;
+}
+
+void RegieWindow::chooseGrid(QWidget *anchor)
+{
+	QMenu menu(this);
+	const QStringList names{T("Toutes de la même taille"), T("Rangées de 3"), T("Une grande, les autres dessous")};
+	for (int i = 0; i < names.size(); ++i) {
+		QAction *a = menu.addAction(names[i]);
+		a->setCheckable(true);
+		a->setChecked(m_bar->gridStyle() == i);
+		a->setData(i);
+	}
+	if (QAction *a = menu.exec(anchor->mapToGlobal(QPoint(anchor->width() + 4, 0)))) {
+		m_bar->setGridStyle(a->data().toInt());
+		appsettings::set("regie/grille", a->data().toInt());
+	}
 }
 
 void RegieWindow::setView(int view)
@@ -863,6 +891,33 @@ QWidget *RegieWindow::buildControlBar()
 		m_director->setEnabled(on);
 	});
 	h->addWidget(cell(T("RÉAL. AUTO"), m_directorToggle));
+	// How long a shot stays on air at least before the director may change it.
+	auto *hold = new QPushButton;
+	hold->setObjectName("modeChip");
+	hold->setCursor(Qt::PointingHandCursor);
+	hold->setToolTip(T("Temps minimum d'un plan avant que le réalisateur auto change de caméra."));
+	auto showHold = [this, hold] {
+		const int ms = m_director->rules().minShotMs;
+		hold->setText((ms < 4000 ? QString(T("Rapide")) : QString(T("%1 s")).arg(ms / 1000)) + "  ▾");
+	};
+	showHold();
+	connect(hold, &QPushButton::clicked, this, [this, hold, showHold] {
+		QMenu menu(this);
+		const QList<QPair<QString, int>> list{{T("Rapide (2 s)"), 2000}, {T("6 s"), 6000}, {T("10 s"), 10000}};
+		for (const auto &[text, ms] : list) {
+			QAction *a = menu.addAction(text);
+			a->setCheckable(true);
+			a->setChecked(ms == 2000 ? m_director->rules().minShotMs < 4000 : std::abs(m_director->rules().minShotMs - ms) < 500);
+			a->setData(ms);
+		}
+		if (QAction *a = menu.exec(hold->mapToGlobal(QPoint(0, -menu.sizeHint().height())))) {
+			m_director->rules().minShotMs = a->data().toInt();
+			m_director->rulesChanged();
+			showHold();
+		}
+	});
+	connect(m_director, &AutoDirector::stateChanged, hold, showHold);
+	h->addWidget(cell(T("MAINTIEN"), hold));
 	h->addWidget(separator());
 
 	auto *hi = new QPushButton(T("★  Moment fort"));
@@ -963,6 +1018,20 @@ void RegieWindow::rebuildAudio()
 		auto *name = label(text, "micro");
 		if (master)
 			name->setStyleSheet("color:#FFFFFF;");
+		name->setTextFormat(Qt::RichText);
+		// Too low / too loud: said beside the name, with what to do.
+		connect(m, &VuMeter::alertChanged, name, [name, text](int st) {
+			if (st == LevelWatch::High) {
+				name->setText(text.toHtmlEscaped() + QStringLiteral("  <span style='color:#FF3D57'>● ") + T("TROP FORT") + "</span>");
+				name->setToolTip(T("Le son sature : baissez le gain du micro sur la carte son ou la console."));
+			} else if (st == LevelWatch::Low) {
+				name->setText(text.toHtmlEscaped() + QStringLiteral("  <span style='color:#FFC83D'>● ") + T("TROP BAS") + "</span>");
+				name->setToolTip(T("On entend la personne, mais trop faiblement : montez le gain ou rapprochez le micro."));
+			} else {
+				name->setText(text.toHtmlEscaped());
+				name->setToolTip(QString());
+			}
+		});
 		cl->addWidget(name);
 		m->setFixedHeight(12);
 		m->setMinimumWidth(master ? 120 : 80);
