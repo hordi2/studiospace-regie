@@ -35,6 +35,9 @@ static QWidget *ccell(const QString &micro, QWidget *value)
 	return w;
 }
 
+// Cameras that speak gain (Canon XC) rather than ISO.
+static bool gainMode(const CamState &s) { return s.iso == 0 && s.isos.isEmpty() && !s.gains.isEmpty(); }
+
 static QFrame *csep()
 {
 	auto *f = new QFrame;
@@ -105,7 +108,9 @@ CameraBar::CameraBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio
 	h->setContentsMargins(0, 0, 0, 0);
 	h->setSpacing(14);
 	m_iso = valueButton();
-	h->addWidget(ccell("ISO", m_iso));
+	auto *isoCell = ccell("ISO", m_iso);
+	m_isoLabel = isoCell->findChild<QLabel *>();
+	h->addWidget(isoCell);
 	m_shutter = valueButton();
 	h->addWidget(ccell(T("OBTURATEUR"), m_shutter));
 	auto *iris = new QWidget;
@@ -167,6 +172,15 @@ CameraBar::CameraBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio
 	};
 	pick(m_iso, [this](QMenu &menu) {
 		const CamState &s = m_link->state();
+		if (gainMode(s)) { // Canon XC: gain in dB
+			for (int v : s.gains) {
+				QAction *a = menu.addAction(QString("%1%2 dB").arg(v > 0 ? "+" : "").arg(v), this,
+							    [this, v] { m_link->set("gain", v); });
+				a->setCheckable(true);
+				a->setChecked(v == s.gain);
+			}
+			return;
+		}
 		QList<int> isos = s.isos;
 		if (isos.isEmpty())
 			isos = {100, 200, 400, 800, 1250, 1600, 3200, 6400};
@@ -327,7 +341,13 @@ void CameraBar::refresh()
 		return;
 	}
 	m_stack->setCurrentIndex(2);
-	m_iso->setText(QString("%1  ▾").arg(s.iso));
+	if (gainMode(s)) {
+		m_isoLabel->setText(T("GAIN"));
+		m_iso->setText(QString("%1%2 dB  ▾").arg(s.gain > 0 ? "+" : "").arg(s.gain));
+	} else {
+		m_isoLabel->setText("ISO");
+		m_iso->setText(QString("%1  ▾").arg(s.iso));
+	}
 	m_shutter->setText((s.shutterAngleMode ? QString("%1°").arg(s.shutterAngle) : QString("1/%1").arg(s.shutterSpeed)) + "  ▾");
 	m_irisVal->setText(fstop(s.iris));
 	m_wb->setText(QString("%1 K  ▾").arg(s.whiteBalance));
@@ -457,7 +477,7 @@ void CameraBar::configure(int shot)
 		const QString b = brand->currentData().toString();
 		help->setText(b == "blackmagic"   ? T("Blackmagic : câble réseau (ou adaptateur USB-C vers Ethernet). Dans Blackmagic Camera Setup, "
 							"onglet réseau, activez l'accès réseau (Web media manager). L'adresse est celle affichée par Camera Setup.")
-			      : b == "canon" ? T("Canon C70, C80, C400, C300 III, XF605 : menu Réseau > protocole XC, câble Ethernet, adresse fixe.")
+			      : b == "canon" ? T("Canon C70, C80, C400, C300 III, C500 II, XF605, CR-N : menu Réseau > protocole XC (mise à jour Canon si absent), câble Ethernet, adresse fixe. Avec un mot de passe : nom:motdepasse@192.168.1.50.")
 			      : b == "sony"  ? T("Sony FX3, FX30, FX6, FR7… : menu Réseau > « Commande à distance PC », câble Ethernet ou USB.")
 			      : b == "demo"  ? T("Une caméra imaginaire, pour essayer la barre sans matériel.")
 					     : QString());

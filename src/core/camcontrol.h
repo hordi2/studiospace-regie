@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QVariant>
+#include <QUrl>
 #include <functional>
 
 class QJsonObject;
@@ -111,6 +112,34 @@ public:
 
 private:
 	QTimer *m_timer;
+};
+
+// Canon (XC protocol over HTTP, /-wvhttp-01-/): EOS C80, C400, XF605 and the
+// CR-N / CR-X PTZ cameras. info.cgi reads everything, control.cgi writes.
+// Address "192.168.1.50" or "user:password@192.168.1.50" (Digest, as set in
+// the camera's network settings). Gain in dB, iris in f-stops, ND, Kelvin,
+// one-shot AF and AWB, recording on the card (f.rec) and card time left.
+class CanonLink : public CameraLink {
+	Q_OBJECT
+public:
+	CanonLink(const QString &host, QObject *parent);
+	void set(const QString &key, const QVariant &value) override;
+	void record(bool on) override;
+	void autoFocus() override;
+	void autoWhiteBalance() override;
+	void refresh() override;
+
+private:
+	QUrl url(const QString &cgi, const QString &query = {}) const;
+	void control(const QString &query);
+	void parse(const QByteArray &body);
+	QNetworkAccessManager *m_net;
+	QTimer *m_timer;
+	QString m_user, m_password, m_address;
+	int m_failures = 0;
+	bool m_busy = false;
+	QList<int> m_irisList;   // f × 100, from c.1.me.diaphragm.list
+	QList<int> m_kelvins;
 };
 
 // Canon (XC protocol) and Sony (Camera Remote SDK): the camera is known but

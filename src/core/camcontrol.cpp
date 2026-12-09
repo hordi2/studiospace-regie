@@ -11,6 +11,8 @@
 #include <QPointer>
 #include <QRandomGenerator>
 #include <QTimer>
+#include <QAuthenticator>
+#include <QRegularExpression>
 #include <cmath>
 #include <algorithm>
 
@@ -35,7 +37,9 @@ CameraLink *CameraLink::create(const QString &brand, const QString &host, QObjec
 		return new BlackmagicLink(host, parent);
 	if (brand == "demo")
 		return new DemoCameraLink(host, parent);
-	if (brand == "canon" || brand == "sony")
+	if (brand == "canon")
+		return new CanonLink(host, parent);
+	if (brand == "sony")
 		return new PendingCameraLink(brand, host, parent);
 	return nullptr;
 }
@@ -235,6 +239,283 @@ void BlackmagicLink::record(bool on)
 void BlackmagicLink::autoFocus() { send("PUT", "/lens/focus/doAutoFocus", {{"position", QJsonObject{{"x", 0.5}, {"y", 0.5}}}}); }
 
 void BlackmagicLink::autoWhiteBalance() { send("PUT", "/video/whiteBalance/doAuto", {}); }
+
+// ---------------------------------------------------------------------------
+// Canon XC protocol. Read every second (info.cgi answers "name==value" or
+// "name:=value" lines). Values: gain in tenths of dB, shutter 1/x, iris f×100,
+// ND filter 0/400/1600/6400… (stops = log2(x/100)), Kelvin with c.1.wb=kelvin.
+
+CanonLink::CanonLink(const QString &host, QObject *parent)
+	: CameraLink("canon", host, parent), m_net(new QNetworkAccessManager(this)), m_timer(new QTimer(this))
+{
+	QString h = host.trimmed();
+	h.remove(QRegularExpression("^https?://"));
+	const int at = h.lastIndexOf('@');
+	if (at > 0) {
+		const QString cred = h.left(at);
+		m_user = cred.section(':', 0, 0);
+		m_password = cred.section(':', 1);
+		h = h.mid(at + 1);
+	}
+	while (h.endsWith('/'))
+		h.chop(1);
+	m_address = h;
+	connect(m_net, &QNetworkAccessManager::authenticationRequired, this,
+		[this](QNetworkReply *, QAuthenticator *a) {
+			if (m_user.isEmpty())
+				return;
+			a->setUser(m_user);
+			a->setPassword(m_password);
+		});
+	m_state.message = T("Connexion…");
+	m_state.shutterAngleMode = false;
+	m_state.isos.clear();
+	m_state.gains = {0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36};
+	m_state.nds = {0, 2, 4, 6, 8, 10};
+	m_state.wbMin = 2000;
+	m_state.wbMax = 15000;
+	m_state.tintMin = -9;
+	m_state.tintMax = 9;
+	m_state.speeds = {24, 25, 30, 40, 48, 50, 60, 75, 90, 100, 120, 150, 180, 250, 500, 1000, 2000};
+	m_timer->setInterval(1000);
+	connect(m_timer, &QTimer::timeout, this, &CanonLink::refresh);
+	m_timer->start();
+	QTimer::singleShot(0, this, &CanonLink::refresh);
+}
+
+QUrl CanonLink::url(const QString &cgi, const QString &query) const
+{
+	QUrl u(QStringLiteral("http://%1/-wvhttp-01-/%2").arg(m_address, cgi));
+	if (!query.isEmpty())
+		u.setQuery(query);
+	return u;
+}
+
+void CanonLink::refresh()
+{
+	if (m_busy)
+		return;
+	m_busy = true;
+	QNetworkRequest req(url("info.cgi"));
+	req.setTransferTimeout(2500);
+	QNetworkReply *r = m_net->get(req);
+	connect(r, &QNetworkReply::finished, this, [this, r] {
+		r->deleteLater();
+		m_busy = false;
+		const int code = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		if (code == 401 || r->error() == QNetworkReply::AuthenticationRequiredError) {
+			m_state.online = false;
+			m_state.message = m_user.isEmpty()
+						  ? T("La caméra demande un identifiant : écrivez l'adresse sous la forme nom:motdepasse@adresse.")
+						  : T("Identifiant ou mot de passe refusé par la caméra.");
+			emit changed();
+			return;
+		}
+		if (r->error() != QNetworkReply::NoError || code >= 400) {
+			if (++m_failures >= 2 || !m_state.online) {
+				m_state.online = false;
+				m_state.message =
+					code >= 400
+						? QString(T("La caméra répond %1 : activez le contrôle à distance (XC / Navigateur à distance) dans ses réglages réseau."))
+							  .arg(code)
+						: T("Caméra injoignable : vérifiez le câble réseau et l'adresse.");
+				emit changed();
+			}
+			return;
+		}
+		m_failures = 0;
+		parse(r->readAll());
+		m_state.online = true;
+		m_state.message.clear();
+		emit changed();
+	});
+}
+
+static int ndStops(int raw) { return raw <= 0 ? 0 : int(std::lround(std::log2(raw / 100.0))); }
+static int ndRaw(double stops) { return stops <= 0 ? 0 : int(std::lround(100 * std::pow(2.0, stops))); }
+
+void CanonLink::parse(const QByteArray &body)
+{
+	CamState &s = m_state;
+	auto ints = [](const QString &v) {
+		QList<int> l;
+		for (const QString &x : v.split(',', Qt::SkipEmptyParts)) {
+			bool ok = false;
+			const int n = x.trimmed().toInt(&ok);
+			if (ok)
+				l << n;
+		}
+		return l;
+	};
+	for (const QByteArray &rawLine : body.split('\n')) {
+		const QString line = QString::fromUtf8(rawLine).trimmed();
+		const int eq = line.indexOf('=');
+		if (eq <= 0)
+			continue;
+		QString name = line.left(eq), value = line.mid(eq + 1);
+		if (name.endsWith(':'))
+			name.chop(1);
+		else if (value.startsWith('='))
+			value.remove(0, 1);
+		if (name == "c.1.type") {
+			s.product = "Canon " + value;
+		} else if (name == "c.1.me.gain") {
+			s.gain = int(std::lround(value.toDouble() / 10.0));
+		} else if (name == "c.1.me.gain.list") {
+			QList<int> g;
+			for (int x : ints(value))
+				if (x % 10 == 0 && !g.contains(x / 10))
+					g << x / 10;
+			if (g.size() > 1)
+				s.gains = g;
+		} else if (name == "c.1.me.shutter") {
+			if (value.toInt() > 0)
+				s.shutterSpeed = value.toInt();
+		} else if (name == "c.1.me.shutter.list") {
+			const QList<int> l = ints(value);
+			if (l.size() > 1)
+				s.speeds = l;
+		} else if (name == "c.1.me.diaphragm") {
+			s.iris = value.toInt() / 100.0;
+		} else if (name == "c.1.me.diaphragm.list") {
+			m_irisList = ints(value);
+			std::sort(m_irisList.begin(), m_irisList.end());
+			if (!m_irisList.isEmpty()) {
+				s.irisMin = m_irisList.first() / 100.0;
+				s.irisMax = m_irisList.last() / 100.0;
+			}
+		} else if (name == "c.1.me.diaphragm.mode") {
+			s.irisControllable = true; // manual or auto: a write switches it to manual
+		} else if (name == "c.1.nd.filter") {
+			s.nd = ndStops(value.toInt());
+		} else if (name == "c.1.nd.filter.list") {
+			QList<double> l;
+			for (int x : ints(value))
+				l << ndStops(x);
+			if (l.size() > 1)
+				s.nds = l;
+		} else if (name == "c.1.wb.kelvin") {
+			if (value.toInt() > 0)
+				s.whiteBalance = value.toInt();
+		} else if (name == "c.1.wb.kelvin.list") {
+			m_kelvins = ints(value);
+			if (!m_kelvins.isEmpty()) {
+				s.wbMin = *std::min_element(m_kelvins.begin(), m_kelvins.end());
+				s.wbMax = *std::max_element(m_kelvins.begin(), m_kelvins.end());
+			}
+		} else if (name == "c.1.wb.shift.rgain") {
+			s.tint = value.toInt(); // shown as the red/blue shift
+		} else if (name == "c.1.focus") {
+			s.focusControllable = true;
+		} else if (name == "f.rec.status") {
+			s.recording = value == "rec" || value == "recording";
+		} else if (name == "f.rec.media1.status") {
+			s.card = value == "none" ? QString() : value == "recordable" || value == "rec" ? T("Carte A") : T("Carte A pleine");
+		} else if (name == "f.rec.media1.remainingtime") {
+			s.remainingS = value.toInt() >= 0 ? value.toInt() * 60 : -1;
+		} else if (name == "f.rec.format.media1") {
+			s.codec = value;
+		} else if (name == "f.rec.timecode" || name == "f.timecode") {
+			s.timecode = value;
+		} else if (name == "f.battery.remaining" || name == "f.battery") {
+			bool ok = false;
+			const int pct = value.toInt(&ok);
+			if (ok)
+				s.batteryPct = pct;
+		}
+	}
+}
+
+void CanonLink::control(const QString &query)
+{
+	QNetworkRequest req(url("control.cgi", query));
+	req.setTransferTimeout(2500);
+	QNetworkReply *r = m_net->get(req);
+	connect(r, &QNetworkReply::finished, this, [this, r] {
+		r->deleteLater();
+		QTimer::singleShot(150, this, &CanonLink::refresh);
+	});
+}
+
+void CanonLink::set(const QString &key, const QVariant &v)
+{
+	CamState &s = m_state;
+	if (key == "gain") {
+		s.gain = v.toInt();
+		control(QStringLiteral("c.1.me.gain.mode=manual&c.1.me.gain=%1").arg(v.toInt() * 10));
+	} else if (key == "iso") {
+		// Canon XC speaks gain: ISO 800 is 0 dB on the cinema bodies, +6 dB per doubling.
+		const int db = int(std::lround(6.0 * std::log2(std::max(1, v.toInt()) / 800.0)));
+		set("gain", std::clamp(db, -6, 54));
+		return;
+	} else if (key == "shutterSpeed") {
+		s.shutterSpeed = v.toInt();
+		control(QStringLiteral("c.1.me.shutter.mode=speed&c.1.me.shutter=%1").arg(v.toInt()));
+	} else if (key == "shutterAngle") {
+		// Angle → speed at 25 i/s (172.8° = 1/52, the camera keeps its nearest step).
+		int speed = int(std::lround(25.0 * 360.0 / std::max(1.0, v.toDouble())));
+		if (!s.speeds.isEmpty()) {
+			int best = s.speeds.first();
+			for (int x : s.speeds)
+				if (std::abs(x - speed) < std::abs(best - speed))
+					best = x;
+			speed = best;
+		}
+		set("shutterSpeed", speed);
+		return;
+	} else if (key == "iris" || key == "irisStep") {
+		QList<int> list = m_irisList;
+		if (list.isEmpty())
+			list = {180, 200, 220, 240, 260, 280, 310, 340, 370, 400, 440, 480, 520, 560, 620, 670, 730, 800,
+				870, 950, 1000, 1100, 1200, 1400, 1600, 1900, 2200};
+		int target;
+		if (key == "iris") {
+			target = int(std::lround(v.toDouble() * 100));
+		} else {
+			const int now = int(std::lround(s.iris * 100));
+			int i = 0;
+			while (i < list.size() - 1 && list[i] < now)
+				++i;
+			i = std::clamp(i + (v.toInt() > 0 ? 1 : -1), 0, int(list.size()) - 1);
+			target = list[i];
+		}
+		s.iris = target / 100.0;
+		control(QStringLiteral("c.1.me.diaphragm.mode=manual&c.1.me.diaphragm=%1").arg(target));
+	} else if (key == "nd") {
+		s.nd = v.toDouble();
+		control(QStringLiteral("c.1.nd.filter=%1").arg(ndRaw(v.toDouble())));
+	} else if (key == "wb") {
+		int k = v.toInt();
+		if (!m_kelvins.isEmpty()) { // the camera only takes its own steps
+			int best = m_kelvins.first();
+			for (int x : m_kelvins)
+				if (std::abs(x - k) < std::abs(best - k))
+					best = x;
+			k = best;
+		}
+		s.whiteBalance = k;
+		control(QStringLiteral("c.1.wb=kelvin&c.1.wb.kelvin=%1").arg(k));
+	} else if (key == "tint") {
+		s.tint = v.toInt();
+		control(QStringLiteral("c.1.wb.shift.rgain=%1&c.1.wb.shift.bgain=%2").arg(v.toInt()).arg(-v.toInt()));
+	} else if (key == "focus") {
+		control(QStringLiteral("focus=manual&c.1.focus.value=%1").arg(int(std::lround(v.toDouble() * 1000))));
+	} else if (key == "lut") {
+		s.lut = v.toBool(); // the monitor LUT is not in XC: kept for the régie's own display
+	}
+	emit changed();
+}
+
+void CanonLink::record(bool on)
+{
+	m_state.recording = on;
+	control(QStringLiteral("f.rec=%1").arg(on ? "on" : "off"));
+	emit changed();
+}
+
+void CanonLink::autoFocus() { control("c.1.focus.action=one_shot"); }
+
+void CanonLink::autoWhiteBalance() { control("c.1.wb=auto"); }
 
 // ---------------------------------------------------------------------------
 

@@ -641,7 +641,9 @@ function render(s) {
       const sh = d => cc.angle ? q(['shutterAngle', near(cc.angles, cc.obturateur, d) ?? cc.obturateur]) : q(['shutterSpeed', near(cc.vitesses, cc.obturateur, d) ?? cc.obturateur]);
       const nd = d => q(['nd', near(cc.nds, cc.nd, d) ?? cc.nd]);
       $('cambox').innerHTML = `<div class="camgrid">
-        ${step('ISO', cc.iso, iso(-1), iso(1))}
+        ${!cc.iso && !(cc.isos || []).length && (cc.gains || []).length
+          ? step('GAIN', (cc.gain > 0 ? '+' : '') + cc.gain + ' dB', q(['gain', near(cc.gains, cc.gain, -1) ?? cc.gain]), q(['gain', near(cc.gains, cc.gain, 1) ?? cc.gain]))
+          : step('ISO', cc.iso, iso(-1), iso(1))}
         ${step('OBTURATEUR', cc.angle ? cc.obturateur + '°' : '1/' + cc.obturateur, sh(-1), sh(1))}
         ${step('IRIS', cc.iris ? 'f/' + (+cc.iris.toFixed(1)) : '—', q(['irisStep', 1]), q(['irisStep', -1]), !cc.irisPilotable)}
         ${step('BALANCE', cc.balance + ' K', q(['wb', cc.balance - 100]), q(['wb', cc.balance + 100]))}

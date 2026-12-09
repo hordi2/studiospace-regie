@@ -256,7 +256,7 @@ QByteArray Remote::state()
 			auto dbls = [](const QList<double> &v) { QJsonArray a; for (double x : v) a.append(x); return a; };
 			cams.append(QJsonObject{{"plan", i + 1}, {"nom", all[i].name}, {"marque", CameraLink::brandLabel(l->brand())},
 						{"enLigne", c.online}, {"message", c.message}, {"modele", c.product},
-						{"iso", c.iso}, {"isos", ints(c.isos)},
+						{"iso", c.iso}, {"isos", ints(c.isos)}, {"gain", c.gain}, {"gains", ints(c.gains)},
 						{"angle", c.shutterAngleMode}, {"obturateur", c.shutterAngleMode ? c.shutterAngle : double(c.shutterSpeed)},
 						{"angles", dbls(c.angles)}, {"vitesses", ints(c.speeds)},
 						{"iris", c.iris}, {"irisPilotable", c.irisControllable},
@@ -367,7 +367,7 @@ QByteArray Remote::handle(const QString &method, const QString &path, const QStr
 		}
 		else if (what == "lut")
 			l->set("lut", p.value(4) == "on" ? true : p.value(4) == "off" ? false : !l->state().lut);
-		else if (good && (what == "iso" || what == "wb" || what == "tint" || what == "nd" || what == "irisStep" ||
+		else if (good && (what == "iso" || what == "gain" || what == "wb" || what == "tint" || what == "nd" || what == "irisStep" ||
 				  what == "shutterAngle" || what == "shutterSpeed" || what == "iris"))
 			l->set(what, v);
 		else {

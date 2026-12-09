@@ -36,5 +36,5 @@ private:
 		    *m_tint = nullptr, *m_nd = nullptr, *m_af = nullptr, *m_lut = nullptr, *m_rec = nullptr, *m_copy = nullptr,
 		    *m_presets = nullptr;
 	QPushButton *m_irisMinus = nullptr, *m_irisPlus = nullptr;
-	QLabel *m_card = nullptr, *m_battery = nullptr, *m_info = nullptr, *m_emptyName = nullptr;
+	QLabel *m_isoLabel = nullptr, *m_card = nullptr, *m_battery = nullptr, *m_info = nullptr, *m_emptyName = nullptr;
 };
