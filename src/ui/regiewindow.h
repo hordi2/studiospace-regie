@@ -118,6 +118,7 @@ private:
 	class FaceTracker *m_faceTrack = nullptr;
 	class SubjectTracker *m_subjects = nullptr;
 	void openSubjects();
+	void onGlobalKey(int id);
 	bool m_subtitlesOnAir = true;
 	class QCheckBox *m_directorToggle = nullptr;
 	QLabel *m_directorInfo = nullptr;

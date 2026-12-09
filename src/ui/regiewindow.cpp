@@ -4,6 +4,8 @@
 #include "core/subjecttrack.h"
 #include "subjectdialog.h"
 #include "clapsyncdialog.h"
+#include "hotkeysdialog.h"
+#include "core/globalhotkeys.h"
 #include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
@@ -58,6 +60,7 @@
 #include "core/scripts.h"
 #include "ui/scriptsdialog.h"
 #include <QShortcut>
+#include <QApplication>
 #include "camerascolordialog.h"
 #include "ui/chatdialog.h"
 #include "ui/qr.h"
@@ -240,6 +243,25 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	if (!m_faceTrack)
 		m_faceTrack = new FaceTracker(m_studio, m_director, m_engine, this);
 	m_modes->setTrackers(m_faceTrack, m_subjects);
+	connect(GlobalHotkeys::instance(), &GlobalHotkeys::activated, this, &RegieWindow::onGlobalKey);
+	hotkeys::apply();
+	// Test: STUDIOSPACE_RACCOURCIS=1 turns them on and logs each one received.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_RACCOURCIS")) {
+		hotkeys::setEnabled(true);
+		fprintf(stderr, "RACCOURCIS refusés : %d\n", int(hotkeys::apply().size()));
+		if (qEnvironmentVariableIntValue("STUDIOSPACE_RACCOURCIS") == 2)
+			QTimer::singleShot(2500, this, [this] { (new HotkeysDialog(this))->show(); });
+		if (qEnvironmentVariableIntValue("STUDIOSPACE_RACCOURCIS") == 3)
+			QTimer::singleShot(2500, this, [this] {
+				auto *c = new ClapSyncDialog(m_studio, m_mixer, m_engine, this);
+				c->show();
+			});
+		connect(GlobalHotkeys::instance(), &GlobalHotkeys::activated, this, [this](int id) {
+			QTimer::singleShot(50, this, [this, id] {
+				fprintf(stderr, "RACCOURCI %d → aperçu %d, suivi %d\n", id, m_studio->preview(), m_subjects->enabled());
+			});
+		});
+	}
 	// Test: STUDIOSPACE_SUIVI=1 makes a follow shot, chooses face 0, moves the
 	// frame away and logs how it comes back; =2 also draws a zone and opens
 	// the dialog for captures.
@@ -949,6 +971,15 @@ QWidget *RegieWindow::buildDirectorPanel()
 	pv->addWidget(faces);
 	pv->addWidget(follow);
 	pv->addWidget(person);
+	auto *keys = new QPushButton(T("Raccourcis globaux…"));
+	keys->setObjectName("wide");
+	keys->setCursor(Qt::PointingHandCursor);
+	keys->setToolTip(T("Piloter la régie au clavier même quand une autre fenêtre est devant."));
+	connect(keys, &QPushButton::clicked, this, [this] {
+		HotkeysDialog dlg(this);
+		dlg.exec();
+	});
+	pv->addWidget(keys);
 	pv->addWidget(subs);
 	pv->addStretch();
 	return w;
@@ -2030,4 +2061,28 @@ void RegieWindow::openSubjects()
 {
 	SubjectDialog dlg(m_studio, m_engine, m_subjects, this);
 	dlg.exec();
+}
+
+void RegieWindow::onGlobalKey(int id)
+{
+	if (isActiveWindow() && QApplication::activeModalWidget())
+		return; // a dialog of the régie is open: keys belong to it
+	if ((id <= 9) && m_director->enabled())
+		m_director->setEnabled(false); // the operator takes back control
+	if (id == 0)
+		m_studio->cut();
+	else if (id == 1)
+		m_studio->autoTransition();
+	else if (id >= 2 && id <= 9)
+		m_studio->setPreview(id - 2);
+	else if (id == 10)
+		m_subjects->setHoldAll(!m_subjects->anyHold());
+	else if (id == 11)
+		m_subjects->setEnabled(!m_subjects->enabled());
+	else if (id == 12)
+		m_director->setEnabled(!m_director->enabled());
+	else if (id == 13)
+		highlight();
+	else if (id == 14)
+		toggleRecording();
 }

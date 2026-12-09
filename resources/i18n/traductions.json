@@ -8094,5 +8094,69 @@
  "Suivi arrêté": {
   "en": "Following off",
   "es": "Seguimiento detenido"
+ },
+ "Transition auto": {
+  "en": "Auto transition",
+  "es": "Transición automática"
+ },
+ "Plan %1 en aperçu": {
+  "en": "Shot %1 to preview",
+  "es": "Plano %1 en vista previa"
+ },
+ "Maintenir le plan Suivi / reprendre": {
+  "en": "Hold the Follow shot / resume",
+  "es": "Mantener el plano Seguimiento / reanudar"
+ },
+ "Suivi d'une personne : oui / non": {
+  "en": "Person following: on / off",
+  "es": "Seguimiento de persona: sí / no"
+ },
+ "Réalisateur auto : oui / non": {
+  "en": "Auto director: on / off",
+  "es": "Realizador automático: sí / no"
+ },
+ "Enregistrer / arrêter": {
+  "en": "Record / stop",
+  "es": "Grabar / detener"
+ },
+ "Raccourcis globaux": {
+  "en": "Global shortcuts",
+  "es": "Atajos globales"
+ },
+ "Raccourcis <b>globaux</b>": {
+  "en": "Global <b>shortcuts</b>",
+  "es": "Atajos <b>globales</b>"
+ },
+ "Ces touches pilotent la régie même quand une autre fenêtre est devant (navigateur, logiciel de chants, appel vidéo). Cliquez dans une case puis tapez la combinaison.": {
+  "en": "These keys control the control room even when another window is in front (browser, lyrics software, video call). Click a box, then type the combination.",
+  "es": "Estas teclas controlan la régie incluso cuando otra ventana está delante (navegador, programa de letras, videollamada). Haga clic en una casilla y escriba la combinación."
+ },
+ "Actifs même quand StudioSpace est derrière une autre fenêtre": {
+  "en": "Active even when StudioSpace is behind another window",
+  "es": "Activos incluso cuando StudioSpace está detrás de otra ventana"
+ },
+ "Touches par défaut": {
+  "en": "Default keys",
+  "es": "Teclas por defecto"
+ },
+ "aucune": {
+  "en": "none",
+  "es": "ninguna"
+ },
+ "prise par un autre logiciel": {
+  "en": "taken by another program",
+  "es": "ocupada por otro programa"
+ },
+ "✓ prête": {
+  "en": "✓ ready",
+  "es": "✓ lista"
+ },
+ "Raccourcis globaux…": {
+  "en": "Global shortcuts…",
+  "es": "Atajos globales…"
+ },
+ "Piloter la régie au clavier même quand une autre fenêtre est devant.": {
+  "en": "Control the régie from the keyboard even when another window is in front.",
+  "es": "Controlar la régie con el teclado incluso cuando otra ventana está delante."
  }
 }
