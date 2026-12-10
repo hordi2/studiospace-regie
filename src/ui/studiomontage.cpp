@@ -158,6 +158,7 @@ QString projectsFolder()
 
 // A level meter: -60..0 dB, green → yellow → red (meters may use a gradient).
 class MeterBar : public QWidget {
+	Q_OBJECT // Qt 6.11 findChild<MeterBar*> needs it
 public:
 	explicit MeterBar(QWidget *parent = nullptr) : QWidget(parent) { setFixedHeight(8); }
 	void setLevel(float peak)
@@ -4878,3 +4879,5 @@ void StudioMontage::makeVerticalUi()
 		loadProjectFile(f);
 	}
 }
+
+#include "studiomontage.moc"
