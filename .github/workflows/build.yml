@@ -4,6 +4,11 @@ name: Compilation Mac + Windows
 # only when someone clicks "Run workflow" in the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      nouveautes:
+        description: "Nouveautés affichées dans la fenêtre « Nouvelle version » de la régie (facultatif)"
+        required: false
+        default: ""
 
 env:
   OBS_VERSION: "33.0.1"
@@ -293,10 +298,17 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # The app compares its build with this file to show « Nouvelle version ».
+      # The app compares its build with this file to show « Nouvelle version »,
+      # then downloads the archive for its system and checks its size and checksum.
       - name: version.json
+        env:
+          NOTES: ${{ github.event.inputs.nouveautes }}
         run: |
-          printf '{"build":"%s","date":"%s"}\n' "${GITHUB_SHA::7}" "$(date -u +%Y-%m-%d)" > dist/version.json
+          entry() { [ -f "dist/$1" ] && jq -n --arg s "$(sha256sum "dist/$1" | cut -d' ' -f1)" --argjson n "$(stat -c%s "dist/$1")" '{sha256:$s,size:$n}' || echo null; }
+          jq -n --arg b "${GITHUB_SHA::7}" --arg d "$(date -u +%Y-%m-%d)" --arg notes "$NOTES" \
+            --argjson mac "$(entry StudioSpace-Mac.zip)" --argjson win "$(entry StudioSpace-Windows.zip)" \
+            '{build:$b,date:$d,notes:$notes} + (if $mac then {mac:$mac} else {} end) + (if $win then {windows:$win} else {} end)' > dist/version.json
+          cat dist/version.json
       - name: Release « derniere-version »
         env:
           GH_TOKEN: ${{ github.token }}

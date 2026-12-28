@@ -8158,5 +8158,129 @@
  "Piloter la régie au clavier même quand une autre fenêtre est devant.": {
   "en": "Control the régie from the keyboard even when another window is in front.",
   "es": "Controlar la régie con el teclado incluso cuando otra ventana está delante."
+ },
+ "Impossible d'écrire le script d'installation.": {
+  "en": "Could not write the install script.",
+  "es": "No se pudo escribir el script de instalación."
+ },
+ "Impossible de lancer l'installation.": {
+  "en": "Could not start the installation.",
+  "es": "No se pudo iniciar la instalación."
+ },
+ "La mise à jour automatique n'existe que sur Mac et Windows.": {
+  "en": "Automatic updates exist only on Mac and Windows.",
+  "es": "La actualización automática solo existe en Mac y Windows."
+ },
+ "Impossible de décompresser la nouvelle version.": {
+  "en": "Could not unpack the new version.",
+  "es": "No se pudo descomprimir la nueva versión."
+ },
+ "L'archive téléchargée ne contient pas StudioSpace.": {
+  "en": "The downloaded archive does not contain StudioSpace.",
+  "es": "El archivo descargado no contiene StudioSpace."
+ },
+ "Cette copie a été compilée à la main : elle ne se met pas à jour seule.": {
+  "en": "This copy was built by hand: it does not update itself.",
+  "es": "Esta copia se compiló a mano: no se actualiza sola."
+ },
+ "StudioSpace ne tourne pas depuis son application.": {
+  "en": "StudioSpace is not running from its app.",
+  "es": "StudioSpace no se ejecuta desde su aplicación."
+ },
+ "Glissez d'abord StudioSpace dans le dossier Applications, puis ouvrez-le depuis là.": {
+  "en": "First drag StudioSpace into the Applications folder, then open it from there.",
+  "es": "Primero arrastre StudioSpace a la carpeta Aplicaciones y ábralo desde allí."
+ },
+ "Le dossier de StudioSpace est protégé en écriture.": {
+  "en": "The StudioSpace folder is write-protected.",
+  "es": "La carpeta de StudioSpace está protegida contra escritura."
+ },
+ "Le dossier de StudioSpace est protégé en écriture (par exemple Program Files). Déplacez le dossier StudioSpace dans Documents ou sur le Bureau.": {
+  "en": "The StudioSpace folder is write-protected (Program Files, for example). Move the StudioSpace folder to Documents or the Desktop.",
+  "es": "La carpeta de StudioSpace está protegida contra escritura (por ejemplo Program Files). Mueva la carpeta StudioSpace a Documentos o al Escritorio."
+ },
+ "MISE À JOUR": {
+  "en": "UPDATE",
+  "es": "ACTUALIZACIÓN"
+ },
+ "Une <b>nouvelle version</b> de StudioSpace est prête": {
+  "en": "A <b>new version</b> of StudioSpace is ready",
+  "es": "Una <b>nueva versión</b> de StudioSpace está lista"
+ },
+ "Publiée le %1 · vous avez la version %2.": {
+  "en": "Published on %1 · you have version %2.",
+  "es": "Publicada el %1 · usted tiene la versión %2."
+ },
+ "Nouveautés": {
+  "en": "What's new",
+  "es": "Novedades"
+ },
+ "StudioSpace télécharge la nouvelle version, se ferme quelques secondes et se rouvre tout seul. Vos réglages, modes et projets sont gardés.": {
+  "en": "StudioSpace downloads the new version, closes for a few seconds and reopens by itself. Your settings, modes and projects are kept.",
+  "es": "StudioSpace descarga la nueva versión, se cierra unos segundos y se vuelve a abrir solo. Sus ajustes, modos y proyectos se conservan."
+ },
+ "Vous pouvez la télécharger depuis la page du logiciel.": {
+  "en": "You can download it from the software page.",
+  "es": "Puede descargarla desde la página del programa."
+ },
+ "Installer maintenant": {
+  "en": "Install now",
+  "es": "Instalar ahora"
+ },
+ "Ouvrir la page de téléchargement": {
+  "en": "Open the download page",
+  "es": "Abrir la página de descarga"
+ },
+ "Vous pouvez réessayer ou la télécharger depuis la page du logiciel.": {
+  "en": "You can try again or download it from the software page.",
+  "es": "Puede reintentar o descargarla desde la página del programa."
+ },
+ "Réessayer": {
+  "en": "Try again",
+  "es": "Reintentar"
+ },
+ "Le direct ou l'enregistrement est en cours. Arrêtez-les d'abord : la mise à jour ferme StudioSpace quelques secondes.": {
+  "en": "A live or a recording is running. Stop them first: the update closes StudioSpace for a few seconds.",
+  "es": "Hay un directo o una grabación en curso. Deténgalos primero: la actualización cierra StudioSpace unos segundos."
+ },
+ "Impossible d'écrire dans le dossier temporaire.": {
+  "en": "Could not write to the temporary folder.",
+  "es": "No se pudo escribir en la carpeta temporal."
+ },
+ "Téléchargement de la nouvelle version…": {
+  "en": "Downloading the new version…",
+  "es": "Descargando la nueva versión…"
+ },
+ "Le téléchargement n'a pas abouti. Vérifiez la connexion internet.": {
+  "en": "The download did not finish. Check the internet connection.",
+  "es": "La descarga no terminó. Compruebe la conexión a internet."
+ },
+ "Vérification de la nouvelle version…": {
+  "en": "Checking the new version…",
+  "es": "Comprobando la nueva versión…"
+ },
+ "Le fichier téléchargé est incomplet.": {
+  "en": "The downloaded file is incomplete.",
+  "es": "El archivo descargado está incompleto."
+ },
+ "Le fichier téléchargé est abîmé (empreinte différente).": {
+  "en": "The downloaded file is damaged (checksum differs).",
+  "es": "El archivo descargado está dañado (huella distinta)."
+ },
+ "Préparation de l'installation…": {
+  "en": "Preparing the installation…",
+  "es": "Preparando la instalación…"
+ },
+ "Le direct ou l'enregistrement a démarré entre-temps. Relancez la mise à jour après.": {
+  "en": "A live or a recording started meanwhile. Run the update again afterwards.",
+  "es": "Un directo o una grabación empezó mientras tanto. Vuelva a lanzar la actualización después."
+ },
+ "StudioSpace se ferme et se rouvre dans la nouvelle version…": {
+  "en": "StudioSpace closes and reopens in the new version…",
+  "es": "StudioSpace se cierra y se vuelve a abrir en la nueva versión…"
+ },
+ "Une version plus récente est disponible (%1). Cliquez pour l'installer.": {
+  "en": "A newer version is available (%1). Click to install it.",
+  "es": "Hay una versión más reciente (%1). Haga clic para instalarla."
  }
 }
