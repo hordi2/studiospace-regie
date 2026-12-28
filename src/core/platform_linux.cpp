@@ -20,4 +20,8 @@ void fillWindow(gs_window &out, QWidget *w)
 	out.display = x11Display();
 }
 const char *graphicsModule() { return "libobs-opengl"; }
+QVector<QPair<QString, QString>> continuityCameras()
+{
+	return {};
+}
 }

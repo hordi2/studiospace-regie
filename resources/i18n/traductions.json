@@ -8158,5 +8158,33 @@
  "Piloter la régie au clavier même quand une autre fenêtre est devant.": {
   "en": "Control the régie from the keyboard even when another window is in front.",
   "es": "Controlar la régie con el teclado incluso cuando otra ventana está delante."
+ },
+ "Scannez le QR code avec un téléphone ou une tablette, sur n'importe quel réseau : le même Wi-Fi, un autre Wi-Fi ou la 4G. Images des caméras, switch, son de chaque micro, caméras PTZ, habillage, enregistrement et direct, au bout des doigts.": {
+  "en": "Scan the QR code with a phone or tablet on any network: the same Wi-Fi, another Wi-Fi or 4G. Camera pictures, switching, every mic's sound, PTZ cameras, graphics, recording and live, at your fingertips.",
+  "es": "Escanee el código QR con un teléfono o una tableta en cualquier red: la misma Wi-Fi, otra Wi-Fi o 4G. Imágenes de las cámaras, conmutación, sonido de cada micro, cámaras PTZ, grafismo, grabación y directo, al alcance de la mano."
+ },
+ "Activer la télécommande": {
+  "en": "Turn on the remote",
+  "es": "Activar el mando a distancia"
+ },
+ "Partout : autre Wi-Fi ou 4G (par Internet)": {
+  "en": "Everywhere: another Wi-Fi or 4G (over the Internet)",
+  "es": "En todas partes: otra Wi-Fi o 4G (por Internet)"
+ },
+ "Ce QR code marche partout : même Wi-Fi, autre Wi-Fi ou 4G, à l'autre bout de la ville ou du pays. Le téléphone passe par notre relais sécurisé, puis se relie à la régie. Le même code est demandé. L'ordinateur et le téléphone ont seulement besoin d'Internet.": {
+  "en": "This QR code works everywhere: same Wi-Fi, another Wi-Fi or 4G, across town or across the country. The phone goes through our secure relay, then links to the control room. The same code is asked. The computer and the phone only need the Internet.",
+  "es": "Este código QR funciona en todas partes: la misma Wi-Fi, otra Wi-Fi o 4G, al otro lado de la ciudad o del país. El teléfono pasa por nuestro relé seguro y luego se conecta a la régie. Se pide el mismo código. El ordenador y el teléfono solo necesitan Internet."
+ },
+ "Relais entre réseaux pas encore activé : certains réseaux mobiles ou d'entreprise peuvent bloquer la liaison.": {
+  "en": "Cross-network relay not turned on yet: some mobile or company networks may block the link.",
+  "es": "Relé entre redes aún no activado: algunas redes móviles o de empresa pueden bloquear la conexión."
+ },
+ "Marche sur le même Wi-Fi, un autre Wi-Fi ou en 4G : il suffit d'Internet des deux côtés. Branchez le téléphone et posez-le sur un pied.": {
+  "en": "Works on the same Wi-Fi, another Wi-Fi or 4G: both sides just need the Internet. Plug the phone in and put it on a stand.",
+  "es": "Funciona en la misma Wi-Fi, otra Wi-Fi o 4G: basta con Internet en ambos lados. Enchufe el teléfono y colóquelo en un trípode."
+ },
+ "Le téléphone devient un micro-cravate : une tranche dans la console, rien à l'image. Même Wi-Fi, autre Wi-Fi ou 4G. Gardez-le branché, à 20 cm de la bouche.": {
+  "en": "The phone becomes a lavalier mic: a strip in the console, nothing on screen. Same Wi-Fi, another Wi-Fi or 4G. Keep it plugged in, 20 cm from the mouth.",
+  "es": "El teléfono se convierte en un micrófono de solapa: una tira en la consola, nada en la imagen. Misma Wi-Fi, otra Wi-Fi o 4G. Manténgalo enchufado, a 20 cm de la boca."
  }
 }

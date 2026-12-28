@@ -1,5 +1,8 @@
 #pragma once
 #include <graphics/graphics.h>
+#include <QPair>
+#include <QString>
+#include <QVector>
 #include <QWidget>
 
 // Small per-OS layer: everything that differs between macOS, Windows and Linux.
@@ -13,4 +16,7 @@ void prepareObs();
 void fillWindow(gs_window &out, QWidget *w);
 // Graphics backend libobs loads: Metal/OpenGL on macOS, Direct3D 11 on Windows.
 const char *graphicsModule();
+// macOS: iPhones usable as a camera (Continuity Camera, macOS 14+), as (name, unique id).
+// OBS's camera module does not look for them, but opens them by their id. Empty elsewhere.
+QVector<QPair<QString, QString>> continuityCameras();
 }

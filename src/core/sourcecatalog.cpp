@@ -1,4 +1,5 @@
 #include "sourcecatalog.h"
+#include "platform.h"
 #include "ndi.h"
 #include "ui/i18n.h"
 #include <QDir>
@@ -217,6 +218,15 @@ QVector<SourceDevice> devices(const SourceCategory &c)
 	}
 	obs_properties_destroy(props);
 	obs_source_release(probe);
+	// iPhone as a camera on a Mac (Continuity Camera): listed by us, opened by OBS by its id.
+	if (c.key == "camera" && c.deviceKey == "device")
+		for (const auto &[name, id] : platform::continuityCameras()) {
+			bool known = false;
+			for (const SourceDevice &d : out)
+				known = known || d.value == id;
+			if (!known)
+				out << SourceDevice{name + " (iPhone)", id};
+		}
 	return out;
 }
 

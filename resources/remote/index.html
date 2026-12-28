@@ -480,7 +480,7 @@ async function connectLink() {
         if (m.msg.sid === sid && m.msg.type === 'offer' && !L.pc) answer(ice, m.msg.sdp, sid);
       }
     } catch (e) {}
-    if (Date.now() - t0 > 15000) linkScreen("La régie ne répond pas. Vérifiez qu'elle est ouverte et que « Aussi en 4G » est coché dans la télécommande (touche T).");
+    if (Date.now() - t0 > 15000) linkScreen("La régie ne répond pas. Vérifiez qu'elle est ouverte, reliée à Internet, et que « Partout » est coché dans la télécommande (touche T).");
     await new Promise(r => setTimeout(r, 1200));
   }
 }
@@ -489,7 +489,7 @@ async function answer(ice, sdp, sid) {
   const pc = L.pc = new RTCPeerConnection(ice);
   pc.ondatachannel = e => {
     const dc = L.dc = e.channel; dc.binaryType = 'arraybuffer';
-    dc.onopen = () => { L.up = true; $('link').style.display = 'none'; $('net').style.display = 'inline-block'; refresh(); };
+    dc.onopen = () => { L.up = true; L.fails = 0; $('link').style.display = 'none'; $('net').style.display = 'inline-block'; refresh(); };
     dc.onclose = () => { if (L.sid === sid) lost(); };
     dc.onmessage = ev => {
       if (typeof ev.data === 'string') {
@@ -506,7 +506,13 @@ async function answer(ice, sdp, sid) {
   await pc.setLocalDescription(await pc.createAnswer());
   await new Promise(r => { if (pc.iceGatheringState === 'complete') r(); else { pc.onicegatheringstatechange = () => pc.iceGatheringState === 'complete' && r(); setTimeout(r, 4000); } });
   relayPost({ type: 'answer', sid, sdp: pc.localDescription.sdp }).catch(() => {});
-  L.timer = setTimeout(() => { if (!L.up && L.sid === sid) connectLink(); }, 20000);
+  L.timer = setTimeout(() => {
+    if (L.up || L.sid !== sid) return;
+    // The régie answered but the link never opened: a network between them blocks it.
+    L.fails = (L.fails || 0) + 1;
+    connectLink();
+    if (L.fails >= 2) linkScreen("La régie répond, mais ce réseau bloque la liaison. Essayez le Wi-Fi ou la 4G, ou activez le relais entre réseaux de la régie. Nouvel essai…");
+  }, 20000);
 }
 function lost() {
   if (!L.up && L.pc && L.pc.connectionState === 'connecting') return;

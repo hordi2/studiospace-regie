@@ -1,5 +1,6 @@
 #include "platform.h"
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
 #include <string>
 
 // CEF (web page sources) asks the application whether it is inside sendEvent.
@@ -46,5 +47,18 @@ const char *graphicsModule()
 	else
 		path = file.UTF8String;
 	return path.c_str();
+}
+QVector<QPair<QString, QString>> continuityCameras()
+{
+	QVector<QPair<QString, QString>> out;
+	if (@available(macOS 14, *)) {
+		AVCaptureDeviceDiscoverySession *s = [AVCaptureDeviceDiscoverySession
+			discoverySessionWithDeviceTypes:@[AVCaptureDeviceTypeContinuityCamera]
+					      mediaType:AVMediaTypeVideo
+					       position:AVCaptureDevicePositionUnspecified];
+		for (AVCaptureDevice *d in s.devices)
+			out.append({QString::fromNSString(d.localizedName), QString::fromNSString(d.uniqueID)});
+	}
+	return out;
 }
 }

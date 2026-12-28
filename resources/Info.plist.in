@@ -16,6 +16,8 @@
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSPrincipalClass</key><string>NSApplication</string>
 	<key>NSCameraUsageDescription</key><string>StudioSpace affiche vos caméras dans la régie.</string>
+	<!-- iPhone as a webcam on Mac (Continuity Camera): without this key macOS hides it from the app. -->
+	<key>NSCameraUseContinuityCameraDeviceType</key><true/>
 	<key>NSMicrophoneUsageDescription</key><string>StudioSpace mixe vos micros pour le direct et l'enregistrement.</string>
 	<key>NSScreenCaptureUsageDescription</key><string>StudioSpace peut montrer l'écran de l'ordinateur à l'antenne.</string>
 	<key>NSBonjourServices</key>

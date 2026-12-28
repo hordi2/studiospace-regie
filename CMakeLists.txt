@@ -132,7 +132,7 @@ if(APPLE)
   set_target_properties(studiospace PROPERTIES MACOSX_BUNDLE ON OUTPUT_NAME "StudioSpace"
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/resources/Info.plist.in"
     INSTALL_RPATH "@executable_path/../Frameworks" BUILD_WITH_INSTALL_RPATH OFF)
-  target_link_libraries(studiospace PRIVATE "-framework AppKit" "-framework CoreAudio" "-framework AudioToolbox"
+  target_link_libraries(studiospace PRIVATE "-framework AppKit" "-framework AVFoundation" "-framework CoreAudio" "-framework AudioToolbox"
     "-framework CoreFoundation" "-framework Carbon")
   set_source_files_properties(src/core/platform_mac.mm PROPERTIES COMPILE_FLAGS "-fobjc-arc")
 elseif(WIN32)
