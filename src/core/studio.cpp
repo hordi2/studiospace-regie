@@ -1,5 +1,10 @@
 #include "studio.h"
 #include "undo.h"
+#include "framesource.h"
+#include <graphics/matrix4.h>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <cmath>
 #include <memory>
 #include "ui/i18n.h"
 #include <QMetaObject>
@@ -21,6 +26,7 @@ Studio::Studio(uint32_t width, uint32_t height, QObject *parent)
 	: QObject(parent), m_width(width), m_height(height)
 {
 	m_session.start();
+	m_baseTransition = m_transitionId;
 	m_transition = obs_source_create_private(m_transitionId.toUtf8().constData(), "Transition", nullptr);
 	obs_transition_set_size(m_transition, width, height);
 	signal_handler_connect(obs_source_get_signal_handler(m_transition), "transition_stop",
@@ -40,14 +46,18 @@ Studio::~Studio()
 		obs_source_dec_active(obs_scene_get_source(s.scene));
 		obs_scene_release(s.scene);
 	}
+	for (obs_source_t *src : m_library)
+		obs_source_release(src);
 }
 
 int Studio::addShot(const QString &name, const QString &subtitle, const QString &group,
 		    obs_source_t *input)
 {
 	Shot s{name, subtitle, group, obs_scene_create_private(name.toUtf8().constData()), input};
-	if (input)
+	if (input) {
 		obs_scene_add(s.scene, input);
+		addToLibrary(input);
+	}
 	applyLayout(s, true);
 	return insertShot(s);
 }
@@ -147,8 +157,14 @@ void Studio::autoTransition()
 	if (m_preview < 0 || m_preview == m_program || inTransition())
 		return;
 	m_manual = false;
+	// A scene can come on air with its own transition.
+	const Shot &next = m_shots[m_preview];
+	const QString want = next.transition.isEmpty() ? m_baseTransition : next.transition;
+	if (!want.isEmpty() && want != m_transitionId)
+		applyTransition(want, 0);
+	const int ms = next.transitionMs > 0 ? next.transitionMs : m_durationMs;
 	m_pendingProgram = m_preview;
-	if (!obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(m_durationMs),
+	if (!obs_transition_start(m_transition, OBS_TRANSITION_MODE_AUTO, uint32_t(ms),
 				  shotSource(m_preview))) {
 		m_pendingProgram = -1;
 		cut();
@@ -158,7 +174,7 @@ void Studio::autoTransition()
 		m_insert = false;
 		emit insertChanged(false);
 	}
-	emit programStarting(m_preview, m_transitionId, m_durationMs);
+	emit programStarting(m_preview, m_transitionId, ms);
 }
 
 void Studio::setTBar(double t)
@@ -235,19 +251,92 @@ QVector<TransitionKind> Studio::transitionKinds()
 		{kStinger, T("Vidéo logo")}};
 }
 
+QVector<Studio::TransitionChoice> Studio::allTransitions()
+{
+	QVector<TransitionChoice> v;
+	auto add = [&v](const QString &key, const QString &label, const QString &family) { v.push_back({key, label, family}); };
+	add("cut_transition", T("Coupe sèche"), T("Essentiels"));
+	add("fade_transition", T("Fondu"), T("Essentiels"));
+	add("fade_to_color_transition:000000", T("Fondu au noir"), T("Essentiels"));
+	add("fade_to_color_transition:FFFFFF", T("Fondu au blanc"), T("Essentiels"));
+	add("fade_to_color_transition:1A5BFF", T("Fondu au bleu StudioSpace"), T("Essentiels"));
+	add("studiospace_ruban", T("Ruban StudioSpace"), T("StudioSpace"));
+	add("studiospace_zoom", T("Zoom dans la scène"), T("StudioSpace"));
+	add(kStinger, T("Vidéo logo (stinger)"), T("StudioSpace"));
+	const struct { const char *dir, *label; } dirs[] = {{"left", "vers la gauche"}, {"right", "vers la droite"},
+							    {"up", "vers le haut"}, {"down", "vers le bas"}};
+	for (const auto &d : dirs)
+		add(QString("slide_transition:%1").arg(d.dir), T("Glissé ") + T(d.label), T("Mouvement"));
+	for (const auto &d : dirs)
+		add(QString("swipe_transition:%1").arg(d.dir), T("Balayage ") + T(d.label), T("Mouvement"));
+	for (const auto &d : dirs)
+		add(QString("swipe_transition:%1:in").arg(d.dir), T("Recouvrement ") + T(d.label), T("Mouvement"));
+	// Wipe shapes shipped with libobs (obs-transitions/luma_wipes).
+	const struct { const char *file, *label; } wipes[] = {
+		{"linear-h.png", "Volet horizontal"}, {"linear-v.png", "Volet vertical"},
+		{"linear-topleft.png", "Volet en diagonale ↘"}, {"linear-topright.png", "Volet en diagonale ↙"},
+		{"barndoor-h.png", "Portes horizontales"}, {"barndoor-v.png", "Portes verticales"},
+		{"barndoor-topleft.png", "Portes en diagonale ↘"}, {"barndoor-botleft.png", "Portes en diagonale ↗"},
+		{"iris.png", "Iris"}, {"circles.png", "Cercles"}, {"clock.png", "Horloge"}, {"spiral.png", "Spirale"},
+		{"fan.png", "Éventail"}, {"burst.png", "Éclat"}, {"square.png", "Carré"}, {"squares.png", "Carrés"},
+		{"box-topleft.png", "Boîte depuis ↖"}, {"box-topright.png", "Boîte depuis ↗"},
+		{"box-botleft.png", "Boîte depuis ↙"}, {"box-botright.png", "Boîte depuis ↘"},
+		{"blinds-h.png", "Stores"}, {"stripes.png", "Rayures"}, {"strips-h.png", "Bandes horizontales"},
+		{"strips-v.png", "Bandes verticales"}, {"checkerboard-small.png", "Damier"},
+		{"zigzag-h.png", "Zigzag horizontal"}, {"zigzag-v.png", "Zigzag vertical"},
+		{"parallel-zigzag-h.png", "Zigzags parallèles"}, {"parallel-zigzag-v.png", "Zigzags verticaux"},
+		{"sinus9.png", "Vagues"}, {"curtain.png", "Rideau"}, {"cloud.png", "Nuage"},
+		{"watercolor.png", "Aquarelle"}, {"fractal.png", "Fractale"}};
+	for (const auto &w : wipes)
+		add(QString("luma_wipe_transition:%1").arg(w.file), T(w.label), T("Formes"));
+	return v;
+}
+
+QString Studio::transitionLabel(const QString &key)
+{
+	for (const TransitionChoice &c : allTransitions())
+		if (c.key == key)
+			return c.label;
+	for (const auto &k : transitionKinds())
+		if (k.id == key)
+			return k.label;
+	return key;
+}
+
 void Studio::setTransition(const QString &id)
 {
-	if ((id == m_transitionId && id != kStinger) || inTransition())
+	m_baseTransition = id;
+	applyTransition(id, 0);
+}
+
+void Studio::applyTransition(const QString &key, int)
+{
+	const QString id = key.section(':', 0, 0);
+	if ((key == m_transitionId && id != kStinger) || inTransition() || id.isEmpty())
 		return;
-	obs_data_t *settings = nullptr;
+	obs_data_t *settings = obs_data_create();
 	if (id == kStinger) {
-		if (m_stingerFile.isEmpty())
+		if (m_stingerFile.isEmpty()) {
+			obs_data_release(settings);
 			return;
-		settings = obs_data_create();
+		}
 		obs_data_set_string(settings, "path", m_stingerFile.toUtf8().constData());
 		obs_data_set_int(settings, "tp_type", 0); // cut point given in time
 		obs_data_set_int(settings, "transition_point", m_stingerPointMs);
 		obs_data_set_bool(settings, "hw_decode", true);
+	} else if (id == "slide_transition" || id == "swipe_transition") {
+		obs_data_set_string(settings, "direction", key.section(':', 1, 1).toUtf8().constData());
+		if (id == "swipe_transition")
+			obs_data_set_bool(settings, "swipe_in", key.section(':', 2, 2) == "in");
+	} else if (id == "luma_wipe_transition") {
+		obs_data_set_string(settings, "luma_image", key.section(':', 1).toUtf8().constData());
+		obs_data_set_double(settings, "luma_softness", 0.08);
+	} else if (id == "fade_to_color_transition") {
+		const uint32_t rgb = key.section(':', 1, 1).toUInt(nullptr, 16);
+		// libobs colours are ABGR.
+		const uint32_t abgr = 0xFF000000u | ((rgb & 0xFF) << 16) | (rgb & 0xFF00) | ((rgb >> 16) & 0xFF);
+		obs_data_set_int(settings, "color", abgr);
+		obs_data_set_int(settings, "switch_point", 50);
 	}
 	obs_source_t *next = obs_source_create_private(id.toUtf8().constData(), "Transition", settings);
 	obs_data_release(settings);
@@ -264,8 +353,17 @@ void Studio::setTransition(const QString &id)
 	m_transition = next;
 	signal_handler_connect(obs_source_get_signal_handler(m_transition), "transition_stop",
 			       &Studio::onTransitionStop, this);
-	m_transitionId = id;
+	m_transitionId = key;
 	emit transitionChanged();
+}
+
+void Studio::setSceneTransition(int shot, const QString &key, int ms)
+{
+	if (shot < 0 || shot >= m_shots.size())
+		return;
+	m_shots[shot].transition = key;
+	m_shots[shot].transitionMs = ms;
+	emit layoutChanged();
 }
 
 void Studio::setStinger(const QString &file, int cutPointMs)
@@ -409,6 +507,8 @@ static void fillBox(obs_sceneitem_t *item, float x, float y, float w, float h)
 
 void Studio::applyLayout(Shot &s, bool force)
 {
+	if (s.layout.kind == "libre")
+		return; // placed by hand in the scene editor
 	const auto items = itemsOf(s.scene);
 	if (items.isEmpty())
 		return;
@@ -529,8 +629,10 @@ int Studio::addComposition(const QString &name, const QString &kind, const QVect
 	Shot s{name, subtitle, group, obs_scene_create_private(name.toUtf8().constData()), inputs[0]};
 	s.layout.kind = kind;
 	for (obs_source_t *in : inputs)
-		if (in)
+		if (in) {
 			obs_scene_add(s.scene, in);
+			addToLibrary(in);
+		}
 	applyLayout(s, true);
 	return insertShot(s);
 }
@@ -541,20 +643,18 @@ int Studio::addComposition(const QString &name, const QString &kind, const QVect
 bool Studio::save(const QString &path) const
 {
 	obs_data_t *root = obs_data_create();
-	obs_data_set_int(root, "version", 2);
+	obs_data_set_int(root, "version", 3);
+	// Version 3: every source of the library once (also the ones no scene
+	// shows), then each scene; free scenes list their elements.
 	obs_data_array_t *sources = obs_data_array_create();
-	QVector<obs_source_t *> saved;
+	for (obs_source_t *src : m_library) {
+		obs_data_t *d = obs_save_source(src);
+		obs_data_array_push_back(sources, d);
+		obs_data_release(d);
+	}
 	obs_data_array_t *arr = obs_data_array_create();
-	for (const Shot &s : m_shots) {
-		for (obs_sceneitem_t *item : itemsOf(s.scene)) {
-			obs_source_t *src = obs_sceneitem_get_source(item);
-			if (saved.contains(src))
-				continue;
-			saved.push_back(src);
-			obs_data_t *d = obs_save_source(src);
-			obs_data_array_push_back(sources, d);
-			obs_data_release(d);
-		}
+	for (int si = 0; si < m_shots.size(); ++si) {
+		const Shot &s = m_shots[si];
 		obs_data_t *item = obs_data_create();
 		obs_data_set_string(item, "name", s.name.toUtf8().constData());
 		obs_data_set_string(item, "subtitle", s.subtitle.toUtf8().constData());
@@ -563,15 +663,23 @@ bool Studio::save(const QString &path) const
 		obs_data_set_double(item, "zoom", s.layout.zoom);
 		obs_data_set_double(item, "cx", s.layout.cx);
 		obs_data_set_double(item, "cy", s.layout.cy);
-		obs_data_array_t *names = obs_data_array_create();
-		for (obs_sceneitem_t *it : itemsOf(s.scene)) {
-			obs_data_t *n = obs_data_create();
-			obs_data_set_string(n, "source", obs_source_get_name(obs_sceneitem_get_source(it)));
-			obs_data_array_push_back(names, n);
-			obs_data_release(n);
+		obs_data_set_string(item, "transition", s.transition.toUtf8().constData());
+		obs_data_set_int(item, "transition_ms", s.transitionMs);
+		if (s.layout.kind == "libre") {
+			const QByteArray json = QJsonDocument(sceneState(si)).toJson(QJsonDocument::Compact);
+			obs_data_set_string(item, "items", json.constData());
+		} else {
+			obs_data_array_t *names = obs_data_array_create();
+			for (obs_sceneitem_t *it : itemsOf(s.scene)) {
+				obs_data_t *n = obs_data_create();
+				obs_data_set_string(n, "source",
+						    obs_source_get_name(frame::childOf(obs_sceneitem_get_source(it))));
+				obs_data_array_push_back(names, n);
+				obs_data_release(n);
+			}
+			obs_data_set_array(item, "inputs", names);
+			obs_data_array_release(names);
 		}
-		obs_data_set_array(item, "inputs", names);
-		obs_data_array_release(names);
 		obs_data_array_push_back(arr, item);
 		obs_data_release(item);
 	}
@@ -579,7 +687,7 @@ bool Studio::save(const QString &path) const
 	obs_data_set_array(root, "shots", arr);
 	obs_data_set_int(root, "program", m_program);
 	obs_data_set_int(root, "preview", m_preview);
-	obs_data_set_string(root, "transition", m_transitionId.toUtf8().constData());
+	obs_data_set_string(root, "transition", m_baseTransition.toUtf8().constData());
 	obs_data_set_int(root, "duration_ms", m_durationMs);
 	obs_data_set_string(root, "stinger_file", m_stingerFile.toUtf8().constData());
 	obs_data_set_int(root, "stinger_point_ms", m_stingerPointMs);
@@ -601,8 +709,10 @@ bool Studio::load(const QString &path)
 	obs_data_array_t *sources = obs_data_get_array(root, "sources");
 	for (size_t i = 0; i < obs_data_array_count(sources); ++i) {
 		obs_data_t *d = obs_data_array_item(sources, i);
-		if (obs_source_t *src = obs_load_source(d))
+		if (obs_source_t *src = obs_load_source(d)) {
 			loaded.push_back(src);
+			addToLibrary(src);
+		}
 		obs_data_release(d);
 	}
 	obs_data_array_release(sources);
@@ -624,6 +734,7 @@ bool Studio::load(const QString &path)
 			// Version 1 file: one input stored inside the shot.
 			if (obs_source_t *src = obs_load_source(old)) {
 				loaded.push_back(src);
+				addToLibrary(src);
 				s.input = src;
 				obs_scene_add(s.scene, src);
 			}
@@ -651,8 +762,16 @@ bool Studio::load(const QString &path)
 			}
 			obs_data_array_release(names);
 		}
-		applyLayout(s, true);
-		insertShot(s);
+		s.transition = QString::fromUtf8(obs_data_get_string(item, "transition"));
+		s.transitionMs = int(obs_data_get_int(item, "transition_ms"));
+		if (s.layout.kind == "libre") {
+			const QByteArray json = obs_data_get_string(item, "items");
+			const int at = insertShot(s);
+			setSceneState(at, QJsonDocument::fromJson(json).array());
+		} else {
+			applyLayout(s, true);
+			insertShot(s);
+		}
 		obs_data_release(item);
 	}
 	obs_data_array_release(arr);
@@ -689,7 +808,7 @@ static bool sceneHas(obs_scene_t *scene, obs_source_t *input, int depth = 0)
 		scene,
 		[](obs_scene_t *, obs_sceneitem_t *item, void *p) {
 			auto *c = static_cast<Ctx *>(p);
-			obs_source_t *src = obs_sceneitem_get_source(item);
+			obs_source_t *src = frame::childOf(obs_sceneitem_get_source(item));
 			if (src == c->input && obs_sceneitem_visible(item))
 				c->found = true;
 			else if (obs_scene_t *sub = obs_scene_from_source(src))
@@ -713,4 +832,326 @@ bool Studio::shotShows(int shot, obs_source_t *input) const
 	if (!input || shot < 0 || shot >= m_shots.size())
 		return false;
 	return m_shots[shot].input == input || sceneHas(m_shots[shot].scene, input);
+}
+
+// ---------------------------------------------------------------------------
+// Source library and free scenes.
+
+static obs_source_t *findInput(const QVector<obs_source_t *> &lib, const QString &name)
+{
+	const QByteArray n = name.toUtf8();
+	for (obs_source_t *s : lib)
+		if (strcmp(obs_source_get_name(s), n.constData()) == 0)
+			return s;
+	return nullptr;
+}
+
+void Studio::addToLibrary(obs_source_t *src)
+{
+	src = frame::childOf(src);
+	if (!src || m_library.contains(src) || obs_scene_from_source(src))
+		return;
+	// Elements of scenes are found again by name: keep names unique.
+	const QString base = QString::fromUtf8(obs_source_get_name(src));
+	QString name = base;
+	for (int n = 2; findInput(m_library, name); ++n)
+		name = QString("%1 %2").arg(base).arg(n);
+	if (name != base)
+		obs_source_set_name(src, name.toUtf8().constData());
+	m_library.push_back(obs_source_get_ref(src));
+	emit libraryChanged();
+}
+
+int Studio::scenesUsing(obs_source_t *src) const
+{
+	int n = 0;
+	for (const Shot &s : m_shots)
+		for (obs_sceneitem_t *it : itemsOf(s.scene))
+			if (frame::childOf(obs_sceneitem_get_source(it)) == src) {
+				++n;
+				break;
+			}
+	return n;
+}
+
+void Studio::removeFromLibrary(obs_source_t *src)
+{
+	if (!m_library.contains(src))
+		return;
+	for (int i = 0; i < m_shots.size(); ++i) {
+		bool touched = false;
+		for (obs_sceneitem_t *it : itemsOf(m_shots[i].scene))
+			if (frame::childOf(obs_sceneitem_get_source(it)) == src) {
+				obs_sceneitem_remove(it);
+				touched = true;
+			}
+		if (touched) {
+			refreshInput(m_shots[i]);
+			emit sceneChanged(i);
+		}
+	}
+	m_library.removeAll(src);
+	obs_source_release(src);
+	emit libraryChanged();
+	emit layoutChanged();
+}
+
+void Studio::refreshInput(Shot &s)
+{
+	// The scene's "main input" (camera bar, tracking…): its biggest element.
+	obs_source_t *best = nullptr;
+	double area = -1;
+	for (obs_sceneitem_t *it : itemsOf(s.scene)) {
+		if (!obs_sceneitem_visible(it))
+			continue;
+		matrix4 m;
+		obs_sceneitem_get_box_transform(it, &m);
+		const double a = std::abs(double(m.x.x) * m.y.y - double(m.x.y) * m.y.x);
+		if (a > area) {
+			area = a;
+			best = frame::childOf(obs_sceneitem_get_source(it));
+		}
+	}
+	s.input = best;
+}
+
+int Studio::addScene(const QString &name, const QString &group)
+{
+	Shot s{name, T("Scène"), group.isEmpty() ? T("Scènes") : group, obs_scene_create_private(name.toUtf8().constData()),
+	       nullptr};
+	s.layout.kind = "libre";
+	return insertShot(s);
+}
+
+// Any element as "centre + box": alignment centre, size in the bounds box, so
+// the scene editor can move, size and turn it around its middle.
+static void normalizeItem(obs_sceneitem_t *item, float W, float H)
+{
+	matrix4 m;
+	obs_sceneitem_get_box_transform(item, &m);
+	const float w = std::hypot(m.x.x, m.x.y), h = std::hypot(m.y.x, m.y.y);
+	if (w < 1 || h < 1) {
+		// Size not known yet (a camera that has not started): whole picture.
+		obs_sceneitem_set_alignment(item, OBS_ALIGN_CENTER);
+		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+		obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+		vec2 b = {W, H}, pos = {W / 2, H / 2}, one = {1, 1};
+		obs_sceneitem_set_bounds(item, &b);
+		obs_sceneitem_set_pos(item, &pos);
+		obs_sceneitem_set_scale(item, &one);
+		return;
+	}
+	const float cx = m.t.x + (m.x.x + m.y.x) / 2, cy = m.t.y + (m.x.y + m.y.y) / 2;
+	const float rot = std::atan2(m.x.y, m.x.x) * 180.0f / float(M_PI);
+	vec2 sc;
+	obs_sceneitem_get_scale(item, &sc);
+	const bool stretched = obs_sceneitem_get_bounds_type(item) == OBS_BOUNDS_STRETCH ||
+			       (obs_sceneitem_get_bounds_type(item) == OBS_BOUNDS_NONE && std::abs(sc.x - sc.y) > 0.001f);
+	obs_sceneitem_set_alignment(item, OBS_ALIGN_CENTER);
+	obs_sceneitem_set_bounds_type(item, stretched ? OBS_BOUNDS_STRETCH : OBS_BOUNDS_SCALE_INNER);
+	obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+	vec2 b = {w, h}, pos = {cx, cy}, one = {1, 1};
+	obs_sceneitem_set_bounds(item, &b);
+	obs_sceneitem_set_scale(item, &one);
+	obs_sceneitem_set_rot(item, rot);
+	obs_sceneitem_set_pos(item, &pos);
+}
+
+void Studio::makeFree(int shot)
+{
+	if (shot < 0 || shot >= m_shots.size() || m_shots[shot].layout.kind == "libre")
+		return;
+	Shot &s = m_shots[shot];
+	applyLayout(s, true);
+	for (obs_sceneitem_t *it : itemsOf(s.scene))
+		normalizeItem(it, float(m_width), float(m_height));
+	s.layout.kind = "libre";
+	if (s.subtitle != T("Scène") && s.subtitle.isEmpty())
+		s.subtitle = T("Scène");
+	emit layoutChanged();
+}
+
+obs_sceneitem_t *Studio::addToScene(int shot, obs_source_t *src)
+{
+	if (shot < 0 || shot >= m_shots.size() || !src)
+		return nullptr;
+	makeFree(shot);
+	addToLibrary(src);
+	Shot &s = m_shots[shot];
+	const int before = int(itemsOf(s.scene).size());
+	obs_sceneitem_t *item = obs_scene_add(s.scene, src);
+	if (!item)
+		return nullptr;
+	const float W = float(m_width), H = float(m_height);
+	obs_sceneitem_set_alignment(item, OBS_ALIGN_CENTER);
+	obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+	obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+	// First element: the whole picture. Next ones: half size, a little
+	// further each time so they do not hide each other.
+	vec2 b = {W, H}, pos = {W / 2, H / 2};
+	if (before > 0) {
+		const float step = float((before - 1) % 5) * 0.05f;
+		b = {W * 0.45f, H * 0.45f};
+		pos = {W * (0.62f + step * 0.5f), H * (0.55f + step)};
+		// Pictures and videos already known: box of their own shape.
+		const float iw = float(obs_source_get_width(src)), ih = float(obs_source_get_height(src));
+		if (iw > 0 && ih > 0)
+			b = iw / ih > W / H ? vec2{W * 0.45f, W * 0.45f * ih / iw} : vec2{H * 0.45f * iw / ih, H * 0.45f};
+	}
+	else if (obs_source_get_width(src) > 0)
+		// The background fills the whole picture, without black bars.
+		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_OUTER);
+	obs_sceneitem_set_bounds(item, &b);
+	obs_sceneitem_set_pos(item, &pos);
+	refreshInput(s);
+	emit sceneChanged(shot);
+	emit layoutChanged();
+	return item;
+}
+
+static QJsonObject itemState(obs_sceneitem_t *it)
+{
+	QJsonObject o;
+	obs_source_t *src = obs_sceneitem_get_source(it);
+	o["source"] = QString::fromUtf8(obs_source_get_name(frame::childOf(src)));
+	if (frame::isFrame(src)) {
+		obs_data_t *d = obs_source_get_settings(src);
+		o["cadre"] = QJsonDocument::fromJson(obs_data_get_json(d)).object();
+		obs_data_release(d);
+	}
+	vec2 pos, sc, b;
+	obs_sceneitem_get_pos(it, &pos);
+	obs_sceneitem_get_scale(it, &sc);
+	obs_sceneitem_get_bounds(it, &b);
+	obs_sceneitem_crop c;
+	obs_sceneitem_get_crop(it, &c);
+	o["x"] = pos.x;
+	o["y"] = pos.y;
+	o["sx"] = sc.x;
+	o["sy"] = sc.y;
+	o["rot"] = obs_sceneitem_get_rot(it);
+	o["align"] = int(obs_sceneitem_get_alignment(it));
+	o["bt"] = int(obs_sceneitem_get_bounds_type(it));
+	o["balign"] = int(obs_sceneitem_get_bounds_alignment(it));
+	o["bw"] = b.x;
+	o["bh"] = b.y;
+	o["crop"] = QJsonArray{c.left, c.top, c.right, c.bottom};
+	o["visible"] = obs_sceneitem_visible(it);
+	o["locked"] = obs_sceneitem_locked(it);
+	return o;
+}
+
+QJsonArray Studio::sceneState(int shot) const
+{
+	QJsonArray a;
+	if (shot < 0 || shot >= m_shots.size())
+		return a;
+	for (obs_sceneitem_t *it : itemsOf(m_shots[shot].scene))
+		a.append(itemState(it));
+	return a;
+}
+
+
+void Studio::setSceneState(int shot, const QJsonArray &items)
+{
+	if (shot < 0 || shot >= m_shots.size())
+		return;
+	Shot &s = m_shots[shot];
+	s.layout.kind = "libre";
+	for (obs_sceneitem_t *it : itemsOf(s.scene))
+		obs_sceneitem_remove(it);
+	for (const QJsonValue &v : items) {
+		const QJsonObject o = v.toObject();
+		obs_source_t *src = findInput(m_library, o["source"].toString());
+		if (!src)
+			continue;
+		obs_source_t *frameSrc = nullptr;
+		if (o.contains("cadre")) {
+			obs_data_t *d = obs_data_create_from_json(
+				QJsonDocument(o["cadre"].toObject()).toJson(QJsonDocument::Compact).constData());
+			frameSrc = frame::create(src, d);
+			obs_data_release(d);
+		}
+		obs_sceneitem_t *it = obs_scene_add(s.scene, frameSrc ? frameSrc : src);
+		if (frameSrc)
+			obs_source_release(frameSrc);
+		if (!it)
+			continue;
+		vec2 pos = {float(o["x"].toDouble()), float(o["y"].toDouble())};
+		vec2 sc = {float(o["sx"].toDouble(1)), float(o["sy"].toDouble(1))};
+		vec2 b = {float(o["bw"].toDouble()), float(o["bh"].toDouble())};
+		obs_sceneitem_set_alignment(it, uint32_t(o["align"].toInt()));
+		obs_sceneitem_set_bounds_type(it, obs_bounds_type(o["bt"].toInt()));
+		obs_sceneitem_set_bounds_alignment(it, uint32_t(o["balign"].toInt()));
+		obs_sceneitem_set_bounds(it, &b);
+		obs_sceneitem_set_scale(it, &sc);
+		obs_sceneitem_set_rot(it, float(o["rot"].toDouble()));
+		obs_sceneitem_set_pos(it, &pos);
+		const QJsonArray c = o["crop"].toArray();
+		obs_sceneitem_crop crop = {c.at(0).toInt(), c.at(1).toInt(), c.at(2).toInt(), c.at(3).toInt()};
+		obs_sceneitem_set_crop(it, &crop);
+		obs_sceneitem_set_visible(it, o["visible"].toBool(true));
+		obs_sceneitem_set_locked(it, o["locked"].toBool(false));
+	}
+	refreshInput(s);
+	emit sceneChanged(shot);
+	emit layoutChanged();
+}
+
+void Studio::sceneEdited(int shot)
+{
+	if (shot < 0 || shot >= m_shots.size())
+		return;
+	refreshInput(m_shots[shot]);
+	emit sceneChanged(shot);
+	emit layoutChanged();
+}
+
+int Studio::duplicateScene(int shot)
+{
+	if (shot < 0 || shot >= m_shots.size())
+		return -1;
+	makeFree(shot);
+	const Shot &from = m_shots[shot];
+	const QJsonArray state = sceneState(shot);
+	const int i = addScene(from.name + T(" (copie)"), from.group);
+	m_shots[i].transition = m_shots[shot].transition;
+	m_shots[i].transitionMs = m_shots[shot].transitionMs;
+	setSceneState(i, state);
+	return i;
+}
+
+obs_sceneitem_t *Studio::replaceItemSource(int shot, obs_sceneitem_t *item, obs_source_t *src)
+{
+	if (shot < 0 || shot >= m_shots.size() || !item || !src)
+		return nullptr;
+	Shot &s = m_shots[shot];
+	const auto list = itemsOf(s.scene);
+	const int at = int(list.indexOf(item));
+	if (at < 0)
+		return nullptr;
+	obs_sceneitem_t *n = obs_scene_add(s.scene, src);
+	if (!n)
+		return nullptr;
+	vec2 pos, sc, b;
+	obs_sceneitem_get_pos(item, &pos);
+	obs_sceneitem_get_scale(item, &sc);
+	obs_sceneitem_get_bounds(item, &b);
+	obs_sceneitem_crop c;
+	obs_sceneitem_get_crop(item, &c);
+	obs_sceneitem_set_alignment(n, obs_sceneitem_get_alignment(item));
+	obs_sceneitem_set_bounds_type(n, obs_sceneitem_get_bounds_type(item));
+	obs_sceneitem_set_bounds_alignment(n, obs_sceneitem_get_bounds_alignment(item));
+	obs_sceneitem_set_bounds(n, &b);
+	obs_sceneitem_set_scale(n, &sc);
+	obs_sceneitem_set_rot(n, obs_sceneitem_get_rot(item));
+	obs_sceneitem_set_pos(n, &pos);
+	obs_sceneitem_set_crop(n, &c);
+	obs_sceneitem_set_visible(n, obs_sceneitem_visible(item));
+	obs_sceneitem_set_locked(n, obs_sceneitem_locked(item));
+	obs_sceneitem_remove(item);
+	obs_sceneitem_set_order_position(n, at);
+	refreshInput(s);
+	emit sceneChanged(shot);
+	return n;
 }

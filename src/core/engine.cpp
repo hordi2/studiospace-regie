@@ -2,6 +2,7 @@
 #include <cstring>
 #include "transitions.h"
 #include "gradefilter.h"
+#include "framesource.h"
 #include "overlaysource.h"
 #include "vertical.h"
 #include "deskinput.h"
@@ -144,6 +145,7 @@ bool Engine::start(const EngineSettings &s, QString *error)
 	}
 	transitions::registerAll();
 	grade::registerFilter();
+	frame::registerSource();
 	overlay_source::registerSource();
 	Vertical::registerSource();
 	desk::registerSource();

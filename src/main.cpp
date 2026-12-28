@@ -35,6 +35,10 @@ namespace edit { int runEditTests(); }
 #include "core/sourcecatalog.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
+#include "ui/sceneeditor.h"
+#include "ui/sourcesdialog.h"
+#include "ui/transitionsdialog.h"
+#include "core/framesource.h"
 #include "ui/welcome.h"
 #include "ui/theme.h"
 #include "ui/i18n.h"
@@ -54,6 +58,96 @@ namespace edit { int runEditTests(); }
 #include <QScreen>
 #include <QFileInfo>
 #include <QStandardPaths>
+
+// --scenes-captures: a free scene made of several sources, worked with the mouse.
+static int runSceneCaptures(Studio *studio, QWidget *parent, const QString &dir, const QStringList &photos)
+{
+	QDir().mkpath(dir);
+	auto image = [studio](const QString &file, const QString &name) -> obs_source_t * {
+		obs_data_t *d = obs_data_create();
+		obs_data_set_string(d, "file", file.toUtf8().constData());
+		obs_source_t *s = obs_source_create("image_source", name.toUtf8().constData(), d, nullptr);
+		obs_data_release(d);
+		studio->addToLibrary(s);
+		obs_source_release(s);
+		return s;
+	};
+	QStringList names{"Décor maison", "Fauteuils orange", "Salon violet", "Bibliothèque"};
+	QVector<obs_source_t *> srcs;
+	for (int i = 0; i < photos.size(); ++i)
+		srcs << image(photos[i], i < names.size() ? names[i] : QString("Photo %1").arg(i + 1));
+	const QString logoFile = dir + "/logo_tmp.png";
+	QImage(":/images/logo_bleu_texteblanc_capsule.png").save(logoFile);
+	obs_source_t *logo = image(logoFile, "Logo StudioSpace");
+	obs_source_t *text = SceneEditor::createText("Titre de l'émission", "MBOTE SHOW  ·  EN DIRECT DE KINSHASA", 64);
+	if (text) {
+		studio->addToLibrary(text);
+		obs_source_release(text);
+	}
+	const int sc = studio->addScene("Mbote Show · trois sources");
+	const float W = 1920, H = 1080;
+	auto place = [studio, sc](obs_source_t *src, float cx, float cy, float w, float h, float rot) {
+		obs_sceneitem_t *it = studio->addToScene(sc, src);
+		if (!it)
+			return it;
+		vec2 b = {w, h}, pos = {cx, cy};
+		obs_sceneitem_set_bounds(it, &b);
+		obs_sceneitem_set_pos(it, &pos);
+		obs_sceneitem_set_rot(it, rot);
+		return it;
+	};
+	auto framed = [studio, sc](obs_sceneitem_t *it, int shape, double radius, double border, uint32_t color) {
+		if (!it)
+			return;
+		obs_data_t *s = obs_data_create();
+		obs_data_set_int(s, "shape", shape);
+		obs_data_set_double(s, "radius", radius);
+		obs_data_set_double(s, "border", border);
+		obs_data_set_int(s, "border_color", color);
+		obs_data_set_double(s, "opacity", 1);
+		obs_source_t *f = frame::create(obs_sceneitem_get_source(it), s);
+		obs_data_release(s);
+		studio->replaceItemSource(sc, it, f);
+		obs_source_release(f);
+	};
+	if (srcs.size() > 0)
+		place(srcs[0], W / 2, H / 2, W, H, 0);
+	if (srcs.size() > 1)
+		framed(place(srcs[1], 1470, 560, 620, 620, 0), 2, 0, 14, 0xFFFF5B1A); // round, blue ring (ABGR)
+	if (srcs.size() > 2)
+		framed(place(srcs[2], 560, 520, 760, 430, -4), 1, 48, 10, 0xFFFFFFFF); // rounded, white border
+	place(logo, 230, 110, 330, 110, 0);
+	if (text)
+		place(text, 760, 960, 1300, 90, 0);
+	studio->setPreview(sc);
+
+	SceneEditor ed(studio, sc, parent);
+	int code = ed.captureTour(dir) ? 0 : 1;
+	ed.hide();
+	{
+		TransitionsDialog t(studio, sc, parent);
+		if (!t.capture(dir + "/6_transitions.png"))
+			code = 1;
+	}
+	{
+		SourcesDialog s(studio, parent);
+		s.show();
+		QElapsedTimer t;
+		t.start();
+		while (t.elapsed() < 500)
+			QCoreApplication::processEvents();
+		s.grab().save(dir + "/7_sources.png");
+	}
+	// Saved and read back: the scene keeps its elements, frames included.
+	const QString proj = dir + "/projet_test.json";
+	studio->save(proj);
+	QFile f(proj);
+	f.open(QIODevice::ReadOnly);
+	const QByteArray json = f.readAll();
+	printf("projet enregistré : %d octets, éléments avec cadre : %d\n", int(json.size()), int(json.count("cadre")));
+	QFile::remove(logoFile);
+	return code;
+}
 
 int main(int argc, char **argv)
 {
@@ -133,6 +227,8 @@ int main(int argc, char **argv)
 	QCommandLineOption wizardOpt("assistant", "Montre l'assistant du premier lancement, même s'il a déjà été fait.");
 	QCommandLineOption wizardShots("assistant-captures", "Enregistre une image de chaque étape de l'assistant dans ce dossier, puis quitte (tests).", "dossier");
 	cli.addOptions({wizardOpt, wizardShots, fromRecOpt, unitOpt});
+	QCommandLineOption scenesShots("scenes-captures", "Compose une scène libre avec les photos de --fond (fond,élément,élément), teste la souris (déplacer, agrandir, tourner, calques, annuler), enregistre des images de l'éditeur de scène, des transitions et des sources dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOption(scenesShots);
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -397,6 +493,8 @@ int main(int argc, char **argv)
 	if (!useDemo) {
 		QObject::connect(studio, &Studio::shotsChanged, [studio, projectPath] { studio->save(projectPath); });
 		QObject::connect(studio, &Studio::layoutChanged, [studio, projectPath] { studio->save(projectPath); });
+		QObject::connect(studio, &Studio::libraryChanged, [studio, projectPath] { studio->save(projectPath); });
+		QObject::connect(studio, &Studio::transitionChanged, [studio, projectPath] { studio->save(projectPath); });
 		QObject::connect(mixer, &AudioMixer::changed, [mixer, audioPath] { mixer->save(audioPath); });
 		QObject::connect(broadcaster, &Broadcaster::stateChanged,
 				 [broadcaster, diffusionPath] { broadcaster->save(diffusionPath); });
@@ -948,6 +1046,12 @@ int main(int argc, char **argv)
 		}
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		if (cli.isSet(scenesShots)) {
+			// Same tidy shutdown as a normal run below: the scene items
+			// (and their frames) go before libobs does.
+			code = runSceneCaptures(studio, &w, cli.value(scenesShots),
+						cli.value(catBack).split(',', Qt::SkipEmptyParts));
+		} else {
 		// Captures without a window manager: the whole screen.
 		if (qEnvironmentVariableIsSet("STUDIOSPACE_PLEIN_ECRAN"))
 			w.setGeometry(QGuiApplication::primaryScreen()->geometry());
@@ -965,6 +1069,7 @@ int main(int argc, char **argv)
 			});
 		}
 		code = app.exec();
+		}
 		sdiout::stop();
 		virtualcam::stop();
 	}

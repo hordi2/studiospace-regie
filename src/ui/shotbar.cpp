@@ -165,6 +165,13 @@ void ShotTile::mouseDoubleClickEvent(QMouseEvent *e)
 void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 {
 	QMenu menu(this);
+	QAction *edit = menu.addAction(T("Composer la scène à la souris… (Q)"), this, [this] { emit sceneEditRequested(m_index); });
+	QFont bold = edit->font();
+	bold.setBold(true);
+	edit->setFont(bold);
+	menu.addAction(T("Transition pour arriver sur cette scène…"), this, [this] { emit sceneTransitionRequested(m_index); });
+	menu.addAction(T("Dupliquer la scène"), this, [this] { emit sceneDuplicateRequested(m_index); });
+	menu.addSeparator();
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
@@ -277,6 +284,9 @@ void ShotBar::rebuild()
 						  Qt::QueuedConnection);
 		});
 		connect(t, &ShotTile::frameRequested, this, &ShotBar::frameRequested);
+		connect(t, &ShotTile::sceneEditRequested, this, &ShotBar::sceneEditRequested);
+		connect(t, &ShotTile::sceneTransitionRequested, this, &ShotBar::sceneTransitionRequested);
+		connect(t, &ShotTile::sceneDuplicateRequested, this, [this](int idx) { m_studio->duplicateScene(idx); });
 		connect(t, &ShotTile::tuneRequested, this, [this](int idx) {
 			if (idx < 0 || idx >= m_studio->shots().size() || !m_studio->shots()[idx].input)
 				return;
@@ -295,7 +305,7 @@ void ShotBar::rebuild()
 		t->setCompact(m_layout != Grid);
 		m_tileWidgets.push_back(t);
 	}
-	auto *add = new QPushButton(T("+\nAjouter\nune source"));
+	auto *add = new QPushButton(T("+\nScène ou\nsource"));
 	add->setObjectName("addTile");
 	add->setCursor(Qt::PointingHandCursor);
 	add->setMinimumWidth(m_layout == Row ? 120 : 80);
@@ -304,7 +314,7 @@ void ShotBar::rebuild()
 	add->setMinimumHeight(m_layout == Row ? 110 : 54);
 	add->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
 	if (m_layout != Row)
-		add->setText(T("+  Ajouter une source"));
+		add->setText(T("+  Scène ou source"));
 	connect(add, &QPushButton::clicked, this, &ShotBar::addRequested);
 	m_add = add;
 	filter(m_group);

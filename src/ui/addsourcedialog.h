@@ -19,6 +19,8 @@ class AddSourceDialog : public QDialog {
 public:
 	AddSourceDialog(Studio *studio, QWidget *parent = nullptr);
 	~AddSourceDialog() override;
+	// The source added last (still alive in the library), or nullptr.
+	obs_source_t *added() const { return m_added; }
 
 private:
 	void selectCategory(int row);
@@ -38,6 +40,8 @@ private:
 	QPushButton *m_findCams = nullptr;
 	QPushButton *m_pick;
 	QComboBox *m_group;
+	class QCheckBox *m_makeScene;
+	obs_source_t *m_added = nullptr;
 	SourceDisplay *m_preview;
 	QPushButton *m_add;
 	obs_source_t *m_candidate = nullptr; // input being previewed, not yet in the régie

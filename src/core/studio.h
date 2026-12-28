@@ -1,6 +1,7 @@
 #pragma once
 #include <obs.h>
 #include <QElapsedTimer>
+#include <QJsonArray>
 #include <QObject>
 #include <QSize>
 #include <QTimer>
@@ -14,6 +15,8 @@
 //  - "single": one input; zoom / centre make a "view" (a zoom inside the
 //    picture, lossless as long as the input has the pixels).
 //  - "duo", "pip" (picture in picture), "trio": several inputs composed.
+//  - "libre": a free scene, every element placed by hand (move, size, turn,
+//    crop, frame, layers); applyLayout leaves it alone.
 struct ShotLayout {
 	QString kind = "single";
 	double zoom = 1.0;           // single only, 1 = whole picture
@@ -28,6 +31,8 @@ struct Shot {
 	obs_source_t *input = nullptr; // main input of the shot (not owned)
 	ShotLayout layout;
 	QSize applied;                 // input size the layout was last computed for
+	QString transition;            // transition used to bring this scene on air ("" = the régie's)
+	int transitionMs = 0;          // its length (0 = the régie's)
 };
 
 struct TransitionKind {
@@ -75,6 +80,35 @@ public:
 			   const QString &group = "Compositions");
 	static int slotsFor(const QString &kind);
 
+	// Sources and free scenes ------------------------------------------------
+	// Every input of the régie sits in the source library, whether a scene
+	// shows it or not: importing a camera, a video or a picture no longer makes
+	// a shot by itself. A scene then takes as many sources as wanted, placed by
+	// hand ("libre" layout).
+	const QVector<obs_source_t *> &library() const { return m_library; }
+	void addToLibrary(obs_source_t *src);
+	// Takes the source out of the library and out of every scene.
+	void removeFromLibrary(obs_source_t *src);
+	int scenesUsing(obs_source_t *src) const;
+	// New empty free scene.
+	int addScene(const QString &name, const QString &group = {});
+	// Puts src on top of the scene, fitted inside the picture (the scene
+	// becomes free if it was a view or a fixed composition).
+	obs_sceneitem_t *addToScene(int shot, obs_source_t *src);
+	void makeFree(int shot);
+	// Duplicate of a scene (same sources, same places).
+	int duplicateScene(int shot);
+	// The scene's elements, bottom to top, as JSON (source, place, size,
+	// rotation, crop, frame, shown, locked) and back. Used for saving, undo
+	// in the scene editor and duplicates.
+	QJsonArray sceneState(int shot) const;
+	void setSceneState(int shot, const QJsonArray &items);
+	// The scene editor changed elements: saved, tiles refreshed.
+	void sceneEdited(int shot);
+	// Same place, size, turn, crop and layer, another source (puts a frame
+	// around an element, or takes it away). Returns the new element.
+	obs_sceneitem_t *replaceItemSource(int shot, obs_sceneitem_t *item, obs_source_t *src);
+	void setSceneTransition(int shot, const QString &key, int ms);
 	// Project file: shots and their inputs, saved between sessions.
 	bool save(const QString &path) const;
 	bool load(const QString &path);
@@ -102,6 +136,13 @@ public:
 
 	// Transitions --------------------------------------------------------
 	static QVector<TransitionKind> transitionKinds();
+	// Every transition with its variants (directions, 32 wipe shapes…), for
+	// the Transitions panel. Key = "id" or "id:variant".
+	struct TransitionChoice {
+		QString key, label, family;
+	};
+	static QVector<TransitionChoice> allTransitions();
+	static QString transitionLabel(const QString &key);
 	QString transitionId() const { return m_transitionId; }
 	void setTransition(const QString &id);
 	// Video transition ("stinger"): an animation with the logo covers the cut.
@@ -131,6 +172,8 @@ signals:
 	void transitionChanged();
 	void markerAdded(const Marker &m);
 	void markersChanged(); // renamed or removed
+	void libraryChanged();
+	void sceneChanged(int shot); // elements of a free scene moved, added or removed
 
 private:
 	int insertShot(const Shot &s);
@@ -139,10 +182,14 @@ private:
 	void applyLayout(Shot &s, bool force);
 	void applyLayouts();
 	void takeProgram(int index);
+	void applyTransition(const QString &key, int ms);
 	static void onTransitionStop(void *data, calldata_t *cd);
 
 	uint32_t m_width, m_height;
 	QVector<Shot> m_shots;
+	QVector<obs_source_t *> m_library; // one reference each
+	void refreshInput(Shot &s);
+	QString m_baseTransition; // the régie's choice, back after a scene's own transition
 	int m_preview = -1, m_program = -1;
 	obs_source_t *m_transition = nullptr;
 	QString m_transitionId = "fade_transition";

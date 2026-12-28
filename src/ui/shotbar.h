@@ -26,6 +26,9 @@ signals:
 	void frameRequested(int index);
 	void viewRequested(int index);
 	void tuneRequested(int index);
+	void sceneEditRequested(int index);
+	void sceneDuplicateRequested(int index);
+	void sceneTransitionRequested(int index);
 protected:
 	void contextMenuEvent(class QContextMenuEvent *e) override;
 	void mousePressEvent(class QMouseEvent *e) override;
@@ -58,6 +61,8 @@ signals:
 	void addRequested();
 	void composeRequested();
 	void frameRequested(int index);
+	void sceneEditRequested(int index);
+	void sceneTransitionRequested(int index);
 private:
 	void rebuild();
 	void refreshStates();

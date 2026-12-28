@@ -48,6 +48,11 @@ set(SOURCES
   src/core/scripts.cpp src/core/scripts.h src/ui/scriptsdialog.cpp src/ui/scriptsdialog.h
   src/core/livechat.cpp src/core/livechat.h src/ui/chatdialog.cpp src/ui/chatdialog.h
   src/core/gradefilter.cpp src/core/gradefilter.h
+  src/core/framesource.cpp src/core/framesource.h
+  src/ui/sceneeditor.cpp src/ui/sceneeditor.h
+  src/ui/scenecanvas.cpp src/ui/scenecanvas.h
+  src/ui/transitionsdialog.cpp src/ui/transitionsdialog.h
+  src/ui/sourcesdialog.cpp src/ui/sourcesdialog.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h
   src/ui/audioconsole.cpp src/ui/audioconsole.h

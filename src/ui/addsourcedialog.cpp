@@ -10,6 +10,7 @@
 #include "sourcedisplay.h"
 #include "theme.h"
 #include <QClipboard>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QGuiApplication>
 #include <QFileDialog>
@@ -310,13 +311,29 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	rv->addWidget(lbl(T("Nom dans la régie"), "muted"));
 	m_name = new QLineEdit;
 	rv->addWidget(m_name);
-	rv->addWidget(lbl(T("Onglet"), "muted"));
+	// An imported source goes to the source library; it becomes part of a
+	// scene only when asked (here, or later in the scene editor).
+	m_makeScene = new QCheckBox(T("Créer aussi une scène avec cette source"));
+	m_makeScene->setChecked(false);
+	rv->addWidget(m_makeScene);
+	auto *groupLabel = lbl(T("Onglet de la scène"), "muted");
+	rv->addWidget(groupLabel);
 	m_group = new QComboBox;
 	m_group->setEditable(true);
 	m_group->addItems(QStringList{T("Plans")} + studio->groups());
 	rv->addWidget(m_group);
+	groupLabel->setVisible(false);
+	m_group->setVisible(false);
+	connect(m_makeScene, &QCheckBox::toggled, this, [groupLabel, this](bool on) {
+		groupLabel->setVisible(on);
+		m_group->setVisible(on);
+	});
+	auto *libHelp = lbl(T("La source va dans la bibliothèque « Sources ». Ouvrez ensuite une scène (touche Q) "
+			      "pour la placer où vous voulez, avec d'autres sources."), "muted");
+	libHelp->setWordWrap(true);
+	rv->addWidget(libHelp);
 	rv->addStretch();
-	m_add = new QPushButton(T("Ajouter à la régie"));
+	m_add = new QPushButton(T("Ajouter aux sources"));
 	m_add->setObjectName("primary");
 	m_add->setEnabled(false);
 	rv->addWidget(m_add);
@@ -603,7 +620,11 @@ void AddSourceDialog::addToRegie()
 		accept();
 		return;
 	}
-	m_studio->addShot(name, c.label, m_group->currentText().trimmed(), m_candidate);
+	if (m_makeScene->isChecked())
+		m_studio->addShot(name, c.label, m_group->currentText().trimmed(), m_candidate);
+	else
+		m_studio->addToLibrary(m_candidate);
+	m_added = m_candidate;
 	if (c.key == "guest" && GuestHub::instance())
 		GuestHub::instance()->requestAudio(m_candidateValue, name);
 	// The shot's scene now holds the input; drop our reference without removing it.

@@ -67,6 +67,10 @@ private:
 	void openDiffusion();
 	void toggleRecording();
 	void openViewEditor(int shot);
+	void openSceneEditor(int shot);
+	void openTransitions(int shot = -1);
+	void openSources();
+	void addMenu(QWidget *anchor);
 	void refreshStatus();
 	void openHabillage();
 	void openModes();
@@ -140,4 +144,5 @@ private:
 	QVector<QPushButton *> m_transitionButtons;
 	QPixmap m_ribbon;
 	class QHBoxLayout *m_meters = nullptr;
+	class SceneEditor *m_sceneEditor = nullptr;
 };

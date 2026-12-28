@@ -25,6 +25,9 @@
 #include "addsourcedialog.h"
 #include "audioconsole.h"
 #include "scenedialogs.h"
+#include "sceneeditor.h"
+#include "sourcesdialog.h"
+#include "transitionsdialog.h"
 #include "diffusiondialog.h"
 #include "verticaldialog.h"
 #include "momentsdialog.h"
@@ -189,7 +192,9 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 
 	m_bar = new ShotBar(studio);
 	auto *bar = m_bar;
-	connect(bar, &ShotBar::addRequested, this, &RegieWindow::openAddSource);
+	connect(bar, &ShotBar::addRequested, this, [this] { addMenu(nullptr); });
+	connect(bar, &ShotBar::sceneEditRequested, this, &RegieWindow::openSceneEditor);
+	connect(bar, &ShotBar::sceneTransitionRequested, this, &RegieWindow::openTransitions);
 	connect(bar, &ShotBar::composeRequested, this, &RegieWindow::openCompose);
 	connect(bar, &ShotBar::frameRequested, this, &RegieWindow::openViewEditor);
 	connect(studio, &Studio::shotsChanged, this, [this] {
@@ -402,7 +407,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		if (!vertical)
 			collectLines();
 		if (!vertical && !m_moments->list().isEmpty())
-			m_markerInfo->setText(QString(T("★ « %1 » est prêt à poster (touche E)."))
+			m_markerInfo->setText(QString(T("★ « %1 » est prêt à poster (touche Q)."))
 						      .arg(m_moments->list().first().title));
 	});
 	connect(m_director, &AutoDirector::decided, this, [this](const QString &why) { m_directorInfo->setText(why); });
@@ -806,8 +811,12 @@ QWidget *RegieWindow::buildRail()
 	m_dirBtn = railButton(QStringLiteral("◈"), T("RÉAL. AUTO"), T("Réalisateur automatique et sous-titres."));
 	m_dirBtn->setCheckable(true);
 	connect(m_dirBtn, &QPushButton::clicked, this, [this](bool on) { showDrawer(on ? 1 : -1); });
-	auto *add = railButton(QStringLiteral("＋"), T("SOURCE"), T("Ajouter une caméra, un téléphone, un média…"));
-	connect(add, &QPushButton::clicked, this, &RegieWindow::openAddSource);
+	auto *add = railButton(QStringLiteral("＋"), T("SOURCES"), T("Toutes les sources : caméras, téléphones, vidéos, photos, liens… (Maj + A)"));
+	connect(add, &QPushButton::clicked, this, &RegieWindow::openSources);
+	auto *scenes = railButton(QStringLiteral("▦"), T("SCÈNE"), T("Composer la scène en aperçu à la souris : plusieurs sources, calques, cadres (touche Q)"));
+	connect(scenes, &QPushButton::clicked, this, [this] { openSceneEditor(m_studio->preview()); });
+	auto *trans = railButton(QStringLiteral("⇄"), T("TRANSITIONS"), T("Toutes les transitions avec leur aperçu"));
+	connect(trans, &QPushButton::clicked, this, [this] { openTransitions(-1); });
 
 	// Bottom of the rail: theme and settings.
 	auto *bottom = new QVBoxLayout;
@@ -1023,14 +1032,21 @@ QWidget *RegieWindow::buildControlBar()
 	m_transBtn->setObjectName("cellBtn");
 	m_transBtn->setCursor(Qt::PointingHandCursor);
 	const auto refreshKind = [this] {
-		for (const auto &k : Studio::transitionKinds())
-			if (k.id == m_studio->transitionId())
-				m_transBtn->setText(k.label + "  ▾");
+		QString label = Studio::transitionLabel(m_studio->transitionId());
+		if (label.size() > 16)
+			label = label.left(15) + "…";
+		m_transBtn->setText(label + "  ▾");
 	};
 	refreshKind();
 	connect(m_studio, &Studio::transitionChanged, m_transBtn, refreshKind);
 	connect(m_transBtn, &QPushButton::clicked, this, [this] {
 		QMenu menu(this);
+		QAction *all = menu.addAction(QString(T("Toutes les transitions (%1) avec aperçu…")).arg(Studio::allTransitions().size()));
+		QFont bold = all->font();
+		bold.setBold(true);
+		all->setFont(bold);
+		connect(all, &QAction::triggered, this, [this] { openTransitions(-1); });
+		menu.addSeparator();
 		for (const auto &k : Studio::transitionKinds()) {
 			QAction *a = menu.addAction(k.label);
 			a->setCheckable(true);
@@ -1159,7 +1175,7 @@ QWidget *RegieWindow::buildControlBar()
 	m_momentsButton = new QPushButton(T("Extraits"));
 	m_momentsButton->setObjectName("markerAlt");
 	m_momentsButton->setCursor(Qt::PointingHandCursor);
-	m_momentsButton->setToolTip(T("Les extraits prêts à poster (touche E)."));
+	m_momentsButton->setToolTip(T("Les extraits prêts à poster (touche Q)."));
 	connect(m_momentsButton, &QPushButton::clicked, this, &RegieWindow::openMoments);
 	// Slow-motion replay on air, with its settings in the arrow menu.
 	auto *replay = new QPushButton(T("⟲  Ralenti"));
@@ -1329,6 +1345,53 @@ void RegieWindow::rebuildAudio()
 void RegieWindow::openAddSource()
 {
 	AddSourceDialog dlg(m_studio, this);
+	dlg.exec();
+}
+
+void RegieWindow::addMenu(QWidget *anchor)
+{
+	QMenu menu(this);
+	menu.addAction(T("Nouvelle scène vide (à composer à la souris)"), this, [this] {
+		bool ok = false;
+		const QString name = QInputDialog::getText(this, T("Nouvelle scène"), T("Nom de la scène"), QLineEdit::Normal,
+							   QString(T("Scène %1")).arg(m_studio->shots().size() + 1), &ok);
+		if (ok && !name.trimmed().isEmpty())
+			openSceneEditor(m_studio->addScene(name.trimmed()));
+	});
+	menu.addAction(T("Ajouter une source (caméra, téléphone, invité, vidéo…)"), this, &RegieWindow::openAddSource);
+	menu.addAction(T("Toutes les sources…"), this, &RegieWindow::openSources);
+	menu.addSeparator();
+	menu.addAction(T("Scène toute faite : duo, incrustation, trio…"), this, &RegieWindow::openCompose);
+	menu.exec(anchor ? anchor->mapToGlobal(QPoint(0, anchor->height())) : QCursor::pos());
+}
+
+void RegieWindow::openSceneEditor(int shot)
+{
+	if (m_studio->shots().isEmpty())
+		shot = m_studio->addScene(T("Scène 1"));
+	if (!m_sceneEditor) {
+		m_sceneEditor = new SceneEditor(m_studio, shot, this);
+		connect(m_sceneEditor, &SceneEditor::transitionsWanted, this, &RegieWindow::openTransitions);
+	} else
+		m_sceneEditor->setShot(shot);
+	m_sceneEditor->show();
+	m_sceneEditor->raise();
+	m_sceneEditor->activateWindow();
+}
+
+void RegieWindow::openTransitions(int shot)
+{
+	TransitionsDialog dlg(m_studio, shot, this);
+	dlg.exec();
+}
+
+void RegieWindow::openSources()
+{
+	SourcesDialog dlg(m_studio, this);
+	connect(&dlg, &SourcesDialog::editScene, this, [this, &dlg](int shot) {
+		dlg.accept();
+		openSceneEditor(shot);
+	});
 	dlg.exec();
 }
 
@@ -1993,7 +2056,7 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		openPtz();
 	} else if (k == Qt::Key_I) {
 		openGuests();
-	} else if (k == Qt::Key_T) {
+	} else if (k == Qt::Key_T && !(e->modifiers() & Qt::ShiftModifier)) {
 		openRemote();
 	} else if (k == Qt::Key_L) {
 		openChat();
@@ -2014,8 +2077,14 @@ void RegieWindow::keyPressEvent(QKeyEvent *e)
 		m_studio->addMarker(Marker::Chapter);
 	} else if (k == Qt::Key_G) {
 		openReperes();
+	} else if (k == Qt::Key_A && (e->modifiers() & Qt::ShiftModifier)) {
+		openSources();
 	} else if (k == Qt::Key_A) {
 		openAddSource();
+	} else if (k == Qt::Key_Q) {
+		openSceneEditor(m_studio->preview());
+	} else if (k == Qt::Key_T && (e->modifiers() & Qt::ShiftModifier)) {
+		openTransitions(-1);
 	} else if (k == Qt::Key_C) {
 		openAudioConsole();
 	} else if (k == Qt::Key_D) {
