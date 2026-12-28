@@ -1,6 +1,9 @@
 #pragma once
 #include <graphics/graphics.h>
+#include <QString>
+#include <QVector>
 #include <QWidget>
+#include <functional>
 
 // Small per-OS layer: everything that differs between macOS, Windows and Linux.
 namespace platform {
@@ -13,4 +16,24 @@ void prepareObs();
 void fillWindow(gs_window &out, QWidget *w);
 // Graphics backend libobs loads: Metal/OpenGL on macOS, Direct3D 11 on Windows.
 const char *graphicsModule();
+
+// Cameras plugged by cable ("Caméra par câble").
+// macOS: lets iPhones and iPads plugged by cable (and AirPlay screens) appear
+// as cameras: their screen becomes a source. Called once at start, because the
+// devices show up a few seconds after it.
+void allowPhoneScreens();
+enum class CameraAccess { Granted, Denied, NotAsked };
+// Whether the system lets this app film (macOS privacy; Windows and Linux: Granted).
+CameraAccess cameraAccess();
+// Asks the system once (macOS shows its dialog); done(granted) on the main thread.
+void requestCameraAccess(std::function<void(bool)> done);
+// Opens the system page where the camera is allowed for StudioSpace.
+void openCameraSettings();
+// Everything plugged by USB right now (hubs left out), to explain a device that
+// is plugged but sends no picture (camera not in webcam mode, phone…).
+struct UsbDevice {
+	quint16 vendor = 0;
+	QString product;
+};
+QVector<UsbDevice> usbDevices();
 }

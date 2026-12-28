@@ -1,5 +1,8 @@
 #include "addsourcedialog.h"
 #include "core/camfinder.h"
+#include "core/platform.h"
+#include "core/usbhints.h"
+#include <QPointer>
 #include "i18n.h"
 #include "core/appsettings.h"
 #include "core/guests.h"
@@ -104,9 +107,29 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	dv->setContentsMargins(0, 0, 0, 0);
 	m_devices = new QListWidget;
 	dv->addWidget(m_devices, 1);
+	m_devHelp = lbl("", "muted");
+	m_devHelp->setWordWrap(true);
+	m_devHelp->setTextFormat(Qt::RichText);
+	m_devHelp->hide();
+	dv->addWidget(m_devHelp);
+	auto *devButtons = new QHBoxLayout;
 	auto *refresh = new QPushButton(T("Rechercher à nouveau"));
 	refresh->setObjectName("pill");
-	dv->addWidget(refresh, 0, Qt::AlignLeft);
+	devButtons->addWidget(refresh);
+	m_camSettings = new QPushButton(T("Autoriser la caméra…"));
+	m_camSettings->setObjectName("pill");
+	m_camSettings->hide();
+	devButtons->addWidget(m_camSettings);
+	devButtons->addStretch();
+	dv->addLayout(devButtons);
+	connect(m_camSettings, &QPushButton::clicked, this, [] { platform::openCameraSettings(); });
+	// A camera plugged (or an iPhone unlocked) while the window is open shows by itself.
+	m_devTimer = new QTimer(this);
+	m_devTimer->setInterval(3000);
+	connect(m_devTimer, &QTimer::timeout, this, [this] {
+		if (isVisible() && m_middle->currentIndex() == 0)
+			refreshDevices();
+	});
 	m_middle->addWidget(devPage);
 
 	auto *filePage = new QWidget;
@@ -324,7 +347,10 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	root->addLayout(cols, 1);
 
 	connect(m_kinds, &QListWidget::currentRowChanged, this, &AddSourceDialog::selectCategory);
-	connect(refresh, &QPushButton::clicked, this, &AddSourceDialog::refreshDevices);
+	connect(refresh, &QPushButton::clicked, this, [this] {
+		m_devSignature.clear(); // rebuild even if nothing changed
+		refreshDevices();
+	});
 	connect(m_devices, &QListWidget::currentItemChanged, this, [this](QListWidgetItem *it) {
 		if (it)
 			selectDevice(it->data(Qt::UserRole).toString(), it->text());
@@ -377,6 +403,13 @@ void AddSourceDialog::selectCategory(int row)
 	m_category = row;
 	const SourceCategory &c = m_categories[row];
 	m_name->clear();
+	m_devSignature.clear();
+	m_devHelp->hide();
+	m_camSettings->hide();
+	if (c.kind == SourceCategory::Devices && (c.key == "camera" || c.key == "decklink"))
+		m_devTimer->start();
+	else
+		m_devTimer->stop();
 	switch (c.kind) {
 	case SourceCategory::Devices:
 		m_devicesTitle->setText(c.key == "ndi"	    ? T("CAMÉRAS NDI TROUVÉES SUR LE RÉSEAU")
@@ -534,20 +567,77 @@ void AddSourceDialog::refreshObs()
 
 void AddSourceDialog::refreshDevices()
 {
-	m_devices->clear();
 	if (m_category < 0)
 		return;
-	const auto list = catalog::devices(m_categories[m_category]);
+	const SourceCategory &c = m_categories[m_category];
+	const bool cam = c.key == "camera";
+	// macOS: without its permission the cameras give no picture. Ask once, here.
+	if (cam && platform::cameraAccess() == platform::CameraAccess::NotAsked) {
+		if (m_devSignature != "ask") {
+			m_devSignature = "ask";
+			m_devices->clear();
+			auto *it = new QListWidgetItem(T("Autorisez StudioSpace à utiliser la caméra dans la fenêtre de macOS…"));
+			it->setFlags(Qt::NoItemFlags);
+			m_devices->addItem(it);
+		}
+		if (!m_askedCamera) {
+			m_askedCamera = true;
+			QPointer<AddSourceDialog> self(this);
+			platform::requestCameraAccess([self](bool) {
+				if (self) {
+					self->m_devSignature.clear();
+					self->refreshDevices();
+				}
+			});
+		}
+		return;
+	}
+	const auto list = catalog::devices(c);
+	QStringList names;
+	for (const SourceDevice &d : list)
+		names << d.name;
+	const QVector<usbhints::Hint> hints = cam ? usbhints::forPlugged(names) : QVector<usbhints::Hint>();
+	const bool denied = cam && platform::cameraAccess() == platform::CameraAccess::Denied;
+
+	// Rebuilt only when something changed, so the timer never disturbs a choice.
+	QString signature = denied ? "denied|" : "ok|";
+	for (const SourceDevice &d : list)
+		signature += d.name + "=" + d.value + "|";
+	for (const usbhints::Hint &h : hints)
+		signature += "?" + h.device + "|";
+	if (signature == m_devSignature)
+		return;
+	m_devSignature = signature;
+
+	m_devices->blockSignals(true);
+	m_devices->clear();
 	for (const SourceDevice &d : list) {
 		auto *it = new QListWidgetItem(d.name);
 		it->setData(Qt::UserRole, d.value);
 		m_devices->addItem(it);
+		if (!m_candidateValue.isEmpty() && d.value == m_candidateValue)
+			m_devices->setCurrentItem(it);
 	}
 	if (list.isEmpty()) {
 		auto *it = new QListWidgetItem(T("Rien de trouvé pour l'instant. Vérifiez le câble ou le réseau."));
 		it->setFlags(Qt::NoItemFlags);
 		m_devices->addItem(it);
 	}
+	m_devices->blockSignals(false);
+
+	QString help;
+	if (denied)
+		help += T("<b>macOS empêche StudioSpace de filmer.</b> Cliquez « Autoriser la caméra… », cochez StudioSpace "
+			  "dans la liste, puis quittez et rouvrez StudioSpace.") + "<br><br>";
+	for (const usbhints::Hint &h : hints)
+		help += "<b>" + h.device.toHtmlEscaped() + "</b> · " + h.advice.toHtmlEscaped() + "<br><br>";
+	if (cam && list.isEmpty() && hints.isEmpty() && !denied)
+		help += usbhints::whenNothing().toHtmlEscaped();
+	if (help.endsWith("<br><br>"))
+		help.chop(8);
+	m_devHelp->setText(help);
+	m_devHelp->setVisible(!help.isEmpty());
+	m_camSettings->setVisible(denied);
 }
 
 void AddSourceDialog::selectDevice(const QString &value, const QString &label)

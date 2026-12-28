@@ -61,6 +61,9 @@ int main(int argc, char **argv)
 	QApplication app(argc, argv);
 	QApplication::setApplicationName("StudioSpace");
 	QApplication::setApplicationVersion("0.7.0");
+	// macOS: iPhones and iPads plugged by cable become cameras (they take a few
+	// seconds to appear, so this is switched on at once, not when the list opens).
+	platform::allowPhoneScreens();
 	theme::loadFonts();
 
 	QCommandLineParser cli;
@@ -948,6 +951,24 @@ int main(int argc, char **argv)
 		}
 		RegieWindow w(&engine, studio, mixer, broadcaster, habillage, modes, vertical, moments, transcriber, director);
 		w.show();
+		// macOS asks once whether StudioSpace may film (OBS asks at its first
+		// start too). Cameras of the saved project are reopened once allowed.
+		if (platform::cameraAccess() == platform::CameraAccess::NotAsked)
+			platform::requestCameraAccess([](bool granted) {
+				if (!granted)
+					return;
+				obs_enum_sources(
+					[](void *, obs_source_t *src) {
+						const char *id = obs_source_get_unversioned_id(src);
+						if (id && QByteArray(id).contains("avcapture")) {
+							obs_data_t *none = obs_data_create();
+							obs_source_update(src, none);
+							obs_data_release(none);
+						}
+						return true;
+					},
+					nullptr);
+			});
 		// Captures without a window manager: the whole screen.
 		if (qEnvironmentVariableIsSet("STUDIOSPACE_PLEIN_ECRAN"))
 			w.setGeometry(QGuiApplication::primaryScreen()->geometry());

@@ -1,5 +1,8 @@
 #include "platform.h"
 #import <AppKit/AppKit.h>
+#import <AVFoundation/AVFoundation.h>
+#include <CoreMediaIO/CMIOHardware.h>
+#include <IOKit/IOKitLib.h>
 #include <string>
 
 // CEF (web page sources) asks the application whether it is inside sendEvent.
@@ -46,5 +49,90 @@ const char *graphicsModule()
 	else
 		path = file.UTF8String;
 	return path.c_str();
+}
+
+void allowPhoneScreens()
+{
+	// Same switch as QuickTime's "Nouvel enregistrement vidéo › iPhone": without
+	// it, an iPhone or iPad plugged by cable is never offered as a camera.
+	UInt32 allow = 1;
+	CMIOObjectPropertyAddress a = {kCMIOHardwarePropertyAllowScreenCaptureDevices, kCMIOObjectPropertyScopeGlobal,
+				       kCMIOObjectPropertyElementMain};
+	CMIOObjectSetPropertyData(kCMIOObjectSystemObject, &a, 0, NULL, sizeof(allow), &allow);
+	a.mSelector = kCMIOHardwarePropertyAllowWirelessScreenCaptureDevices;
+	CMIOObjectSetPropertyData(kCMIOObjectSystemObject, &a, 0, NULL, sizeof(allow), &allow);
+}
+
+CameraAccess cameraAccess()
+{
+	switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
+	case AVAuthorizationStatusAuthorized:
+		return CameraAccess::Granted;
+	case AVAuthorizationStatusNotDetermined:
+		return CameraAccess::NotAsked;
+	default: // denied, or restricted by the Mac's administrator
+		return CameraAccess::Denied;
+	}
+}
+
+void requestCameraAccess(std::function<void(bool)> done)
+{
+	auto *cb = new std::function<void(bool)>(std::move(done));
+	[AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
+				 completionHandler:^(BOOL granted) {
+				   dispatch_async(dispatch_get_main_queue(), ^{
+				     (*cb)(granted);
+				     delete cb;
+				   });
+				 }];
+}
+
+void openCameraSettings()
+{
+	NSURL *url = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_Camera"];
+	[[NSWorkspace sharedWorkspace] openURL:url];
+}
+
+static QString registryString(io_object_t o, CFStringRef key)
+{
+	CFTypeRef v = IORegistryEntryCreateCFProperty(o, key, kCFAllocatorDefault, 0);
+	QString out;
+	if (v && CFGetTypeID(v) == CFStringGetTypeID())
+		out = QString::fromNSString((__bridge NSString *)v);
+	if (v)
+		CFRelease(v);
+	return out;
+}
+
+static int registryInt(io_object_t o, CFStringRef key)
+{
+	CFTypeRef v = IORegistryEntryCreateCFProperty(o, key, kCFAllocatorDefault, 0);
+	int out = -1;
+	if (v && CFGetTypeID(v) == CFNumberGetTypeID())
+		CFNumberGetValue((CFNumberRef)v, kCFNumberIntType, &out);
+	if (v)
+		CFRelease(v);
+	return out;
+}
+
+QVector<UsbDevice> usbDevices()
+{
+	QVector<UsbDevice> out;
+	io_iterator_t it = 0;
+	if (IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOUSBHostDevice"), &it) != KERN_SUCCESS)
+		return out;
+	while (io_object_t dev = IOIteratorNext(it)) {
+		if (registryInt(dev, CFSTR("bDeviceClass")) != 9) { // 9 = hub
+			UsbDevice d;
+			d.vendor = quint16(registryInt(dev, CFSTR("idVendor")));
+			d.product = registryString(dev, CFSTR("USB Product Name"));
+			if (d.product.isEmpty())
+				d.product = registryString(dev, CFSTR("kUSBProductString"));
+			out << d;
+		}
+		IOObjectRelease(dev);
+	}
+	IOObjectRelease(it);
+	return out;
 }
 }
