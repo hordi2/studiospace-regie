@@ -337,6 +337,11 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 			obs_data_set_string(d, c.deviceKey.toUtf8().constData(), value.toUtf8().constData());
 		if (c.sourceId == "dshow_input")
 			obs_data_set_bool(d, "active", true);
+		// macOS: the régie's own windows are left out of a screen capture,
+		// otherwise showing that screen films the régie filming itself
+		// (endless tunnel, and the engine draws it again and again).
+		if (c.key == "screen" && c.sourceId == "screen_capture")
+			obs_data_set_bool(d, "hide_obs", true);
 	}
 	return d;
 }

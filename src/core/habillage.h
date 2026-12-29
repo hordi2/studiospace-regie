@@ -153,15 +153,17 @@ private:
 	// Other picture shapes (9:16 first, then 1:1, 4:5), one overlay each.
 	struct Shape {
 		obs_source_t *source = nullptr;
-		QImage frame;
+		QImage frame, spare;
 		bool active = false;
+		bool stale = false; // not painted since no window showed it
 	};
 	QVector<Shape> m_shapes;
 	bool m_vActive = false;
 	QVector<Graphic> m_graphics;
 	QString m_note;
 	QString m_screenLook, m_returnLook;
-	QImage m_frame;
+	QImage m_frame, m_spare;
+	QTimer m_staleCheck;
 	QTimer m_timer;
 	QElapsedTimer m_clock;
 	double m_fixedClock = -1;

@@ -35,6 +35,7 @@ namespace edit { int runEditTests(); }
 #include "core/sourcecatalog.h"
 #include "core/appsettings.h"
 #include "ui/regiewindow.h"
+#include "ui/habillagedialog.h"
 #include "ui/sceneeditor.h"
 #include "ui/sourcesdialog.h"
 #include "ui/transitionsdialog.h"
@@ -169,6 +170,8 @@ int main(int argc, char **argv)
 	QCommandLineOption sources("sources", "Nombre de plans de test (avec --demo).", "n", "8");
 	QCommandLineOption demo("demo", "Démarre avec des plans de test au lieu du projet enregistré.");
 	QCommandLineOption media("media", "Fichier vidéo lu en boucle par chaque plan de test.", "fichier");
+	QCommandLineOption ecransTest("ecrans-test", "Ouvre la régie n secondes et mesure la fluidité de l'affichage.", "n");
+	QCommandLineOption ecransVues("ecrans-vues", "Avec --ecrans-test : multiview, habillage (séparés par des virgules).", "vues");
 	QCommandLineOption bench("bench", "Mesure sans fenêtre pendant n secondes, puis quitte.", "n");
 	QCommandLineOption report("report", "Chemin du rapport JSON de mesure.", "fichier", "rapport_p1.json");
 	QCommandLineOption snap("snapshot", "Enregistre une image du programme (PNG) et quitte.", "fichier");
@@ -235,6 +238,7 @@ int main(int argc, char **argv)
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
+	cli.addOptions({ecransTest, ecransVues});
 	cli.addOption(modeOpt);
 	cli.addOptions({res, fps, sources, demo, media, bench, report, snap, shot, onAir, habFile, vsnap, recTest, vertOn, deskTest, ptzTest, dirTest, sttTest, sttModel, inviteTest, langOpt, montageOpt, liveTest, liveDest, srcTest, keyTest, gradeTest, remoteTest, undoTest, hdrOpt, scriptTest});
 	cli.process(app);
@@ -343,6 +347,39 @@ int main(int argc, char **argv)
 		studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
 	else
 		studio->load(projectPath);
+	// Screen sources saved before: leave the régie out of the capture too (macOS).
+	obs_enum_sources(
+		[](void *, obs_source_t *src) {
+			if (QByteArray(obs_source_get_unversioned_id(src)) != "screen_capture")
+				return true;
+			obs_data_t *d = obs_source_get_settings(src);
+			if (obs_data_get_int(d, "type") == 0 && !obs_data_has_user_value(d, "hide_obs")) {
+				obs_data_t *u = obs_data_create();
+				obs_data_set_bool(u, "hide_obs", true);
+				obs_source_update(src, u);
+				obs_data_release(u);
+			}
+			obs_data_release(d);
+			return true;
+		},
+		nullptr);
+	// Every window of the régie stays out of screen captures (Windows).
+	{
+		struct CaptureFilter : QObject {
+			bool eventFilter(QObject *o, QEvent *e) override
+			{
+				if (e->type() == QEvent::Show && o->isWidgetType()) {
+					auto *w = static_cast<QWidget *>(o);
+					if (w->isWindow() && !w->property("ssNoCapture").toBool()) {
+						w->setProperty("ssNoCapture", true);
+						platform::excludeFromCapture(w);
+					}
+				}
+				return false;
+			}
+		};
+		app.installEventFilter(new CaptureFilter);
+	}
 	desk::setTestDevice(useDemo);
 	auto *mixer = new AudioMixer(studio);
 	QObject::connect(guestHub, &GuestHub::audioWanted, mixer,
@@ -1081,6 +1118,23 @@ int main(int argc, char **argv)
 		if (cli.isSet(montageOpt)) {
 			broadcaster->setRecordFolder(QFileInfo(cli.value(montageOpt)).absolutePath());
 			QTimer::singleShot(1200, &w, [&w] { w.openMontage(); });
+		}
+		if (cli.isSet(ecransTest)) {
+			const QStringList vues = cli.value(ecransVues).split(',', Qt::SkipEmptyParts);
+			if (vues.contains("multiview"))
+				QTimer::singleShot(300, &w, [&w] { w.openMultiviewForTest(); });
+			if (vues.contains("habillage"))
+				QTimer::singleShot(400, &w, [&w, &engine, habillage, broadcaster] {
+					auto *d = new HabillageDialog(habillage, &engine, broadcaster, &w);
+					d->setAttribute(Qt::WA_DeleteOnClose);
+					d->show();
+				});
+			const int n = cli.value(ecransTest).toInt();
+			const QString rep = cli.value(report);
+			QTimer::singleShot(500, &w, [&engine, n, rep] {
+				runScreensBench(engine, n, rep);
+				QApplication::quit();
+			});
 		}
 		if (cli.isSet(shot)) {
 			const QString path = cli.value(shot);

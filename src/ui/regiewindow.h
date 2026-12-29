@@ -26,6 +26,7 @@ public:
 		    Habillage *habillage, Modes *modes, Vertical *vertical, class Moments *moments,
 		    class Transcriber *transcriber, class AutoDirector *director, QWidget *parent = nullptr);
 	void openMontage(); // studio de montage (touche F)
+	void openMultiviewForTest(); // --ecrans-test: multiview à côté de la régie
 	void openAddSource();
 	void openRecordingInMontage(const QString &recording);
 	void openReperes(); // liste des repères (touche G)
