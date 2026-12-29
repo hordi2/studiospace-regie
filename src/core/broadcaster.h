@@ -89,6 +89,10 @@ public:
 	qint64 streamMs() const { return m_streaming ? m_streamClock.elapsed() : 0; }
 	int videoKbps() const { return m_videoKbps; }
 	void setVideoKbps(int kbps);
+	// Shortest delay to the viewers (on by default): key image every second,
+	// no B-frames, small send buffer, short sound buffer (next launch).
+	static bool fastLive();
+	void setFastLive(bool on);
 	QString encoderLabel() const; // "Apple VideoToolbox (matériel)"…
 
 	// Recording -------------------------------------------------------------

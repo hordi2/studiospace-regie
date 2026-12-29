@@ -168,6 +168,35 @@ QLabel#error { color: #FF3D57; }
 		}
 	});
 
+	// Delay between the régie and what the viewers see.
+	rv->addSpacing(6);
+	rv->addWidget(lbl(T("RETARD AVEC LES SPECTATEURS"), "eyebrow"));
+	auto *fast = new QCheckBox(T("Retard le plus court"));
+	fast->setChecked(Broadcaster::fastLive());
+	fast->setToolTip(T("Une image clé par seconde, aucune image retenue par l'encodeur, envoi immédiat et son "
+			   "attendu 300 ms au plus. L'image est un peu moins fine à débit égal. Le réglage du son "
+			   "compte au prochain lancement."));
+	rv->addWidget(fast);
+	auto *delayInfo = lbl("", "muted");
+	delayInfo->setWordWrap(true);
+	delayInfo->setTextFormat(Qt::RichText);
+	auto showDelay = [delayInfo](bool on) {
+		delayInfo->setText(
+			(on ? T("La régie ajoute environ une demi-seconde. ")
+			    : T("La régie ajoute jusqu'à 2 secondes. ")) +
+			T("Le reste vient de la plateforme. YouTube : choisir <b>Latence ultra-faible</b> dans "
+			  "YouTube Studio (2 à 5 s). Twitch : 2 à 5 s. Facebook, Instagram, TikTok : 5 à 15 s, "
+			  "sans réglage."));
+	};
+	showDelay(fast->isChecked());
+	connect(fast, &QCheckBox::toggled, this, [this, showDelay](bool on) {
+		m_b->setFastLive(on);
+		showDelay(on);
+	});
+	connect(m_b, &Broadcaster::stateChanged, fast, [this, fast] { fast->setEnabled(!m_b->streaming()); });
+	fast->setEnabled(!m_b->streaming());
+	rv->addWidget(delayInfo);
+
 	// Network test: how fast this computer sends, and what each platform can get.
 	rv->addSpacing(6);
 	rv->addWidget(lbl(T("CONNEXION"), "eyebrow"));
