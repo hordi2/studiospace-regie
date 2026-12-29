@@ -508,14 +508,14 @@ void AddSourceDialog::selectCategory(int row)
 					     "choisissez 720p, 1080p ou 4K et touchez « Connecter la caméra ». Rien à installer.")
 					 : T("Envoyez ce lien à l'invité (WhatsApp, e-mail…). Il l'ouvre sur son téléphone ou son "
 					     "ordinateur, autorise la caméra et le micro, et apparaît ici. Rien à installer."));
-		m_guestVoice->setText(cam ? T("Sur le même Wi-Fi, l'image va directement du téléphone à la régie. Branchez le "
-					      "téléphone et posez-le sur un pied.")
+		m_guestVoice->setText(cam ? T("Marche sur le même Wi-Fi, un autre Wi-Fi ou en 4G : il suffit d'Internet des deux "
+					      "côtés. Branchez le téléphone et posez-le sur un pied.")
 					  : T("Sa voix arrive dans la console, toujours dans le mix. Il entend le studio, sans écho."));
 		if (mic) {
 			m_guestHelp->setText(T("Sur le téléphone de la personne, ouvrez l'appareil photo et visez ce code. La page "
 					       "s'ouvre : écrivez son nom et touchez « Connecter le micro ». Rien à installer."));
 			m_guestVoice->setText(T("Le téléphone devient un micro-cravate : une tranche dans la console, rien à "
-						"l'image. Sur le même Wi-Fi, gardez-le branché, à 20 cm de la bouche."));
+						"l'image. Même Wi-Fi, autre Wi-Fi ou 4G. Gardez-le branché, à 20 cm de la bouche."));
 		}
 		m_middle->setCurrentIndex(4);
 		selectDevice(room, cam ? T("Téléphone") : mic ? T("Micro téléphone") : T("Invité"));

@@ -259,6 +259,7 @@
     catch (e) { return [{ urls: ['stun:stun.l.google.com:19302'] }]; }
   }
 
+  let fails = 0;
   async function answer(sdp) {
     if (pc) pc.close();
     pc = new RTCPeerConnection({ iceServers: await iceServers() });
@@ -266,8 +267,15 @@
     pc.ontrack = (e) => { if (micro) return; $('retour').srcObject = e.streams[0] || new MediaStream([e.track]); $('retour').play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { setState(tr('En régie', 'In the control room'), 'ok'); status(micro ? tr('Le micro est en régie : parlez normalement, le son va dans la console.', 'The microphone is connected: speak normally, the sound goes to the console.') : tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
-      else if (s === 'failed') { status(tr('La connexion a échoué, nouvel essai…', 'Connection failed, retrying…'), true); setTimeout(() => joined && hello(true), 1500); }
+      if (s === 'connected') { fails = 0; setState(tr('En régie', 'In the control room'), 'ok'); status(micro ? tr('Le micro est en régie : parlez normalement, le son va dans la console.', 'The microphone is connected: speak normally, the sound goes to the console.') : tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
+      else if (s === 'failed') {
+        // Twice in a row: a network between the phone and the régie blocks the direct link.
+        fails = (fails || 0) + 1;
+        status(fails >= 2
+          ? tr('Ce réseau bloque la liaison avec la régie. Essayez un autre Wi-Fi ou la 4G, ou demandez à la régie d\'activer le relais entre réseaux. Nouvel essai…', 'This network blocks the link to the control room. Try another Wi-Fi or 4G, or ask the control room to turn on the cross-network relay. Retrying…')
+          : tr('La connexion a échoué, nouvel essai…', 'Connection failed, retrying…'), true);
+        setTimeout(() => joined && hello(true), 1500);
+      }
       else if (s === 'disconnected') status(tr('Connexion instable…', 'Unstable connection…'), true);
     };
     await pc.setRemoteDescription({ type: 'offer', sdp });

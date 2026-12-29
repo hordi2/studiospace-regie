@@ -1802,11 +1802,11 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 		return l;
 	};
 	v->addWidget(label(T("Télécommande"), "h1"));
-	v->addWidget(label(T("Scannez le QR code avec un téléphone ou une tablette branchés sur le même Wi-Fi que la "
-			     "régie : images des caméras, switch, son de chaque micro, caméras PTZ, habillage, "
-			     "enregistrement et direct, au bout des doigts."),
+	v->addWidget(label(T("Scannez le QR code avec un téléphone ou une tablette, sur n'importe quel réseau : le même "
+			     "Wi-Fi, un autre Wi-Fi ou la 4G. Images des caméras, switch, son de chaque micro, caméras "
+			     "PTZ, habillage, enregistrement et direct, au bout des doigts."),
 			   "muted"));
-	auto *on = new QCheckBox(T("Activer la télécommande sur le réseau local"));
+	auto *on = new QCheckBox(T("Activer la télécommande"));
 	on->setChecked(m_remote->enabled());
 	v->addWidget(on);
 	auto *body = new QWidget;
@@ -1844,6 +1844,8 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 	auto refresh = [this, qr, pin, link, api, body] {
 		body->setVisible(m_remote->enabled());
 		const QString url = m_remote->url();
+		// With the link by Internet on, its QR code (below) works everywhere: one code to scan.
+		qr->setVisible(!m_remote->link()->enabled());
 		qr->setPixmap(QPixmap::fromImage(qrImage(url, 200)));
 		pin->setText(m_remote->pin());
 		link->setText(url);
@@ -1870,7 +1872,7 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 
 	// The same régie de poche from anywhere: 4G, another Wi-Fi.
 	RemoteLink *net = m_remote->link();
-	auto *netOn = new QCheckBox(T("Aussi en 4G ou depuis un autre réseau (par Internet)"));
+	auto *netOn = new QCheckBox(T("Partout : autre Wi-Fi ou 4G (par Internet)"));
 	netOn->setChecked(net->enabled());
 	v->addSpacing(6);
 	v->addWidget(netOn);
@@ -1881,8 +1883,9 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 	auto *netQr = new QLabel;
 	nb->addWidget(netQr, 0, Qt::AlignTop);
 	auto *netRight = new QVBoxLayout;
-	netRight->addWidget(label(T("Le téléphone peut être en 4G, à l'autre bout de la ville ou du pays. Il passe par notre "
-				    "relais sécurisé, puis se relie directement à la régie. Le même code est demandé."),
+	netRight->addWidget(label(T("Ce QR code marche partout : même Wi-Fi, autre Wi-Fi ou 4G, à l'autre bout de la ville "
+				    "ou du pays. Le téléphone passe par notre relais sécurisé, puis se relie à la régie. "
+				    "Le même code est demandé. L'ordinateur et le téléphone ont seulement besoin d'Internet."),
 				  "muted"));
 	auto *netState = label(QString(), "muted");
 	netRight->addWidget(netState);
@@ -1902,20 +1905,30 @@ QLabel#link { color: #7EA6FF; font-size: 13px; }
 	netRight->addStretch();
 	nb->addLayout(netRight, 1);
 	v->addWidget(netBody);
-	auto netRefresh = [this, net, netBody, netQr, netLink, netState] {
-		netBody->setVisible(net->enabled());
+	auto netRefresh = [this, net, netOn, netBody, netQr, netLink, netState] {
+		netOn->setVisible(m_remote->enabled());
+		netBody->setVisible(net->enabled() && m_remote->enabled());
 		const QString l = net->link(m_remote->pin());
 		netQr->setPixmap(QPixmap::fromImage(qrImage(l, 200)));
 		netLink->setText(l);
 		const int n = net->phones();
-		netState->setText(n == 0 ? T("En attente d'un téléphone…")
-				  : n == 1 ? T("1 téléphone relié par Internet.")
-					   : QString(T("%1 téléphones reliés par Internet.")).arg(n));
+		QString st = n == 0 ? T("En attente d'un téléphone…")
+			     : n == 1 ? T("1 téléphone relié par Internet.")
+				      : QString(T("%1 téléphones reliés par Internet.")).arg(n);
+		if (GuestHub::instance() && !GuestHub::instance()->hasTurn())
+			st += "\n" + T("Relais entre réseaux pas encore activé : certains réseaux mobiles ou d'entreprise "
+					"peuvent bloquer la liaison.");
+		netState->setText(st);
 	};
 	netRefresh();
 	connect(net, &RemoteLink::changed, &dlg, netRefresh);
-	connect(netOn, &QCheckBox::toggled, &dlg, [net, netRefresh, &dlg](bool c) {
+	connect(netOn, &QCheckBox::toggled, &dlg, [net, refresh, netRefresh, &dlg](bool c) {
 		net->setEnabled(c);
+		refresh();
+		netRefresh();
+		dlg.adjustSize();
+	});
+	connect(on, &QCheckBox::toggled, &dlg, [netRefresh, &dlg] {
 		netRefresh();
 		dlg.adjustSize();
 	});
