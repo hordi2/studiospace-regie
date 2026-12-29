@@ -79,7 +79,9 @@ RemoteLink::RemoteLink(Remote *remote, QObject *parent)
 	if (!m_room.startsWith("tc-"))
 		newRoom();
 	connect(m_timer, &QTimer::timeout, this, &RemoteLink::poll);
-	if (appsettings::get("telecommande/internet", false).toBool())
+	// On by default (Hordi, 2026-12-28): the QR code works from another Wi-Fi or 4G
+	// without touching anything. The relay is only asked while the télécommande is on.
+	if (appsettings::get("telecommande/internet", true).toBool())
 		setEnabled(true);
 }
 
@@ -167,7 +169,7 @@ void RemoteLink::fetchIce()
 
 void RemoteLink::poll()
 {
-	if (!m_on || m_polling)
+	if (!m_on || m_polling || !m_remote->enabled())
 		return;
 	if (QDateTime::currentMSecsSinceEpoch() - m_iceAt > 10 * 60 * 1000)
 		fetchIce();
