@@ -120,8 +120,16 @@ bool Engine::start(const EngineSettings &s, QString *error)
 		return false;
 	}
 
-	obs_audio_info oai = {48000, SPEAKERS_STEREO};
-	if (!obs_reset_audio(&oai)) {
+	// Sound waits for the latest source before it is mixed, and the picture
+	// waits for the sound. libobs lets that wait grow to about a second (remote
+	// guests, phones, network cameras); with "Retard le plus court" it stops at
+	// 300 ms, which keeps a margin against crackles.
+	obs_audio_info2 oai = {};
+	oai.samples_per_sec = 48000;
+	oai.speakers = SPEAKERS_STEREO;
+	if (appsettings::get("diffusion/delai_court", true).toBool())
+		oai.max_buffering_ms = 300;
+	if (!obs_reset_audio2(&oai)) {
 		*error = "Réglage audio refusé.";
 		return false;
 	}

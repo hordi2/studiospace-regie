@@ -1,5 +1,6 @@
 #include "broadcaster.h"
 #include "vertical.h"
+#include "appsettings.h"
 #include "ui/i18n.h"
 #include <QDateTime>
 #include <QDir>
@@ -353,7 +354,10 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 	obs_data_t *s = obs_data_create();
 	obs_data_set_string(s, "rate_control", recording ? "VBR" : "CBR");
 	obs_data_set_int(s, "bitrate", kbps);
-	obs_data_set_int(s, "keyint_sec", 2);
+	// "Retard le plus court": a key image every second (the platforms' players
+	// start closer to the live) and no images held back by the encoder.
+	const bool fast = !recording && Broadcaster::fastLive();
+	obs_data_set_int(s, "keyint_sec", fast ? 1 : 2);
 	const bool hevc = id.contains("hevc") || id.contains("h265");
 	obs_video_info ovi = {};
 	const bool tenBit = obs_get_video_info(&ovi) && ovi.output_format == VIDEO_FORMAT_P010;
@@ -362,9 +366,33 @@ static obs_data_t *videoSettings(const QString &id, int kbps, bool recording)
 		obs_data_set_string(s, "preset", "veryfast");
 		obs_data_set_string(s, "tune", "zerolatency");
 	} else if (id.contains("nvenc")) {
-		obs_data_set_string(s, "preset2", "p5");
+		obs_data_set_string(s, "preset", "p5");
+		obs_data_set_string(s, "preset2", "p5"); // older NVENC plugin
+	}
+	if (fast) {
+		if (id.contains("videotoolbox")) {
+			obs_data_set_bool(s, "bframes", false);
+		} else if (id.contains("qsv")) {
+			obs_data_set_int(s, "bframes", 0);
+			obs_data_set_string(s, "latency", "ultra-low");
+		} else if (id != "obs_x264") { // NVENC, AMD (x264: zerolatency already)
+			obs_data_set_int(s, "bf", 0);
+			obs_data_set_bool(s, "lookahead", false);
+		}
 	}
 	return s;
+}
+
+bool Broadcaster::fastLive()
+{
+	return appsettings::get("diffusion/delai_court", true).toBool();
+}
+
+void Broadcaster::setFastLive(bool on)
+{
+	appsettings::set("diffusion/delai_court", on);
+	if (!streaming())
+		setVideoKbps(m_videoKbps); // encoders take the new settings now
 }
 
 int Broadcaster::defaultMaxHeight(const QString &platform)
@@ -585,6 +613,8 @@ bool Broadcaster::startOne(Destination &d)
 		// is congested and goes back up when it clears.
 		obs_data_set_bool(os, "dyn_bitrate", true);
 		obs_data_set_bool(os, "new_socket_loop_enabled", true);
+		// Small send buffer: images leave as soon as they are made.
+		obs_data_set_bool(os, "low_latency_mode_enabled", fastLive());
 	}
 	d.output = obs_output_create(outputId, d.name.toUtf8().constData(), os, nullptr);
 	obs_data_release(os);
