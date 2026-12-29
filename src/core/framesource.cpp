@@ -1,6 +1,5 @@
 #include "framesource.h"
 #include <graphics/graphics.h>
-#include <graphics/image-file.h>
 #include <graphics/vec4.h>
 #include <util/bmem.h>
 #include <cstring>
@@ -91,7 +90,7 @@ struct Data {
 	std::mutex lock;
 	gs_effect_t *effect = nullptr;
 	gs_texrender_t *texrender = nullptr;
-	gs_image_file_t mask = {};
+	gs_texture_t *mask = nullptr; // mask picture, loaded with libobs' image loader
 	bool maskLoaded = false;
 	std::string maskPath;
 	int shape = 0;
@@ -136,16 +135,10 @@ static void update(void *data, obs_data_t *s)
 	if (path != d->maskPath) {
 		d->maskPath = path;
 		obs_enter_graphics();
-		gs_image_file_free(&d->mask);
+		gs_texture_destroy(d->mask);
+		d->mask = path.empty() ? nullptr : gs_texture_create_from_file(path.c_str());
 		obs_leave_graphics();
-		d->maskLoaded = false;
-		if (!path.empty()) {
-			gs_image_file_init(&d->mask, path.c_str());
-			obs_enter_graphics();
-			gs_image_file_init_texture(&d->mask);
-			obs_leave_graphics();
-			d->maskLoaded = d->mask.loaded;
-		}
+		d->maskLoaded = d->mask != nullptr;
 	}
 }
 
@@ -180,7 +173,7 @@ static void destroy(void *data)
 	obs_enter_graphics();
 	gs_effect_destroy(d->effect);
 	gs_texrender_destroy(d->texrender);
-	gs_image_file_free(&d->mask);
+	gs_texture_destroy(d->mask);
 	obs_leave_graphics();
 	if (d->child)
 		obs_source_release(d->child);
@@ -246,9 +239,9 @@ static void render(void *data, gs_effect_t *)
 	gs_effect_set_float(p("border"), d->border);
 	gs_effect_set_vec4(p("border_color"), &d->borderColor);
 	gs_effect_set_float(p("opacity"), d->opacity);
-	const bool mask = d->maskLoaded && d->mask.texture;
+	const bool mask = d->maskLoaded && d->mask;
 	gs_effect_set_int(p("has_mask"), mask ? 1 : 0);
-	gs_effect_set_texture(p("mask_image"), mask ? d->mask.texture : tex);
+	gs_effect_set_texture(p("mask_image"), mask ? d->mask : tex);
 	gs_effect_set_int(p("mask_invert"), d->maskInvert ? 1 : 0);
 	gs_effect_set_int(p("mask_alpha"), d->maskAlpha ? 1 : 0);
 	gs_blend_state_push();
