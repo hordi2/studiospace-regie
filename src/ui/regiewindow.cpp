@@ -9,6 +9,7 @@
 #include "core/cinelut.h"
 #include "reperesdialog.h"
 #include "welcome.h"
+#include "updater.h"
 #include <QDesktopServices>
 #include <QUrl>
 #include "core/edit/editbridge.h"
@@ -99,6 +100,7 @@
 #include <QStorageInfo>
 #include <QTime>
 #include <QTimer>
+#include <memory>
 #include <QVBoxLayout>
 
 static QLabel *label(const QString &text, const char *name)
@@ -540,22 +542,36 @@ QWidget *RegieWindow::buildTopBar()
 	h->addWidget(cell(T("REPÈRES"), m_markerInfo), 1);
 	auto *mv = railButton(QStringLiteral("⧉"), T("MULTIVIEW"), T("Tous les plans à la fois, sur cet écran ou un 2e écran (touche W)."));
 	connect(mv, &QPushButton::clicked, this, &RegieWindow::toggleMultiview);
-	// Shown when a newer version is published.
+	// Shown when a newer version is published: one click downloads and installs it.
 	auto *update = new QPushButton(T("Nouvelle version"));
 	update->setObjectName("modeChip");
 	update->setStyleSheet("QPushButton { background: #1A5BFF; color: white; }");
 	update->setCursor(Qt::PointingHandCursor);
 	update->hide();
-	connect(update, &QPushButton::clicked, this,
-		[] { QDesktopServices::openUrl(QUrl(updates::downloadPage())); });
 	h->addWidget(update, 0, Qt::AlignVCenter);
-	QTimer::singleShot(8000, update, [update] {
-		updates::check(update, [update](const QString &date) {
-			update->setToolTip(QString(T("Une version plus récente est disponible (%1). Cliquez pour la télécharger."))
-						   .arg(date));
+	auto latest = std::make_shared<updates::Release>();
+	auto busy = [this] { return m_broadcaster->recording() || m_broadcaster->streaming(); };
+	connect(update, &QPushButton::clicked, this, [this, latest, busy] { updates::showDialog(this, *latest, busy); });
+	// Checked 8 s after opening, then every 3 hours while the régie stays open.
+	auto lookup = [this, update, latest, busy] {
+		updates::check(update, [this, update, latest, busy](const updates::Release &r) {
+			*latest = r;
+			update->setText(T("Nouvelle version"));
+			update->setToolTip(QString(T("Une version plus récente est disponible (%1). Cliquez pour l'installer."))
+						   .arg(r.date));
 			update->show();
+			// The window opens by itself once per new build, never during a live or a recording.
+			if (!busy() && appsettings::get("mise-a-jour/proposee").toString() != r.build) {
+				appsettings::set("mise-a-jour/proposee", r.build);
+				updates::showDialog(this, r, busy);
+			}
 		});
-	});
+	};
+	QTimer::singleShot(8000, update, lookup);
+	auto *again = new QTimer(update);
+	again->setInterval(3 * 60 * 60 * 1000);
+	connect(again, &QTimer::timeout, update, lookup);
+	again->start();
 
 	m_recChip = new QPushButton(T("●  REC  00:00:00"));
 	m_recChip->setObjectName("recChip");
