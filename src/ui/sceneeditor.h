@@ -1,6 +1,7 @@
 #pragma once
 #include <obs.h>
 #include <QDialog>
+#include <QVector>
 
 class Studio;
 
@@ -42,6 +43,13 @@ public:
 	static obs_source_t *createText(const QString &name, const QString &text, int size = 110);
 	static bool isText(obs_source_t *src);
 	static void setText(obs_source_t *src, const QString &text);
+	static QString textOf(obs_source_t *src);
+	// Ask the user and make a new source (one reference each, nullptr / empty
+	// when cancelled): photos or videos, a link, a text, a plain colour.
+	static QVector<obs_source_t *> askPhotosOrVideos(QWidget *parent);
+	static obs_source_t *askLink(QWidget *parent);
+	static obs_source_t *askText(QWidget *parent);
+	static obs_source_t *askColor(QWidget *parent);
 
 signals:
 	void transitionsWanted(int shot); // open the Transitions panel for this scene

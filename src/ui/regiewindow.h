@@ -146,4 +146,24 @@ private:
 	QPixmap m_ribbon;
 	class QHBoxLayout *m_meters = nullptr;
 	class SceneEditor *m_sceneEditor = nullptr;
+
+	// Studio layout (RÉAL.): preview | transitions | programme, scenes below,
+	// the sources of the scene and the 9:16 phone at the right.
+	QWidget *buildTransitionColumn();
+	void chooseTransitionKind(const QString &id); // asks for the video of a stinger the first time
+	void refreshTransitionColumn();
+	void setPlacing(bool on);       // the preview picture worked with the mouse
+	void addNewSourceTo(int shot);  // « Ajouter une source », then into this scene
+	void setPhoneShown(bool on);
+	class SourcesPanel *m_sourcesPanel = nullptr;
+	class PhoneMonitor *m_phone = nullptr;
+	QWidget *m_side = nullptr;      // right column: phone + sources
+	QWidget *m_transCol = nullptr;
+	QSlider *m_tbar2 = nullptr, *m_durSlider2 = nullptr;
+	QLabel *m_durLabel2 = nullptr;
+	QPushButton *m_phoneBtn = nullptr, *m_placeBtn = nullptr;
+	QVector<QPair<QString, QPushButton *>> m_quickTrans;
+	QVector<QWidget *> m_ctrlTrans; // transition cells of the bottom bar (hidden when the column shows them)
+	class QStackedWidget *m_previewStack = nullptr;
+	class SceneCanvas *m_previewCanvas = nullptr;
 };

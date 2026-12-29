@@ -113,7 +113,9 @@ void Vertical::place()
 	vec2_set(&pos, -float(m_framing) * (scaledW - float(m_w)), 0);
 	obs_sceneitem_set_scale(m_programItem, &sc);
 	obs_sceneitem_set_pos(m_programItem, &pos);
-	obs_sceneitem_set_scale_filter(m_programItem, OBS_SCALE_LANCZOS);
+	// Lanczos (sharpest) when the vertical picture goes out; plain bilinear while it is only
+	// watched on the régie's phone screen, much lighter for the graphics card.
+	obs_sceneitem_set_scale_filter(m_programItem, m_view ? OBS_SCALE_LANCZOS : OBS_SCALE_BILINEAR);
 }
 
 void Vertical::setFraming(double x)
@@ -147,6 +149,7 @@ void Vertical::setEnabled(bool on)
 			return;
 		}
 		m_habillage->setVerticalActive(QSize(int(m_w), int(m_h)), true);
+		place();
 	} else {
 		m_habillage->setVerticalActive(QSize(int(m_w), int(m_h)), false);
 		obs_view_remove(m_view);
@@ -154,6 +157,7 @@ void Vertical::setEnabled(bool on)
 		obs_view_destroy(m_view);
 		m_view = nullptr;
 		m_video = nullptr;
+		place();
 	}
 	emit changed();
 }

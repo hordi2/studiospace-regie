@@ -252,6 +252,14 @@ void ShotBar::rebuild()
 	m_tabs->addWidget(m_pageLabel);
 	m_tabs->addWidget(m_next);
 	m_tabs->addSpacing(12);
+	// Grille: « + » is a button here, not a big empty tile among the cameras.
+	m_addPill = new QPushButton(T("+ Scène ou source"));
+	m_addPill->setObjectName("pill");
+	m_addPill->setCursor(Qt::PointingHandCursor);
+	connect(m_addPill, &QPushButton::clicked, this, &ShotBar::addRequested);
+	m_addPill->setVisible(m_layout == Grid);
+	m_tabs->addWidget(m_addPill);
+	m_tabs->addSpacing(8);
 	auto *compose = new QPushButton(T("+ Composer un plan"));
 	compose->setObjectName("pill");
 	compose->setCursor(Qt::PointingHandCursor);
@@ -371,45 +379,27 @@ void ShotBar::filter(const QString &group)
 		if (i / per == m_page)
 			page << shown[i];
 	}
-	if (m_add && (m_page == pages - 1 || shown.isEmpty()))
+	if (m_add && m_layout != Grid && (m_page == pages - 1 || shown.isEmpty()))
 		page << m_add;
 	if (m_add)
 		m_add->setVisible(page.contains(m_add));
 	const int n = page.size();
-	int cols = 1;
-	if (m_layout == Row)
-		cols = std::max(n, 1);
-	else if (m_layout == Column)
-		cols = 2;
-	else if (m_layout == Grid)
-		cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : n <= 16 ? 4 : 5;
-	if (m_layout == Grid && m_gridStyle == 1)
-		cols = n <= 1 ? 1 : n == 2 ? 2 : 3;
-	int rows = 0;
-	if (m_layout == Grid && m_gridStyle == 2 && n > 1) {
-		// One big tile across the top (the first shot), the others below, two per row,
-		// or three per row when there are many.
-		cols = n > 5 ? 3 : 2;
-		m_tiles->addWidget(page[0], 0, 0, 1, cols);
-		for (int i = 1; i < n; ++i)
-			m_tiles->addWidget(page[i], 1 + (i - 1) / cols, (i - 1) % cols);
-		rows = 1 + (n - 1 + cols - 1) / cols;
+	if (m_layout == Grid) {
+		layGrid(page);
 	} else {
+		int cols = m_layout == Row ? std::max(n, 1) : 2;
 		for (int i = 0; i < n; ++i)
 			m_tiles->addWidget(page[i], i / cols, i % cols);
-		rows = (n + cols - 1) / std::max(cols, 1);
-	}
-	if (m_layout == Row) {
-		for (int c = 0; c < cols; ++c)
-			m_tiles->setColumnStretch(c, page.value(c) == m_add ? 0 : 1);
-		m_tiles->setColumnStretch(cols, shown.isEmpty() ? 0 : 1);
-	} else {
-		for (int c = 0; c < cols; ++c)
-			m_tiles->setColumnStretch(c, 1);
-		for (int r = 0; r < rows; ++r)
-			m_tiles->setRowStretch(r, m_layout == Column ? 0 : (m_layout == Grid && m_gridStyle == 2 && r == 0 && n > 1) ? 2 * std::max(1, rows - 1) : 1);
-		if (m_layout == Column)
+		const int rows = (n + cols - 1) / std::max(cols, 1);
+		if (m_layout == Row) {
+			for (int c = 0; c < cols; ++c)
+				m_tiles->setColumnStretch(c, page.value(c) == m_add ? 0 : 1);
+			m_tiles->setColumnStretch(cols, shown.isEmpty() ? 0 : 1);
+		} else {
+			for (int c = 0; c < cols; ++c)
+				m_tiles->setColumnStretch(c, 1);
 			m_tiles->setRowStretch(rows, 1);
+		}
 	}
 	if (m_prev) {
 		m_prev->setVisible(pages > 1);
@@ -419,6 +409,72 @@ void ShotBar::filter(const QString &group)
 		m_next->setEnabled(m_page < pages - 1);
 		m_pageLabel->setText(QString("%1 / %2").arg(m_page + 1).arg(pages));
 	}
+}
+
+// Grille: every picture exactly 16:9 (no black bars beside it), as big as
+// the room allows, the whole grid centred. The caption under the picture
+// (name, ANTENNE / APERÇU, key number) takes kCaption pixels.
+void ShotBar::layGrid(const QVector<QWidget *> &page)
+{
+	constexpr int kGap = 10, kCaption = 52, kPad = 8;
+	const int n = page.size();
+	if (n == 0)
+		return;
+	const int W = std::max(200, width());
+	const int H = std::max(150, height() - m_tabs->sizeHint().height() - 8);
+	const auto tileH = [](int w) { return (w - kPad) * 9 / 16 + kCaption; };
+	// Widest tile for this number of columns.
+	const auto fit = [&](int cols, int count) {
+		const int rows = (count + cols - 1) / cols;
+		const int byW = (W - (cols - 1) * kGap) / cols;
+		const int byH = ((H - (rows - 1) * kGap) / rows - kCaption) * 16 / 9 + kPad;
+		return std::max(80, std::min(byW, byH));
+	};
+	int cols = 1, w = 80;
+	if (m_gridStyle == 1) {
+		cols = std::min(3, n);
+		w = fit(cols, n);
+	} else if (m_gridStyle == 2 && n > 1) {
+		// One big (the shot on air) across, the others below.
+		cols = n - 1 > 4 ? 3 : std::max(2, std::min(n - 1, 2));
+		const int smallRows = (n - 1 + cols - 1) / cols;
+		w = (W - (cols - 1) * kGap) / cols;
+		while (w > 80) {
+			const int bigW = cols * w + (cols - 1) * kGap;
+			if (tileH(bigW) + smallRows * (tileH(w) + kGap) <= H)
+				break;
+			w -= 4;
+		}
+		const int bigW = cols * w + (cols - 1) * kGap;
+		page[0]->setFixedSize(bigW, tileH(bigW));
+		m_tiles->addWidget(page[0], 1, 1, 1, cols, Qt::AlignCenter);
+		for (int i = 1; i < n; ++i) {
+			page[i]->setFixedSize(w, tileH(w));
+			m_tiles->addWidget(page[i], 2 + (i - 1) / cols, 1 + (i - 1) % cols);
+		}
+		m_tiles->setColumnStretch(0, 1);
+		m_tiles->setColumnStretch(cols + 1, 1);
+		m_tiles->setRowStretch(0, 1);
+		m_tiles->setRowStretch(2 + smallRows, 1);
+		return;
+	} else {
+		for (int c = 1; c <= n; ++c) {
+			const int cw = fit(c, n);
+			if (cw > w) {
+				w = cw;
+				cols = c;
+			}
+		}
+	}
+	const int rows = (n + cols - 1) / cols;
+	for (int i = 0; i < n; ++i) {
+		page[i]->setFixedSize(w, tileH(w));
+		m_tiles->addWidget(page[i], 1 + i / cols, 1 + i % cols);
+	}
+	m_tiles->setColumnStretch(0, 1);
+	m_tiles->setColumnStretch(cols + 1, 1);
+	m_tiles->setRowStretch(0, 1);
+	m_tiles->setRowStretch(rows + 1, 1);
 }
 
 int ShotBar::perPage() const

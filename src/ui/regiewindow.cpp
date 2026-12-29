@@ -28,6 +28,9 @@
 #include "scenedialogs.h"
 #include "sceneeditor.h"
 #include "sourcesdialog.h"
+#include "sourcespanel.h"
+#include "phonemonitor.h"
+#include "scenecanvas.h"
 #include "transitionsdialog.h"
 #include "diffusiondialog.h"
 #include "verticaldialog.h"
@@ -199,6 +202,30 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	connect(bar, &ShotBar::sceneTransitionRequested, this, &RegieWindow::openTransitions);
 	connect(bar, &ShotBar::composeRequested, this, &RegieWindow::openCompose);
 	connect(bar, &ShotBar::frameRequested, this, &RegieWindow::openViewEditor);
+	// Sources of the scene clicked (OBS « Sources »), and the 9:16 phone, at the right.
+	m_sourcesPanel = new SourcesPanel(studio);
+	connect(m_sourcesPanel, &SourcesPanel::placingWanted, this, &RegieWindow::setPlacing);
+	connect(m_sourcesPanel, &SourcesPanel::composeWanted, this, &RegieWindow::openSceneEditor);
+	connect(m_sourcesPanel, &SourcesPanel::newSourceWanted, this, &RegieWindow::addNewSourceTo);
+	connect(m_sourcesPanel, &SourcesPanel::itemSelected, this, [this](obs_sceneitem_t *it) {
+		if (m_previewCanvas)
+			m_previewCanvas->select(it);
+	});
+	m_phone = new PhoneMonitor(vertical, broadcaster);
+	connect(m_phone, &PhoneMonitor::settingsWanted, this, &RegieWindow::openVertical);
+	connect(m_phone, &PhoneMonitor::hideWanted, this, [this] { setPhoneShown(false); });
+	m_side = new QWidget;
+	auto *sideV = new QVBoxLayout(m_side);
+	sideV->setContentsMargins(0, 0, 0, 0);
+	sideV->setSpacing(10);
+	sideV->addWidget(m_phone, 1);
+	sideV->addWidget(m_sourcesPanel, 1);
+	m_transCol = buildTransitionColumn();
+	connect(studio, &Studio::previewChanged, this, [this] {
+		// Another scene in the preview: the mouse placing stops (a camera shot stays a camera shot).
+		if (m_previewCanvas)
+			setPlacing(false);
+	});
 	connect(studio, &Studio::shotsChanged, this, [this] {
 		rebuildAudio();
 		refreshTitles();
@@ -243,6 +270,42 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	setCentralWidget(root);
 	m_bar->setGridStyle(appsettings::get("regie/grille", 0).toInt());
 	setView(appsettings::get("regie/vue", 2).toInt());
+	// Test: STUDIOSPACE_SOURCES_TEST=1 works the « Sources de la scène » panel and logs it;
+	// =2 also turns the mouse placing on the preview on (captures).
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_SOURCES_TEST"))
+		QTimer::singleShot(2500, this, [this] {
+			const int mode = qEnvironmentVariableIntValue("STUDIOSPACE_SOURCES_TEST");
+			const auto log = [this](const char *what) {
+				fprintf(stderr, "SOURCES %s : %s\n", what, qPrintable(m_sourcesPanel->rows().join(" | ")));
+			};
+			log("depart");
+			// Reuse two sources already made (the cameras of other scenes).
+			int added = 0;
+			for (obs_source_t *src : m_studio->library()) {
+				if (added == 2)
+					break;
+				if (m_studio->shotShows(m_studio->preview(), src))
+					continue;
+				m_sourcesPanel->addExisting(src);
+				++added;
+			}
+			log("ajout de 2 sources existantes");
+			m_sourcesPanel->moveCurrent(3);
+			log("la choisie tout derriere");
+			m_sourcesPanel->moveCurrent(1);
+			log("la choisie monte");
+			if (obs_sceneitem_t *it = m_sourcesPanel->current()) {
+				m_sourcesPanel->toggleVisible(it);
+				log("cachee");
+				m_sourcesPanel->toggleVisible(it);
+				m_sourcesPanel->toggleLocked(it);
+				log("affichee et verrouillee");
+			}
+			fprintf(stderr, "SOURCES scenes qui utilisent la 1re : %d\n",
+				m_studio->library().isEmpty() ? 0 : m_studio->scenesUsing(m_studio->library().first()));
+			if (mode == 2)
+				setPlacing(true);
+		});
 	// Captures: STUDIOSPACE_TIROIR=0|1 opens a drawer at start.
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_TIROIR"))
 		showDrawer(qEnvironmentVariableIntValue("STUDIOSPACE_TIROIR"));
@@ -386,9 +449,10 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	});
 	connect(studio, &Studio::programChanged, this, [this] {
 		refreshTitles();
-		m_tbar->blockSignals(true);
-		m_tbar->setValue(0);
-		m_tbar->blockSignals(false);
+		for (QSlider *t : {m_tbar, m_tbar2}) {
+			const QSignalBlocker b(t);
+			t->setValue(0);
+		}
 	});
 	connect(studio, &Studio::markerAdded, this, [this](const Marker &m) {
 		const QString t = QTime(0, 0).addMSecs(int(m.msFromStart)).toString("hh:mm:ss");
@@ -473,6 +537,7 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 		m_durSlider->setValue(m_studio->durationMs() / 100);
 		m_durSlider->blockSignals(false);
 		m_durLabel->setText(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1));
+		refreshTransitionColumn();
 	});
 	connect(m_modes, &Modes::currentChanged, this, [this] {
 		refreshMode();
@@ -755,9 +820,20 @@ QWidget *RegieWindow::buildPreview()
 	auto *head = new QHBoxLayout;
 	head->addWidget(label(T("APERÇU"), "previewBadge"));
 	head->addStretch();
+	m_placeBtn = new QPushButton(T("✥  Déplacer les sources"));
+	m_placeBtn->setObjectName("pill");
+	m_placeBtn->setCheckable(true);
+	m_placeBtn->setCursor(Qt::PointingHandCursor);
+	m_placeBtn->setToolTip(T("Glissez les sources sur l'image de l'aperçu : déplacer, agrandir (coins), tourner (poignée ronde). "
+				 "Molette = taille, flèches = petit pas."));
+	m_placeBtn->setFocusPolicy(Qt::NoFocus);
+	connect(m_placeBtn, &QPushButton::toggled, this, &RegieWindow::setPlacing);
+	head->addWidget(m_placeBtn);
 	v->addLayout(head);
 	m_previewDisplay = new SourceDisplay;
-	v->addWidget(m_previewDisplay, 1);
+	m_previewStack = new QStackedWidget;
+	m_previewStack->addWidget(m_previewDisplay);
+	v->addWidget(m_previewStack, 1);
 	auto *foot = new QHBoxLayout;
 	m_previewName = label("", "shotName");
 	m_previewSub = label("", "muted");
@@ -792,8 +868,8 @@ QWidget *RegieWindow::buildRail()
 	auto *views = new QButtonGroup(rail);
 	const QList<std::tuple<QString, QString, QString>> list{
 		{QStringLiteral("▢"), T("UNE"), T("Le programme seul, en grand.")},
-		{QStringLiteral("▦"), T("GRILLE"), T("Toutes les caméras de la même taille.")},
-		{QStringLiteral("◧"), T("RÉAL."), T("Le programme en grand, l'aperçu et les caméras à côté.")}};
+		{QStringLiteral("▦"), T("GRILLE"), T("Toutes les caméras de la même taille, l'écran 9:16 et les sources de la scène à droite.")},
+		{QStringLiteral("◧"), T("RÉAL."), T("L'aperçu, les transitions et le programme côte à côte, les scènes dessous, l'écran 9:16 et les sources de la scène à droite.")}};
 	for (int i = 0; i < list.size(); ++i) {
 		QPushButton *b = railButton(std::get<0>(list[i]), std::get<1>(list[i]), std::get<2>(list[i]));
 		b->setCheckable(true);
@@ -880,51 +956,333 @@ void RegieWindow::setView(int view)
 	appsettings::set("regie/vue", m_view);
 	for (int i = 0; i < m_viewButtons.size(); ++i)
 		m_viewButtons[i]->setChecked(i == m_view);
+	if (m_view != 2 && m_previewCanvas)
+		setPlacing(false);
 	while (QLayoutItem *it = m_center->takeAt(0))
 		delete it;
-	for (int c = 0; c < 4; ++c)
+	for (int c = 0; c < 6; ++c)
 		m_center->setColumnStretch(c, 0);
 	for (int r = 0; r < 3; ++r)
 		m_center->setRowStretch(r, 0);
+	const auto unfix = [](QWidget *w) {
+		w->setMinimumSize(0, 0);
+		w->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+	};
+	unfix(m_bar);
+	unfix(m_previewW);
 	const bool drawer = m_drawerBox->property("open").toBool();
 	m_drawerBox->setVisible(drawer);
-	if (m_view == 1) { // grille
+	// The transition settings sit in the middle column in RÉAL., in the bottom bar otherwise.
+	for (QWidget *w : m_ctrlTrans)
+		w->setVisible(m_view != 2);
+	m_transCol->setVisible(m_view == 2);
+	// Right column: the 9:16 phone (GRILLE and RÉAL.) above the sources of the scene.
+	m_side->setFixedWidth(300);
+	m_side->show();
+	m_phone->setVisible(m_view != 0 && appsettings::get("regie/telephone", true).toBool());
+	if (m_phoneBtn) {
+		const QSignalBlocker b(m_phoneBtn);
+		m_phoneBtn->setChecked(m_phone->isVisible());
+	}
+	if (m_view == 1) { // grille: every camera, same 16:9 shape
 		m_programW->hide();
 		m_previewW->hide();
 		m_bar->setLayoutMode(ShotBar::Grid);
 		m_center->addWidget(m_bar, 0, 0);
-		m_center->addWidget(m_drawerBox, 0, 1);
+		m_center->addWidget(m_side, 0, 1);
+		m_center->addWidget(m_drawerBox, 0, 2);
 		m_center->setColumnStretch(0, 1);
 		m_bar->show();
 		return;
 	}
 	m_programW->show();
-	m_center->addWidget(m_programW, 0, 0, 2, 1);
-	m_center->addWidget(m_drawerBox, 0, 1, 2, 1);
-	m_center->setColumnStretch(0, 1);
 	if (m_view == 0) { // une caméra: the programme and a row of shots under it
 		m_previewW->hide();
+		m_center->addWidget(m_programW, 0, 0);
 		m_bar->setLayoutMode(ShotBar::Row);
-		m_bar->setMinimumWidth(0);
-		m_bar->setMaximumWidth(16777215);
-		m_center->addWidget(m_bar, 2, 0, 1, 2);
-		m_center->setRowStretch(0, 1);
+		m_center->addWidget(m_bar, 1, 0);
 		m_bar->setFixedHeight(150);
+		m_center->addWidget(m_side, 0, 1, 2, 1);
+		m_center->addWidget(m_drawerBox, 0, 2, 2, 1);
+		m_center->setColumnStretch(0, 1);
+		m_center->setRowStretch(0, 1);
 		m_bar->show();
 		return;
 	}
-	// réalisateur: preview and cameras in a column at the right
-	m_bar->setMinimumHeight(0);
-	m_bar->setMaximumHeight(16777215);
+	// réalisateur, like the studio mode of OBS: preview | transitions | programme,
+	// the scenes in a row below, the sources of the scene and the phone at the right.
 	m_previewW->show();
-	m_bar->setLayoutMode(ShotBar::Column);
-	m_bar->setFixedWidth(300);
-	m_previewW->setFixedWidth(300);
-	m_previewW->setFixedHeight(220);
-	m_center->addWidget(m_previewW, 0, 2);
-	m_center->addWidget(m_bar, 1, 2);
-	m_center->setRowStretch(1, 1);
+	m_center->addWidget(m_previewW, 0, 0);
+	m_center->addWidget(m_transCol, 0, 1);
+	m_center->addWidget(m_programW, 0, 2);
+	m_bar->setLayoutMode(ShotBar::Row);
+	m_bar->setFixedHeight(150);
+	m_center->addWidget(m_bar, 1, 0, 1, 3);
+	m_center->addWidget(m_side, 0, 3, 2, 1);
+	m_center->addWidget(m_drawerBox, 0, 4, 2, 1);
+	m_center->setColumnStretch(0, 1);
+	m_center->setColumnStretch(2, 1);
+	m_center->setRowStretch(0, 1);
 	m_bar->show();
+}
+
+QWidget *RegieWindow::buildTransitionColumn()
+{
+	auto *f = panel();
+	f->setFixedWidth(158);
+	f->setStyleSheet(R"(
+QPushButton#transPick { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
+  color: white; font-size: 11px; font-weight: 700; padding: 4px 2px; }
+QPushButton#transPick:hover { background: rgba(255,255,255,0.13); }
+QPushButton#transPick:checked { background: #1A5BFF; border-color: #1A5BFF; }
+QSlider#tbarV::groove:vertical { width: 10px; border-radius: 5px; background: rgba(255,255,255,0.10); }
+QSlider#tbarV::sub-page:vertical { border-radius: 5px; background: #FF3D57; }
+QSlider#tbarV::add-page:vertical { border-radius: 5px; background: rgba(255,255,255,0.10); }
+QSlider#tbarV::handle:vertical { height: 22px; margin: 0 -16px; border-radius: 6px; background: white; border: 2px solid #1A5BFF; }
+)");
+	// In a scroll area: on a small screen (laptop) the column never makes the window taller than the screen.
+	auto *outerV = new QVBoxLayout(f);
+	outerV->setContentsMargins(0, 0, 0, 0);
+	auto *scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	scroll->setFrameShape(QFrame::NoFrame);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	scroll->setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }");
+	auto *inner = new QWidget;
+	scroll->setWidget(inner);
+	outerV->addWidget(scroll);
+	auto *v = new QVBoxLayout(inner);
+	v->setContentsMargins(10, 10, 10, 10);
+	v->setSpacing(5);
+	v->addWidget(label(T("TRANSITION"), "eyebrow"));
+	auto *grid = new QGridLayout;
+	grid->setSpacing(4);
+	const QList<QPair<QString, QString>> quick{
+		{"cut_transition", T("Coupe")},       {"fade_transition", T("Fondu")},
+		{"fade_to_color_transition:000000", T("Noir")}, {"studiospace_ruban", T("Ruban")},
+		{"studiospace_zoom", T("Zoom")},       {"slide_transition:left", T("Glissé")},
+		{"swipe_transition:left", T("Balayage")}, {"luma_wipe_transition:linear-h.png", T("Volet")},
+		{Studio::kStinger, T("Vidéo logo")}};
+	m_quickTrans.clear();
+	for (int i = 0; i < quick.size(); ++i) {
+		auto *b = new QPushButton(quick[i].second);
+		b->setObjectName("transPick");
+		b->setCheckable(true);
+		b->setCursor(Qt::PointingHandCursor);
+		b->setToolTip(Studio::transitionLabel(quick[i].first));
+		const QString key = quick[i].first;
+		connect(b, &QPushButton::clicked, this, [this, key] {
+			chooseTransitionKind(key);
+			refreshTransitionColumn();
+		});
+		grid->addWidget(b, i / 2, i % 2);
+		m_quickTrans.push_back({key, b});
+	}
+	auto *all = new QPushButton(T("Toutes…"));
+	all->setObjectName("transPick");
+	all->setCheckable(true);
+	all->setCursor(Qt::PointingHandCursor);
+	all->setToolTip(QString(T("Les %1 transitions avec leur aperçu")).arg(Studio::allTransitions().size()));
+	connect(all, &QPushButton::clicked, this, [this] {
+		openTransitions(-1);
+		refreshTransitionColumn();
+	});
+	grid->addWidget(all, quick.size() / 2, quick.size() % 2);
+	m_quickTrans.push_back({QString(), all});
+	v->addLayout(grid);
+
+	auto *durHead = new QHBoxLayout;
+	durHead->addWidget(label(T("DURÉE"), "micro"));
+	durHead->addStretch();
+	m_durLabel2 = label("", "value");
+	durHead->addWidget(m_durLabel2);
+	v->addSpacing(2);
+	v->addLayout(durHead);
+	m_durSlider2 = new QSlider(Qt::Horizontal);
+	m_durSlider2->setRange(2, 30); // tenths of a second
+	connect(m_durSlider2, &QSlider::valueChanged, this, [this](int d) {
+		m_studio->setDurationMs(d * 100); // the bottom bar follows through transitionChanged
+	});
+	v->addWidget(m_durSlider2);
+
+	// The T-bar, like on a vision mixer: pull it down to take the preview on air at your pace.
+	v->addSpacing(2);
+	auto *tHead = new QHBoxLayout;
+	tHead->addWidget(label(T("À LA MAIN"), "micro"));
+	tHead->addStretch();
+	v->addLayout(tHead);
+	m_tbar2 = new QSlider(Qt::Vertical);
+	m_tbar2->setObjectName("tbarV");
+	m_tbar2->setRange(0, 1000);
+	m_tbar2->setInvertedAppearance(true); // 0 at the top
+	m_tbar2->setMinimumHeight(48);
+	m_tbar2->setCursor(Qt::SizeVerCursor);
+	m_tbar2->setToolTip(T("Glissez vers le bas pour faire passer l'aperçu à l'antenne à votre rythme."));
+	connect(m_tbar2, &QSlider::valueChanged, this, [this](int val) {
+		if (m_tbar) {
+			const QSignalBlocker b(m_tbar);
+			m_tbar->setValue(val);
+		}
+		m_studio->setTBar(val / 1000.0);
+	});
+	auto *tRow = new QHBoxLayout;
+	tRow->addStretch();
+	tRow->addWidget(m_tbar2);
+	tRow->addStretch();
+	v->addLayout(tRow, 1);
+
+	auto *cut = new QPushButton(T("COUPER"));
+	cut->setObjectName("cutButton");
+	cut->setCursor(Qt::PointingHandCursor);
+	cut->setToolTip(T("L'aperçu passe à l'antenne tout de suite. Raccourci : Espace"));
+	cut->setStyleSheet("padding: 6px 4px; font-size: 14px;");
+	auto *autoB = new QPushButton(T("AUTO"));
+	autoB->setObjectName("autoButton");
+	autoB->setCursor(Qt::PointingHandCursor);
+	autoB->setToolTip(T("L'aperçu passe à l'antenne avec la transition choisie. Raccourci : Entrée"));
+	autoB->setStyleSheet("padding: 6px 4px; font-size: 14px;");
+	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
+	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
+	v->addWidget(cut);
+	v->addWidget(autoB);
+	m_phoneBtn = new QPushButton(T("Écran 9:16"));
+	m_phoneBtn->setObjectName("transPick");
+	m_phoneBtn->setCheckable(true);
+	m_phoneBtn->setCursor(Qt::PointingHandCursor);
+	m_phoneBtn->setToolTip(T("Afficher ou masquer l'écran vertical du téléphone"));
+	connect(m_phoneBtn, &QPushButton::toggled, this, &RegieWindow::setPhoneShown);
+	v->addWidget(m_phoneBtn);
+	// Space, Entrée, 1-9 stay the régie's keys after a click in the column.
+	for (QWidget *w : f->findChildren<QWidget *>())
+		if (qobject_cast<QPushButton *>(w) || qobject_cast<QSlider *>(w))
+			w->setFocusPolicy(Qt::NoFocus);
+	refreshTransitionColumn();
+	return f;
+}
+
+void RegieWindow::refreshTransitionColumn()
+{
+	if (!m_durSlider2)
+		return;
+	const QString id = m_studio->transitionId();
+	bool known = false;
+	for (const auto &q : m_quickTrans)
+		if (!q.first.isEmpty() && q.first == id)
+			known = true;
+	for (const auto &q : m_quickTrans) {
+		const QSignalBlocker b(q.second);
+		q.second->setChecked(q.first.isEmpty() ? !known : q.first == id);
+		if (q.first.isEmpty()) {
+			// Another transition chosen in « Toutes »: its name on the button.
+			QString t = known ? T("Toutes…") : Studio::transitionLabel(id);
+			if (t.size() > 11)
+				t = t.left(10) + "…";
+			q.second->setText(t);
+			q.second->setToolTip(known ? QString(T("Les %1 transitions avec leur aperçu")).arg(Studio::allTransitions().size())
+						   : Studio::transitionLabel(id));
+		}
+	}
+	const QSignalBlocker b(m_durSlider2);
+	m_durSlider2->setValue(m_studio->durationMs() / 100);
+	m_durLabel2->setText(QString("%1 s").arg(m_studio->durationMs() / 1000.0, 0, 'f', 1));
+}
+
+void RegieWindow::chooseTransitionKind(const QString &id)
+{
+	if (id != Studio::kStinger) {
+		m_studio->setTransition(id);
+		return;
+	}
+	if (!m_studio->stingerFile().isEmpty()) {
+		m_studio->setTransition(Studio::kStinger);
+		return;
+	}
+	const QString f = QFileDialog::getOpenFileName(this, T("Vidéo de transition"), {},
+						       T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
+	if (f.isEmpty())
+		return;
+	bool ok = false;
+	const int ms = QInputDialog::getInt(this, T("Vidéo de transition"),
+					    T("À quel moment de la vidéo le plan change (millisecondes) ?"),
+					    m_studio->stingerPointMs(), 0, 10000, 50, &ok);
+	m_studio->setStinger(f, ok ? ms : m_studio->stingerPointMs());
+}
+
+void RegieWindow::setPhoneShown(bool on)
+{
+	appsettings::set("regie/telephone", on);
+	m_phone->setVisible(on && m_view != 0);
+	if (m_phoneBtn) {
+		const QSignalBlocker b(m_phoneBtn);
+		m_phoneBtn->setChecked(m_phone->isVisible());
+	}
+}
+
+void RegieWindow::setPlacing(bool on)
+{
+	const int shot = m_studio->preview();
+	if (on && (m_view != 2 || shot < 0)) {
+		// No preview picture on screen in this view: the scene composer does the same, in its own window.
+		on = false;
+		if (shot >= 0)
+			openSceneEditor(shot);
+	}
+	if (on) {
+		m_studio->makeFree(shot); // its elements are placed by hand from now on
+		if (!m_previewCanvas) {
+			m_previewCanvas = new SceneCanvas(m_studio);
+			m_previewStack->addWidget(m_previewCanvas);
+			connect(m_previewCanvas, &SceneCanvas::selectionChanged, m_sourcesPanel, &SourcesPanel::selectItem);
+			connect(m_previewCanvas, &SceneCanvas::edited, m_sourcesPanel, &SourcesPanel::refresh);
+			connect(m_previewCanvas, &SceneCanvas::deleteWanted, this, [this] {
+				obs_sceneitem_t *it = m_previewCanvas->selected();
+				if (!it)
+					return;
+				m_previewCanvas->beginEdit();
+				m_previewCanvas->select(nullptr);
+				obs_sceneitem_remove(it);
+				m_previewCanvas->endEdit();
+			});
+			connect(m_previewCanvas, &SceneCanvas::contextMenuWanted, this, [this](obs_sceneitem_t *it, QPoint) {
+				m_sourcesPanel->selectItem(it);
+			});
+			connect(m_previewCanvas, &SceneCanvas::dropped, this, [this](const QString &name, QPointF at) {
+				obs_source_t *src = obs_get_source_by_name(name.toUtf8().constData());
+				if (!src)
+					return;
+				m_previewCanvas->beginEdit();
+				if (obs_sceneitem_t *it = m_studio->addToScene(m_studio->preview(), src)) {
+					vec2 pos = {float(at.x()), float(at.y())};
+					obs_sceneitem_set_pos(it, &pos);
+					m_previewCanvas->select(it);
+				}
+				m_previewCanvas->endEdit();
+				obs_source_release(src);
+			});
+		}
+		m_previewCanvas->setShot(shot);
+		m_previewCanvas->select(m_sourcesPanel->current());
+		m_previewStack->setCurrentWidget(m_previewCanvas);
+		m_previewCanvas->setFocus();
+	} else if (m_previewCanvas) {
+		// The canvas reads the picture back from libobs: gone when not used, so nothing is spent on it.
+		m_previewStack->setCurrentIndex(0);
+		m_previewStack->removeWidget(m_previewCanvas);
+		m_previewCanvas->deleteLater();
+		m_previewCanvas = nullptr;
+	}
+	m_sourcesPanel->setPlacing(on);
+	const QSignalBlocker b(m_placeBtn);
+	m_placeBtn->setChecked(on);
+}
+
+void RegieWindow::addNewSourceTo(int shot)
+{
+	AddSourceDialog dlg(m_studio, this);
+	if (dlg.exec() != QDialog::Accepted || !dlg.added() || !m_studio->library().contains(dlg.added()))
+		return;
+	if (shot >= 0 && shot < m_studio->shots().size())
+		m_sourcesPanel->addSource(dlg.added());
 }
 
 void RegieWindow::showDrawer(int page)
@@ -1068,25 +1426,7 @@ QWidget *RegieWindow::buildControlBar()
 			a->setCheckable(true);
 			a->setChecked(k.id == m_studio->transitionId());
 			const QString id = k.id;
-			connect(a, &QAction::triggered, this, [this, id] {
-				if (id != Studio::kStinger) {
-					m_studio->setTransition(id);
-					return;
-				}
-				if (!m_studio->stingerFile().isEmpty()) {
-					m_studio->setTransition(Studio::kStinger);
-					return;
-				}
-				const QString f = QFileDialog::getOpenFileName(this, T("Vidéo de transition"), {},
-									       T("Vidéos avec transparence (*.webm *.mov *.mp4 *.mkv)"));
-				if (f.isEmpty())
-					return;
-				bool ok = false;
-				const int ms = QInputDialog::getInt(this, T("Vidéo de transition"),
-								    T("À quel moment de la vidéo le plan change (millisecondes) ?"),
-								    m_studio->stingerPointMs(), 0, 10000, 50, &ok);
-				m_studio->setStinger(f, ok ? ms : m_studio->stingerPointMs());
-			});
+			connect(a, &QAction::triggered, this, [this, id] { chooseTransitionKind(id); });
 		}
 		if (!m_studio->stingerFile().isEmpty()) {
 			menu.addSeparator();
@@ -1099,7 +1439,8 @@ QWidget *RegieWindow::buildControlBar()
 		}
 		menu.exec(m_transBtn->mapToGlobal(QPoint(0, -int(menu.sizeHint().height()) - 6)));
 	});
-	h->addWidget(cell(T("TRANSITION"), m_transBtn));
+	m_ctrlTrans << cell(T("TRANSITION"), m_transBtn);
+	h->addWidget(m_ctrlTrans.last());
 
 	auto *durRow = new QWidget;
 	auto *dr = new QHBoxLayout(durRow);
@@ -1116,15 +1457,24 @@ QWidget *RegieWindow::buildControlBar()
 	});
 	dr->addWidget(m_durSlider);
 	dr->addWidget(m_durLabel);
-	h->addWidget(cell(T("DURÉE"), durRow));
+	m_ctrlTrans << cell(T("DURÉE"), durRow);
+	h->addWidget(m_ctrlTrans.last());
 
 	m_tbar = new QSlider(Qt::Horizontal);
 	m_tbar->setRange(0, 1000);
 	m_tbar->setFixedWidth(150);
 	m_tbar->setToolTip(T("Glissez pour faire la transition à la main."));
-	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) { m_studio->setTBar(val / 1000.0); });
-	h->addWidget(cell(T("À LA MAIN"), m_tbar));
-	h->addWidget(separator());
+	connect(m_tbar, &QSlider::valueChanged, this, [this](int val) {
+		if (m_tbar2) {
+			const QSignalBlocker b(m_tbar2);
+			m_tbar2->setValue(val);
+		}
+		m_studio->setTBar(val / 1000.0);
+	});
+	m_ctrlTrans << cell(T("À LA MAIN"), m_tbar);
+	h->addWidget(m_ctrlTrans.last());
+	m_ctrlTrans << separator();
+	h->addWidget(m_ctrlTrans.last());
 
 	m_directorToggle = new QCheckBox;
 	m_directorToggle->setToolTip(T("Celui qui parle passe à l'antenne. Une touche de plan reprend la main."));
@@ -1265,6 +1615,7 @@ QWidget *RegieWindow::buildControlBar()
 	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
 	h->addWidget(cut);
 	h->addWidget(autoB);
+	m_ctrlTrans << cut << autoB;
 	return bar;
 }
 

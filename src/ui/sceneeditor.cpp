@@ -218,7 +218,7 @@ obs_source_t *SceneEditor::createText(const QString &name, const QString &text, 
 	return src;
 }
 
-static QString textOf(obs_source_t *src)
+QString SceneEditor::textOf(obs_source_t *src)
 {
 	obs_data_t *d = obs_source_get_settings(src);
 	const QString t = QString::fromUtf8(obs_data_has_user_value(d, "studiospace_texte")
@@ -957,10 +957,11 @@ static obs_source_t *makeSource(const char *id, const QString &name, obs_data_t 
 	return obs_source_create(id, name.toUtf8().constData(), settings, nullptr);
 }
 
-void SceneEditor::addPhotoOrVideo()
+QVector<obs_source_t *> SceneEditor::askPhotosOrVideos(QWidget *parent)
 {
+	QVector<obs_source_t *> out;
 	const QStringList files = QFileDialog::getOpenFileNames(
-		this, T("Photos et vidéos"), QDir::homePath(),
+		parent, T("Photos et vidéos"), QDir::homePath(),
 		T("Photos et vidéos (*.png *.jpg *.jpeg *.webp *.gif *.bmp *.mp4 *.mov *.mkv *.webm *.m4v *.avi *.mp3 *.wav *.m4a)"));
 	for (const QString &f : files) {
 		const QString ext = QFileInfo(f).suffix().toLower();
@@ -978,22 +979,29 @@ void SceneEditor::addPhotoOrVideo()
 			src = makeSource("ffmpeg_source", QFileInfo(f).completeBaseName(), d);
 		}
 		obs_data_release(d);
-		if (src) {
-			addSource(src);
-			obs_source_release(src);
-		}
+		if (src)
+			out << src;
+	}
+	return out;
+}
+
+void SceneEditor::addPhotoOrVideo()
+{
+	for (obs_source_t *src : askPhotosOrVideos(this)) {
+		addSource(src);
+		obs_source_release(src);
 	}
 }
 
-void SceneEditor::addLink()
+obs_source_t *SceneEditor::askLink(QWidget *parent)
 {
 	bool ok = false;
-	const QString url = QInputDialog::getText(this, T("Ajouter un lien"),
+	const QString url = QInputDialog::getText(parent, T("Ajouter un lien"),
 						  T("Adresse d'une page web, d'une vidéo (.mp4, .m3u8) ou d'un flux (rtmp, srt, rtsp) :"),
 						  QLineEdit::Normal, "https://", &ok)
 				    .trimmed();
 	if (!ok || url.size() < 8)
-		return;
+		return nullptr;
 	const QString low = url.toLower();
 	const bool media = low.startsWith("rtmp") || low.startsWith("srt") || low.startsWith("rtsp") ||
 			   low.startsWith("udp") || low.contains(".mp4") || low.contains(".m3u8") || low.contains(".mov") ||
@@ -1015,21 +1023,30 @@ void SceneEditor::addLink()
 		src = makeSource("browser_source", host, d);
 	}
 	obs_data_release(d);
-	if (src) {
+	return src;
+}
+
+void SceneEditor::addLink()
+{
+	if (obs_source_t *src = askLink(this)) {
 		addSource(src);
 		obs_source_release(src);
 	}
 }
 
-void SceneEditor::addText()
+obs_source_t *SceneEditor::askText(QWidget *parent)
 {
 	bool ok = false;
-	const QString text = QInputDialog::getMultiLineText(this, T("Ajouter un texte"), T("Texte à afficher :"),
+	const QString text = QInputDialog::getMultiLineText(parent, T("Ajouter un texte"), T("Texte à afficher :"),
 							    T("Bienvenue sur StudioSpace"), &ok);
 	if (!ok || text.trimmed().isEmpty())
-		return;
-	obs_source_t *src = createText(text.section('\n', 0, 0).left(24), text);
-	if (src) {
+		return nullptr;
+	return createText(text.section('\n', 0, 0).left(24), text);
+}
+
+void SceneEditor::addText()
+{
+	if (obs_source_t *src = askText(this)) {
 		addSource(src);
 		obs_source_release(src);
 	}
@@ -1046,13 +1063,13 @@ void SceneEditor::editText(obs_sceneitem_t *item)
 	setText(src, text);
 }
 
-void SceneEditor::addColor()
+obs_source_t *SceneEditor::askColor(QWidget *parent)
 {
-	QColorDialog dlg(QColor("#1A5BFF"), this);
+	QColorDialog dlg(QColor("#1A5BFF"), parent);
 	dlg.setOption(QColorDialog::ShowAlphaChannel);
 	dlg.setStyleSheet("QWidget { background: #0D1846; color: white; }");
 	if (dlg.exec() != QDialog::Accepted)
-		return;
+		return nullptr;
 	const QColor c = dlg.selectedColor();
 	obs_data_t *d = obs_data_create();
 	obs_data_set_int(d, "color", (uint32_t(c.alpha()) << 24) | (uint32_t(c.blue()) << 16) | (uint32_t(c.green()) << 8) |
@@ -1061,7 +1078,12 @@ void SceneEditor::addColor()
 	obs_data_set_int(d, "height", canvasH());
 	obs_source_t *src = makeSource("color_source_v3", T("Couleur ") + c.name().toUpper(), d);
 	obs_data_release(d);
-	if (src) {
+	return src;
+}
+
+void SceneEditor::addColor()
+{
+	if (obs_source_t *src = askColor(this)) {
 		addSource(src);
 		obs_source_release(src);
 	}

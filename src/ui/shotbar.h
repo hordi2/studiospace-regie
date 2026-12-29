@@ -70,6 +70,8 @@ private:
 	void filter(const QString &group);
 	void resizeEvent(QResizeEvent *e) override;
 	int perPage() const;
+	void layGrid(const QVector<QWidget *> &page);
+	class QPushButton *m_addPill = nullptr;
 	Studio *m_studio;
 	int m_page = 0;
 	class QPushButton *m_prev = nullptr, *m_next = nullptr;
