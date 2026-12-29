@@ -135,4 +135,21 @@ QVector<UsbDevice> usbDevices()
 	IOObjectRelease(it);
 	return out;
 }
+
+QVector<CameraDevice> extraCameras()
+{
+	QVector<CameraDevice> out;
+	if (@available(macOS 14, *)) {
+		NSArray *types = @[AVCaptureDeviceTypeContinuityCamera, AVCaptureDeviceTypeExternal];
+		for (AVMediaType media in @[AVMediaTypeVideo, AVMediaTypeMuxed]) {
+			AVCaptureDeviceDiscoverySession *s =
+				[AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
+										       mediaType:media
+											position:AVCaptureDevicePositionUnspecified];
+			for (AVCaptureDevice *d in s.devices)
+				out << CameraDevice{QString::fromNSString(d.localizedName), QString::fromNSString(d.uniqueID)};
+		}
+	}
+	return out;
+}
 }

@@ -56,4 +56,5 @@ QVector<UsbDevice> usbDevices()
 	}
 	return out;
 }
+QVector<CameraDevice> extraCameras() { return {}; }
 }
