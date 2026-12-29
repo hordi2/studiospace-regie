@@ -57,4 +57,5 @@ QVector<UsbDevice> usbDevices()
 	SetupDiDestroyDeviceInfoList(set);
 	return out;
 }
+QVector<CameraDevice> extraCameras() { return {}; }
 }

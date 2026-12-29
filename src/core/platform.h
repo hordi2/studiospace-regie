@@ -36,4 +36,11 @@ struct UsbDevice {
 	QString product;
 };
 QVector<UsbDevice> usbDevices();
+// macOS 14 and later: cameras the camera module of libobs does not look for
+// (an iPhone as Continuity Camera, once the app opts in to that type, and
+// the newer "External" type). name + unique id, the value of "device".
+struct CameraDevice {
+	QString name, id;
+};
+QVector<CameraDevice> extraCameras();
 }
