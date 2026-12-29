@@ -1,3 +1,4 @@
+#include "core/habillagestyles.h"
 #include "core/bench.h"
 #include "core/engine.h"
 #include "core/studio.h"
@@ -37,8 +38,15 @@ namespace edit { int runEditTests(); }
 #include "ui/regiewindow.h"
 #include "ui/habillagedialog.h"
 #include "ui/sceneeditor.h"
+#include "ui/scenecanvas.h"
 #include "ui/sourcesdialog.h"
 #include "ui/transitionsdialog.h"
+#include "ui/elementdialog.h"
+#include "ui/filtersdialog.h"
+#include "ui/audioconsole.h"
+#include "ui/habillagedialog.h"
+#include "core/elementsource.h"
+#include <QPainter>
 #include "core/framesource.h"
 #include "ui/welcome.h"
 #include "ui/theme.h"
@@ -59,6 +67,254 @@ namespace edit { int runEditTests(); }
 #include <QScreen>
 #include <QFileInfo>
 #include <QStandardPaths>
+
+// --elements-captures: the new elements, scene in a scene, filters, sound and fonts.
+static void pumpMs(int ms)
+{
+	QElapsedTimer t;
+	t.start();
+	while (t.elapsed() < ms)
+		QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+}
+
+static int runElementsCaptures(Studio *studio, AudioMixer *mixer, Habillage *hab, Engine *engine, Broadcaster *b,
+			       QWidget *parent, const QString &dir, const QStringList &files)
+{
+	QDir().mkpath(dir);
+	const QString photo = files.value(0), music = files.value(1);
+	auto make = [studio](const char *id, const QString &name, obs_data_t *d) {
+		obs_source_t *s = obs_source_create(id, name.toUtf8().constData(), d, nullptr);
+		obs_data_release(d);
+		return s;
+	};
+	auto element = [studio](const QString &kind, std::function<void(obs_data_t *)> tune) {
+		obs_data_t *d = element::defaults(kind);
+		if (tune)
+			tune(d);
+		obs_source_t *s = obs_source_create("studiospace_element", element::label(kind).toUtf8().constData(), d, nullptr);
+		obs_data_release(d);
+		return s;
+	};
+	obs_data_t *pd = obs_data_create();
+	obs_data_set_string(pd, "file", photo.toUtf8().constData());
+	obs_source_t *bg = make("image_source", "Salle de culte", pd);
+	// Music with sound: the visualiser listens to it, the console shows its strip.
+	obs_data_t *md = obs_data_create();
+	obs_data_set_bool(md, "is_local_file", true);
+	obs_data_set_string(md, "local_file", music.toUtf8().constData());
+	obs_data_set_bool(md, "looping", true);
+	obs_data_set_bool(md, "hw_decode", false);
+	obs_source_t *song = make("ffmpeg_source", "Louange d'attente", md);
+	studio->addShot("Louange d'attente", "Média", QString(), song);
+
+	// A shared band (logo + ticker) used by two scenes.
+	const int band = studio->addScene("Bandeau commun");
+	obs_source_t *ticker = element("defilant", [](obs_data_t *d) {
+		obs_data_set_string(d, "text", "Bienvenue au culte du dimanche  ·  Offrandes : scannez le QR code  ·  Retrouvez-nous chaque mercredi à 18 h");
+		obs_data_set_string(d, "label", "INFO");
+	});
+	studio->addToScene(band, ticker);
+	const int sc = studio->addScene("Culte · attente");
+	studio->addToScene(sc, bg);
+	obs_source_t *countdown = element("rebours", [](obs_data_t *d) {
+		obs_data_set_string(d, "label", "Le culte commence dans");
+		obs_data_set_string(d, "target", "287");
+	});
+	obs_source_t *clock = element("horloge", [](obs_data_t *d) {
+		obs_data_set_string(d, "label", "Kinshasa");
+		obs_data_set_int(d, "w", 420);
+		obs_data_set_int(d, "h", 150);
+	});
+	obs_source_t *qr = element("qr", [](obs_data_t *d) { obs_data_set_string(d, "label", "Faire un don"); });
+	obs_source_t *viz = element("visualiseur", [](obs_data_t *d) {
+		obs_data_set_string(d, "audio", "Louange d'attente");
+		obs_data_set_int(d, "w", 1000);
+		obs_data_set_int(d, "h", 200);
+	});
+	obs_source_t *shape = element("forme", [](obs_data_t *d) {
+		obs_data_set_string(d, "shape", "arrondi");
+		obs_data_set_string(d, "color", "#C8070B24");
+		obs_data_set_int(d, "w", 900);
+		obs_data_set_int(d, "h", 330);
+		obs_data_set_int(d, "radius", 60);
+		obs_data_set_int(d, "border", 4);
+		obs_data_set_string(d, "color2", "#FF1A5BFF");
+	});
+	auto place = [studio, sc](obs_source_t *src, float x, float y) {
+		obs_sceneitem_t *it = studio->addToScene(sc, src);
+		vec2 pos = {x, y};
+		if (it)
+			obs_sceneitem_set_pos(it, &pos);
+		return it;
+	};
+	place(shape, 960, 470);
+	place(countdown, 960, 470);
+	studio->addToScene(sc, clock);
+	studio->addToScene(sc, qr);
+	place(viz, 960, 800);
+	obs_sceneitem_t *nested = studio->addSceneToScene(sc, band);
+	printf("scène dans une scène : %s\n", nested ? "oui" : "NON");
+	printf("pas de boucle (le bandeau ne peut pas contenir l'attente) : %s\n",
+	       studio->nestableScenes(band).contains(sc) ? "BOUCLE POSSIBLE" : "oui");
+	// Scene filter + source filters.
+	auto addFilter = [](obs_source_t *src, const char *id, const QString &name, std::function<void(obs_data_t *)> tune) {
+		obs_data_t *d = obs_data_create();
+		if (tune)
+			tune(d);
+		obs_source_t *f = obs_source_create_private(id, name.toUtf8().constData(), d);
+		obs_data_release(d);
+		if (f) {
+			obs_source_filter_add(src, f);
+			obs_source_release(f);
+		}
+		return f != nullptr;
+	};
+	addFilter(studio->shotSource(sc), "color_filter_v2", "Correction des couleurs", [](obs_data_t *d) {
+		obs_data_set_double(d, "saturation", 0.25);
+		obs_data_set_double(d, "contrast", 0.08);
+	});
+	addFilter(bg, "color_filter_v2", "Plus chaud", [](obs_data_t *d) { obs_data_set_double(d, "gamma", -0.1); });
+	addFilter(bg, "sharpness_filter_v2", "Netteté", nullptr);
+	studio->setPreview(sc);
+
+	int code = 0;
+	{
+		SceneEditor ed(studio, sc, parent);
+		ed.resize(1600, 920);
+		ed.show();
+		pumpMs(2500);
+		ed.grab().save(dir + "/1_scene_avec_elements.png");
+		for (SceneCanvas *c : ed.findChildren<SceneCanvas *>()) {
+			c->select(nullptr);
+			pumpMs(1500);
+			static_cast<QWidget *>(c)->grab().save(dir + "/2_image_de_la_scene.png");
+		}
+		ed.hide();
+	}
+	// The eight elements, each one alone.
+	{
+		QImage board(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+		board.fill(QColor("#070B24"));
+		QPainter p(&board);
+		p.setRenderHint(QPainter::Antialiasing);
+		p.setRenderHint(QPainter::SmoothPixmapTransform);
+		const auto &kinds = element::kinds();
+		for (int i = 0; i < kinds.size(); ++i) {
+			const QRectF cell(30 + (i % 4) * 470, 40 + (i / 4) * 520, 440, 480);
+			p.setPen(Qt::NoPen);
+			p.setBrush(QColor("#0D1846"));
+			p.drawRoundedRect(cell, 24, 24);
+			obs_data_t *d = element::defaults(kinds[i].id);
+			if (kinds[i].id == "degrade") {
+				obs_data_set_int(d, "w", 800);
+				obs_data_set_int(d, "h", 450);
+			}
+			if (kinds[i].id == "rebours")
+				obs_data_set_string(d, "label", "Début dans");
+			const QImage img = element::draw(d, 12.4);
+			obs_data_release(d);
+			const double k = std::min(380.0 / img.width(), 300.0 / img.height());
+			const QSizeF sz(img.width() * k, img.height() * k);
+			p.drawImage(QRectF(cell.center().x() - sz.width() / 2, cell.top() + 40 + (300 - sz.height()) / 2, sz.width(),
+					   sz.height()),
+				    img);
+			QFont f("Sora");
+			f.setPixelSize(26);
+			f.setBold(true);
+			p.setFont(f);
+			p.setPen(Qt::white);
+			p.drawText(QRectF(cell.left(), cell.bottom() - 120, cell.width(), 40), Qt::AlignCenter,
+				   kinds[i].glyph + "  " + kinds[i].label);
+			QFont f2("DM Sans");
+			f2.setPixelSize(17);
+			p.setFont(f2);
+			p.setPen(QColor("#8E9AC8"));
+			p.drawText(QRectF(cell.left() + 24, cell.bottom() - 76, cell.width() - 48, 64), Qt::AlignHCenter | Qt::TextWordWrap,
+				   kinds[i].hint);
+		}
+		p.end();
+		board.save(dir + "/3_les_8_elements.png");
+	}
+	// Element windows.
+	for (const QString &k : {QString("rebours"), QString("qr"), QString("visualiseur"), QString("forme")}) {
+		obs_data_t *d = element::defaults(k);
+		if (k == "visualiseur")
+			obs_data_set_string(d, "audio", "Louange d'attente");
+		ElementDialog dlg(d, true, parent);
+		dlg.show();
+		pumpMs(600);
+		dlg.grab().save(QString("%1/4_fenetre_%2.png").arg(dir, k));
+		dlg.hide();
+		obs_data_release(d);
+	}
+	{
+		FiltersDialog f(bg, parent);
+		f.show();
+		pumpMs(600);
+		f.grab().save(dir + "/5_filtres_source.png");
+	}
+	{
+		FiltersDialog f(studio->shotSource(sc), parent);
+		f.show();
+		pumpMs(600);
+		f.grab().save(dir + "/6_filtres_scene.png");
+	}
+	{
+		mixer->setPriority(song, false);
+		AudioConsole a(mixer, parent);
+		a.resize(1400, 860);
+		a.show();
+		pumpMs(800);
+		a.grab().save(dir + "/7_console_son.png");
+	}
+	{
+		Graphic g = Habillage::example(GraphicKind::NameBar);
+		g.onAir = false;
+		Graphic perso = g;
+		perso.perso.police = files.value(2);
+		perso.perso.graisse = 1;
+		perso.perso.italique = true;
+		perso.perso.texte = 130;
+		const int i = hab->add(perso);
+		HabillageDialog dlg(hab, engine, b, parent);
+		dlg.captureEditor(i, dir + "/8_habillage_police.png");
+		// Before / after on the picture.
+		QImage img(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+		img.fill(Qt::black);
+		{
+			QPainter p(&img);
+			p.drawImage(QRect(0, 0, 1920, 1080), QImage(photo));
+			QImage top(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+			top.fill(Qt::transparent);
+			{
+				QPainter tp(&top);
+				g.onAir = true;
+				hab->paintOne(tp, QSize(1920, 1080), g, 1);
+			}
+			p.drawImage(QRect(0, -300, 1920, 1080), top);
+			QImage bot(1920, 1080, QImage::Format_ARGB32_Premultiplied);
+			bot.fill(Qt::transparent);
+			{
+				QPainter bp(&bot);
+				perso.onAir = true;
+				hab->paintOne(bp, QSize(1920, 1080), perso, 1);
+			}
+			p.drawImage(QRect(0, 0, 1920, 1080), bot);
+		}
+		img.save(dir + "/9_nom_avant_apres.png");
+	}
+	// Saved and read back.
+	const QString proj = dir + "/projet_elements.json";
+	studio->save(proj);
+	QFile pf(proj);
+	pf.open(QIODevice::ReadOnly);
+	const QByteArray json = pf.readAll();
+	printf("projet : éléments %d, scène dans une scène %d, filtres de scène %s\n", int(json.count("studiospace_element")),
+	       int(json.count("\\\"scene\\\"")), json.contains("\"filters\"") ? "oui" : "non");
+	for (obs_source_t *s : {bg, song, ticker, countdown, clock, qr, viz, shape})
+		obs_source_release(s);
+	return code;
+}
 
 // --scenes-captures: a free scene made of several sources, worked with the mouse.
 static int runSceneCaptures(Studio *studio, QWidget *parent, const QString &dir, const QStringList &photos)
@@ -154,6 +410,7 @@ int main(int argc, char **argv)
 {
 	platform::beforeApp();
 	QApplication app(argc, argv);
+	hdraw::loadUserFonts(); // fonts added in the habillage, available everywhere
 	QApplication::setApplicationName("StudioSpace");
 	QApplication::setApplicationVersion("0.7.0");
 	// macOS: iPhones and iPads plugged by cable become cameras (they take a few
@@ -235,6 +492,8 @@ int main(int argc, char **argv)
 	cli.addOptions({wizardOpt, wizardShots, fromRecOpt, unitOpt});
 	QCommandLineOption scenesShots("scenes-captures", "Compose une scène libre avec les photos de --fond (fond,élément,élément), teste la souris (déplacer, agrandir, tourner, calques, annuler), enregistre des images de l'éditeur de scène, des transitions et des sources dans ce dossier, puis quitte (tests).", "dossier");
 	cli.addOption(scenesShots);
+	QCommandLineOption elementsShots("elements-captures", "Éléments (horloge, compte à rebours…), scène dans une scène, filtres, console son et polices de l'habillage avec --fond photo.jpg,musique.mp3,police : images dans ce dossier, puis quitte (tests).", "dossier");
+	cli.addOption(elementsShots);
 	cli.addOptions({cutTest, netTest, camSearch, catOpt, catBack, catDesigns, lutOpt, demoOpt, demoSize, demoFormat, studioShots, studioProject});
 	cli.addOption(followOpt);
 	cli.addOption(captionOpt);
@@ -1104,7 +1363,10 @@ int main(int argc, char **argv)
 					},
 					nullptr);
 			});
-		if (cli.isSet(scenesShots)) {
+		if (cli.isSet(elementsShots)) {
+			code = runElementsCaptures(studio, mixer, habillage, &engine, broadcaster, &w, cli.value(elementsShots),
+						   cli.value(catBack).split(',', Qt::SkipEmptyParts));
+		} else if (cli.isSet(scenesShots)) {
 			// Same tidy shutdown as a normal run below: the scene items
 			// (and their frames) go before libobs does.
 			code = runSceneCaptures(studio, &w, cli.value(scenesShots),

@@ -198,6 +198,40 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 	btns->addWidget(listen);
 	v->addLayout(btns);
 
+	// Like OBS « Propriétés audio avancées »: mono, balance, and a priority voice.
+	auto *btns2 = new QHBoxLayout;
+	btns2->setSpacing(6);
+	auto *monoB = new QPushButton(T("Mono"));
+	monoB->setObjectName("listen");
+	monoB->setCheckable(true);
+	monoB->setChecked(AudioMixer::mono(src));
+	monoB->setToolTip(T("Les deux côtés mélangés en un seul : pour un micro branché sur une seule entrée "
+			    "(on l'entend alors des deux côtés)."));
+	connect(monoB, &QPushButton::toggled, this, [src](bool on) { AudioMixer::setMono(src, on); });
+	auto *prio = new QPushButton(T("Priorité"));
+	prio->setObjectName("mute");
+	prio->setCheckable(true);
+	prio->setChecked(AudioMixer::priority(src));
+	prio->setToolTip(T("Quand cette voix parle, tous les autres sons (musique, vidéo, autres micros) baissent tout seuls, "
+			   "puis remontent quand elle se tait."));
+	connect(prio, &QPushButton::toggled, this, [this, src](bool on) {
+		QTimer::singleShot(0, m_mixer, [m = m_mixer, src, on] { m->setPriority(src, on); });
+	});
+	btns2->addWidget(monoB);
+	btns2->addWidget(prio);
+	v->addLayout(btns2);
+	auto *balRow = new QHBoxLayout;
+	balRow->setSpacing(4);
+	balRow->addWidget(lbl(T("G"), "muted"));
+	auto *bal = new QSlider(Qt::Horizontal);
+	bal->setRange(0, 100);
+	bal->setValue(int(std::lround(AudioMixer::balance(src) * 100)));
+	bal->setToolTip(T("Balance gauche / droite (au milieu par défaut)."));
+	connect(bal, &QSlider::valueChanged, this, [src](int x) { AudioMixer::setBalance(src, x / 100.0f); });
+	balRow->addWidget(bal, 1);
+	balRow->addWidget(lbl(T("D"), "muted"));
+	v->addLayout(balRow);
+
 	// Separate track in the recording, for editing.
 	const int t = AudioMixer::track(src);
 	auto *track = new QPushButton(t ? QString(T("Piste séparée %1")).arg(t) : T("Piste : mix seul"));
@@ -340,6 +374,32 @@ void AudioConsole::addMicMenu()
 	if (pc.kind == SourceCategory::Unavailable) {
 		pcAct->setEnabled(false);
 		pcAct->setToolTip(pc.missing);
+	}
+	// One application only (Spotify, Zoom, the browser), like OBS « Capture audio d'application ».
+	const SourceCategory app = catalog::appSoundCategory();
+	QMenu *appMenu = menu.addMenu(T("Son d'un seul logiciel (Spotify, Zoom, navigateur…)"));
+	if (app.kind == SourceCategory::Unavailable) {
+		appMenu->addAction(app.missing)->setEnabled(false);
+	} else {
+		connect(appMenu, &QMenu::aboutToShow, appMenu, [this, appMenu, app] {
+			if (!appMenu->isEmpty())
+				return;
+			const auto apps = catalog::devices(app);
+			for (const SourceDevice &d : apps)
+				appMenu->addAction(d.name, this, [this, d] {
+					QString name = d.name.section(" - ", 0, 0).section(':', -1).trimmed();
+					if (name.isEmpty())
+						name = d.name;
+					if (name.size() > 28)
+						name = name.left(27) + "…";
+					if (!m_mixer->addAppSound(name, d.value))
+						QMessageBox::information(this, T("Son d'un seul logiciel"),
+									 T("Impossible de capter ce logiciel. Sur Mac, autorisez StudioSpace "
+									   "dans Réglages Système › Confidentialité › Enregistrement de l'écran et audio."));
+				});
+			if (apps.isEmpty())
+				appMenu->addAction(T("Aucun logiciel ouvert ne fait de son pour l'instant."))->setEnabled(false);
+		});
 	}
 	menu.addSeparator();
 	const SourceCategory c = catalog::micCategory();

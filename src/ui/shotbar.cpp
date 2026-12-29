@@ -1,4 +1,5 @@
 #include "shotbar.h"
+#include "filtersdialog.h"
 #include <QTimer>
 #include <obs.h>
 #include "i18n.h"
@@ -170,12 +171,14 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	bold.setBold(true);
 	edit->setFont(bold);
 	menu.addAction(T("Transition pour arriver sur cette scène…"), this, [this] { emit sceneTransitionRequested(m_index); });
+	menu.addAction(T("Filtres de la scène…"), this, [this] { emit filtersRequested(m_index, true); });
 	menu.addAction(T("Dupliquer la scène"), this, [this] { emit sceneDuplicateRequested(m_index); });
 	menu.addSeparator();
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
 		menu.addAction(T("Image : couleur, lumière, masque, fond vert…"), this, [this] { emit tuneRequested(m_index); });
+		menu.addAction(T("Filtres de la source…"), this, [this] { emit filtersRequested(m_index, false); });
 		menu.addSeparator();
 	}
 	menu.addAction(T("Renommer…"), this, [this] { emit renameRequested(m_index); });
@@ -287,6 +290,15 @@ void ShotBar::rebuild()
 		connect(t, &ShotTile::sceneEditRequested, this, &ShotBar::sceneEditRequested);
 		connect(t, &ShotTile::sceneTransitionRequested, this, &ShotBar::sceneTransitionRequested);
 		connect(t, &ShotTile::sceneDuplicateRequested, this, [this](int idx) { m_studio->duplicateScene(idx); });
+		connect(t, &ShotTile::filtersRequested, this, [this](int idx, bool scene) {
+			if (idx < 0 || idx >= m_studio->shots().size())
+				return;
+			obs_source_t *src = scene ? m_studio->shotSource(idx) : m_studio->shots()[idx].input;
+			if (!src)
+				return;
+			FiltersDialog dlg(src, window());
+			dlg.exec();
+		});
 		connect(t, &ShotTile::tuneRequested, this, [this](int idx) {
 			if (idx < 0 || idx >= m_studio->shots().size() || !m_studio->shots()[idx].input)
 				return;

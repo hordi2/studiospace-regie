@@ -86,6 +86,94 @@ bool AudioMixer::addComputerSound()
 	return true;
 }
 
+bool AudioMixer::addAppSound(const QString &name, const QString &value)
+{
+	if (m_mics.size() >= kMaxMics)
+		return false;
+	const SourceCategory c = catalog::appSoundCategory();
+	if (c.kind == SourceCategory::Unavailable)
+		return false;
+	obs_data_t *d = catalog::settingsFor(c, value);
+	obs_source_t *src = obs_source_create(c.sourceId.toUtf8().constData(), name.toUtf8().constData(), d, nullptr);
+	obs_data_release(d);
+	if (!src)
+		return false;
+	attachMic(src);
+	applyPriorities();
+	emit changed();
+	return true;
+}
+
+bool AudioMixer::mono(obs_source_t *s) { return obs_source_get_flags(s) & OBS_SOURCE_FLAG_FORCE_MONO; }
+
+void AudioMixer::setMono(obs_source_t *s, bool on)
+{
+	uint32_t f = obs_source_get_flags(s);
+	f = on ? (f | OBS_SOURCE_FLAG_FORCE_MONO) : (f & ~uint32_t(OBS_SOURCE_FLAG_FORCE_MONO));
+	obs_source_set_flags(s, f);
+}
+
+float AudioMixer::balance(obs_source_t *s) { return obs_source_get_balance_value(s); }
+void AudioMixer::setBalance(obs_source_t *s, float v) { obs_source_set_balance_value(s, std::clamp(v, 0.f, 1.f)); }
+
+bool AudioMixer::priority(obs_source_t *s)
+{
+	obs_data_t *p = obs_source_get_private_settings(s);
+	const bool on = obs_data_get_bool(p, "studiospace_priorite");
+	obs_data_release(p);
+	return on;
+}
+
+void AudioMixer::setPriority(obs_source_t *s, bool on)
+{
+	obs_data_t *p = obs_source_get_private_settings(s);
+	obs_data_set_bool(p, "studiospace_priorite", on);
+	obs_data_release(p);
+	applyPriorities();
+	emit changed();
+}
+
+static const char *kDuckPrefix = "StudioSpace · Priorité · ";
+
+void AudioMixer::applyPriorities()
+{
+	const QVector<Strip> all = strips();
+	QVector<obs_source_t *> voices;
+	for (const Strip &st : all)
+		if (priority(st.source))
+			voices << st.source;
+	for (const Strip &st : all) {
+		// Remove the old ducking filters, then add one per priority voice.
+		QVector<obs_source_t *> old;
+		obs_source_enum_filters(
+			st.source,
+			[](obs_source_t *, obs_source_t *f, void *pp) {
+				if (QString::fromUtf8(obs_source_get_name(f)).startsWith(QString::fromUtf8(kDuckPrefix)))
+					static_cast<QVector<obs_source_t *> *>(pp)->append(f);
+			},
+			&old);
+		for (obs_source_t *f : old)
+			obs_source_filter_remove(st.source, f);
+		if (voices.contains(st.source))
+			continue;
+		for (obs_source_t *v : voices) {
+			obs_data_t *d = obs_data_create();
+			obs_data_set_double(d, "ratio", 8.0);
+			obs_data_set_double(d, "threshold", -38.0);
+			obs_data_set_int(d, "attack_time", 8);
+			obs_data_set_int(d, "release_time", 450);
+			obs_data_set_double(d, "output_gain", 0.0);
+			obs_data_set_string(d, "sidechain_source", obs_source_get_name(v));
+			const QByteArray n = (QString::fromUtf8(kDuckPrefix) + QString::fromUtf8(obs_source_get_name(v))).toUtf8();
+			if (obs_source_t *f = obs_source_create_private("compressor_filter", n.constData(), d)) {
+				obs_source_filter_add(st.source, f);
+				obs_source_release(f);
+			}
+			obs_data_release(d);
+		}
+	}
+}
+
 bool AudioMixer::addGuestAudio(const QString &name, const QString &room)
 {
 	if (m_mics.size() >= kMaxMics)

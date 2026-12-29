@@ -108,6 +108,13 @@ public:
 	// Same place, size, turn, crop and layer, another source (puts a frame
 	// around an element, or takes it away). Returns the new element.
 	obs_sceneitem_t *replaceItemSource(int shot, obs_sceneitem_t *item, obs_source_t *src);
+	// Scenes that can go inside this one (not itself, not one that already holds it).
+	QVector<int> nestableScenes(int shot) const;
+	// Another scene as one element of this one (like OBS « Scène »), whole picture.
+	obs_sceneitem_t *addSceneToScene(int shot, int other);
+	// Filters of a source (scenes too) to / from the project file.
+	static obs_data_array_t *saveFilters(obs_source_t *src);
+	static void loadFilters(obs_source_t *src, obs_data_array_t *arr);
 	void setSceneTransition(int shot, const QString &key, int ms);
 	// Project file: shots and their inputs, saved between sessions.
 	bool save(const QString &path) const;

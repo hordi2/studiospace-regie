@@ -1,6 +1,7 @@
 #include "studio.h"
 #include "undo.h"
 #include "framesource.h"
+#include "elementsource.h"
 #include <graphics/matrix4.h>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -665,6 +666,9 @@ bool Studio::save(const QString &path) const
 		obs_data_set_double(item, "cy", s.layout.cy);
 		obs_data_set_string(item, "transition", s.transition.toUtf8().constData());
 		obs_data_set_int(item, "transition_ms", s.transitionMs);
+		obs_data_array_t *filters = saveFilters(obs_scene_get_source(s.scene));
+		obs_data_set_array(item, "filters", filters);
+		obs_data_array_release(filters);
 		if (s.layout.kind == "libre") {
 			const QByteArray json = QJsonDocument(sceneState(si)).toJson(QJsonDocument::Compact);
 			obs_data_set_string(item, "items", json.constData());
@@ -723,6 +727,7 @@ bool Studio::load(const QString &path)
 		return nullptr;
 	};
 
+	QVector<QPair<int, QJsonArray>> pendingFree;
 	obs_data_array_t *arr = obs_data_get_array(root, "shots");
 	for (size_t i = 0; i < obs_data_array_count(arr); ++i) {
 		obs_data_t *item = obs_data_array_item(arr, i);
@@ -764,10 +769,13 @@ bool Studio::load(const QString &path)
 		}
 		s.transition = QString::fromUtf8(obs_data_get_string(item, "transition"));
 		s.transitionMs = int(obs_data_get_int(item, "transition_ms"));
+		obs_data_array_t *filters = obs_data_get_array(item, "filters");
+		loadFilters(obs_scene_get_source(s.scene), filters);
+		obs_data_array_release(filters);
 		if (s.layout.kind == "libre") {
+			// Filled once every scene exists: a scene can hold another one.
 			const QByteArray json = obs_data_get_string(item, "items");
-			const int at = insertShot(s);
-			setSceneState(at, QJsonDocument::fromJson(json).array());
+			pendingFree.append({insertShot(s), QJsonDocument::fromJson(json).array()});
 		} else {
 			applyLayout(s, true);
 			insertShot(s);
@@ -775,6 +783,8 @@ bool Studio::load(const QString &path)
 		obs_data_release(item);
 	}
 	obs_data_array_release(arr);
+	for (const auto &p : pendingFree)
+		setSceneState(p.first, p.second);
 	for (obs_source_t *src : loaded)
 		obs_source_release(src); // the scenes hold their own references
 	m_stingerFile = QString::fromUtf8(obs_data_get_string(root, "stinger_file"));
@@ -795,7 +805,7 @@ bool Studio::load(const QString &path)
 	return true;
 }
 
-static bool sceneHas(obs_scene_t *scene, obs_source_t *input, int depth = 0)
+static bool sceneHas(obs_scene_t *scene, obs_source_t *input, int depth)
 {
 	if (!scene || depth > 4)
 		return false;
@@ -824,14 +834,14 @@ bool Studio::onProgram(obs_source_t *input) const
 	if (!input || m_program < 0 || m_program >= m_shots.size())
 		return false;
 	const Shot &s = m_shots[m_program];
-	return s.input == input || sceneHas(s.scene, input);
+	return s.input == input || sceneHas(s.scene, input, 0);
 }
 
 bool Studio::shotShows(int shot, obs_source_t *input) const
 {
 	if (!input || shot < 0 || shot >= m_shots.size())
 		return false;
-	return m_shots[shot].input == input || sceneHas(m_shots[shot].scene, input);
+	return m_shots[shot].input == input || sceneHas(m_shots[shot].scene, input, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -1001,6 +1011,23 @@ obs_sceneitem_t *Studio::addToScene(int shot, obs_source_t *src)
 	else if (obs_source_get_width(src) > 0)
 		// The background fills the whole picture, without black bars.
 		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_OUTER);
+	// Clocks, shapes, tickers…: their own size, at their usual place.
+	const QString kind = element::kindOf(src);
+	if (!kind.isEmpty() && kind != "degrade") {
+		obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+		const float k = H / 1080.f;
+		b = {float(obs_source_get_width(src)) * k, float(obs_source_get_height(src)) * k};
+		if (kind == "defilant")
+			pos = {W / 2, H - b.y / 2};
+		else if (kind == "horloge")
+			pos = {W - b.x / 2 - 40 * k, b.y / 2 + 40 * k};
+		else if (kind == "qr")
+			pos = {W - b.x / 2 - 60 * k, H - b.y / 2 - 140 * k};
+		else if (kind == "visualiseur")
+			pos = {W / 2, H - b.y / 2 - 120 * k};
+		else
+			pos = {W / 2, H / 2};
+	}
 	obs_sceneitem_set_bounds(item, &b);
 	obs_sceneitem_set_pos(item, &pos);
 	refreshInput(s);
@@ -1008,6 +1035,8 @@ obs_sceneitem_t *Studio::addToScene(int shot, obs_source_t *src)
 	emit layoutChanged();
 	return item;
 }
+
+static bool sceneHas(obs_scene_t *scene, obs_source_t *input, int depth);
 
 static QJsonObject itemState(obs_sceneitem_t *it)
 {
@@ -1046,9 +1075,76 @@ QJsonArray Studio::sceneState(int shot) const
 	QJsonArray a;
 	if (shot < 0 || shot >= m_shots.size())
 		return a;
-	for (obs_sceneitem_t *it : itemsOf(m_shots[shot].scene))
-		a.append(itemState(it));
+	for (obs_sceneitem_t *it : itemsOf(m_shots[shot].scene)) {
+		QJsonObject o = itemState(it);
+		// A scene inside this scene: found again by the scene's name.
+		if (obs_scene_t *sub = obs_scene_from_source(obs_sceneitem_get_source(it)))
+			for (const Shot &other : m_shots)
+				if (other.scene == sub)
+					o["scene"] = other.name;
+		a.append(o);
+	}
 	return a;
+}
+
+QVector<int> Studio::nestableScenes(int shot) const
+{
+	QVector<int> out;
+	if (shot < 0 || shot >= m_shots.size())
+		return out;
+	obs_source_t *self = obs_scene_get_source(m_shots[shot].scene);
+	for (int i = 0; i < m_shots.size(); ++i)
+		if (i != shot && !sceneHas(m_shots[i].scene, self, 0))
+			out.append(i);
+	return out;
+}
+
+obs_sceneitem_t *Studio::addSceneToScene(int shot, int other)
+{
+	if (!nestableScenes(shot).contains(other))
+		return nullptr;
+	makeFree(shot);
+	obs_source_t *sub = obs_scene_get_source(m_shots[other].scene);
+	obs_sceneitem_t *item = obs_scene_add(m_shots[shot].scene, sub);
+	if (!item)
+		return nullptr;
+	// The whole picture of the other scene, full size: move and resize it after.
+	vec2 b = {float(m_width), float(m_height)}, pos = {float(m_width) / 2, float(m_height) / 2};
+	obs_sceneitem_set_alignment(item, OBS_ALIGN_CENTER);
+	obs_sceneitem_set_bounds_type(item, OBS_BOUNDS_SCALE_INNER);
+	obs_sceneitem_set_bounds_alignment(item, OBS_ALIGN_CENTER);
+	obs_sceneitem_set_bounds(item, &b);
+	obs_sceneitem_set_pos(item, &pos);
+	refreshInput(m_shots[shot]);
+	emit sceneChanged(shot);
+	emit layoutChanged();
+	return item;
+}
+
+obs_data_array_t *Studio::saveFilters(obs_source_t *src)
+{
+	obs_data_array_t *arr = obs_data_array_create();
+	obs_source_enum_filters(
+		src,
+		[](obs_source_t *, obs_source_t *f, void *p) {
+			obs_data_t *d = obs_save_source(f);
+			obs_data_array_push_back(static_cast<obs_data_array_t *>(p), d);
+			obs_data_release(d);
+		},
+		arr);
+	return arr;
+}
+
+void Studio::loadFilters(obs_source_t *src, obs_data_array_t *arr)
+{
+	for (size_t i = 0; arr && i < obs_data_array_count(arr); ++i) {
+		obs_data_t *d = obs_data_array_item(arr, i);
+		if (obs_source_t *f = obs_load_private_source(d)) {
+			obs_source_filter_add(src, f);
+			obs_source_release(f);
+		}
+		obs_data_release(d);
+	}
 }
 
 
@@ -1063,6 +1159,13 @@ void Studio::setSceneState(int shot, const QJsonArray &items)
 	for (const QJsonValue &v : items) {
 		const QJsonObject o = v.toObject();
 		obs_source_t *src = findInput(m_library, o["source"].toString());
+		if (o.contains("scene")) {
+			src = nullptr;
+			for (int k = 0; k < m_shots.size(); ++k)
+				if (m_shots[k].name == o["scene"].toString() && k != shot &&
+				    !sceneHas(m_shots[k].scene, obs_scene_get_source(s.scene), 0))
+					src = obs_scene_get_source(m_shots[k].scene);
+		}
 		if (!src)
 			continue;
 		obs_source_t *frameSrc = nullptr;

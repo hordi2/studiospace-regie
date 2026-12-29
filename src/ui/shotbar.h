@@ -26,6 +26,7 @@ signals:
 	void frameRequested(int index);
 	void viewRequested(int index);
 	void tuneRequested(int index);
+	void filtersRequested(int index, bool scene);
 	void sceneEditRequested(int index);
 	void sceneDuplicateRequested(int index);
 	void sceneTransitionRequested(int index);

@@ -21,6 +21,8 @@ class HabillageDialog : public QDialog {
 	Q_OBJECT
 public:
 	HabillageDialog(Habillage *h, Engine *engine, Broadcaster *b, QWidget *parent = nullptr);
+	// Tests: picture of the editor of graphic i, scrolled to the font settings.
+	bool captureEditor(int i, const QString &file);
 
 protected:
 	bool eventFilter(QObject *o, QEvent *e) override;

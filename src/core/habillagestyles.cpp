@@ -3,6 +3,10 @@
 #include "edit/mediareader.h"
 #include "edit/editproject.h"
 #include <QFileInfo>
+#include <QDir>
+#include <QFile>
+#include <QFontDatabase>
+#include <QStandardPaths>
 #include <QMutex>
 #include <memory>
 #include <QFontMetricsF>
@@ -39,8 +43,16 @@ float ease(float a) { return 1.f - std::pow(1.f - std::clamp(a, 0.f, 1.f), 3.f);
 QFont font(const char *family, double px, QFont::Weight w, double spacing)
 {
 	QFont f((g_perso && !g_perso->police.isEmpty()) ? g_perso->police : QString::fromUtf8(family));
+	if (g_perso && g_perso->texte != 100)
+		px *= std::clamp(g_perso->texte, 30, 300) / 100.0;
 	f.setPixelSize(std::max(1, int(std::lround(px))));
+	if (g_perso && g_perso->graisse > 0) {
+		static const QFont::Weight ws[] = {QFont::Normal, QFont::Light, QFont::Normal, QFont::Bold, QFont::Black};
+		w = ws[std::clamp(g_perso->graisse, 0, 4)];
+	}
 	f.setWeight(w);
+	if (g_perso && g_perso->italique)
+		f.setItalic(true);
 	if (spacing != 0)
 		f.setLetterSpacing(QFont::AbsoluteSpacing, spacing);
 	f.setHintingPreference(QFont::PreferNoHinting);
@@ -550,12 +562,38 @@ void fillShape(QPainter &p, const QPainterPath &path, const QBrush &def, bool ac
 	p.restore();
 }
 
+QString fontsFolder()
+{
+	return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/polices";
+}
+
+void loadUserFonts()
+{
+	const QDir dir(fontsFolder());
+	for (const QString &f : dir.entryList({"*.ttf", "*.otf", "*.TTF", "*.OTF"}, QDir::Files))
+		QFontDatabase::addApplicationFont(dir.filePath(f));
+}
+
+QString importFont(const QString &file)
+{
+	QDir().mkpath(fontsFolder());
+	const QString dest = QDir(fontsFolder()).filePath(QFileInfo(file).fileName());
+	if (QFileInfo(dest) != QFileInfo(file)) {
+		QFile::remove(dest);
+		if (!QFile::copy(file, dest))
+			return {};
+	}
+	const int id = QFontDatabase::addApplicationFont(dest);
+	const QStringList fams = id >= 0 ? QFontDatabase::applicationFontFamilies(id) : QStringList();
+	return fams.isEmpty() ? QString() : fams.first();
+}
+
 } // namespace hdraw
 
 bool Perso::isEmpty() const
 {
 	return !fill.isValid() && !fill2.isValid() && !accent.isValid() && !accent2.isValid() && !light.isValid() &&
-	       !text.isValid() && !ref.isValid() && fond.isEmpty() && icone.isEmpty() && police.isEmpty() && echelle == 100 &&
+	       !text.isValid() && !ref.isValid() && fond.isEmpty() && icone.isEmpty() && police.isEmpty() && echelle == 100 && texte == 100 && graisse == 0 && !italique &&
 	       dx == 0 && dy == 0 && angle == 0 && msIn == 0 && msOut == 0;
 }
 
@@ -583,6 +621,12 @@ QJsonObject Perso::toJson() const
 		o["police"] = police;
 	if (echelle != 100)
 		o["echelle"] = echelle;
+	if (texte != 100)
+		o["texte"] = texte;
+	if (graisse)
+		o["graisse"] = graisse;
+	if (italique)
+		o["italique"] = true;
 	if (dx)
 		o["dx"] = dx;
 	if (dy)
@@ -612,6 +656,9 @@ Perso Perso::fromJson(const QJsonObject &o)
 	p.icone = o["icone"].toString();
 	p.police = o["police"].toString();
 	p.echelle = o["echelle"].toInt(100);
+	p.texte = o["texte"].toInt(100);
+	p.graisse = o["graisse"].toInt(0);
+	p.italique = o["italique"].toBool(false);
 	p.dx = o["dx"].toInt();
 	p.dy = o["dy"].toInt();
 	p.angle = o["angle"].toInt();

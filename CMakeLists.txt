@@ -49,6 +49,9 @@ set(SOURCES
   src/core/livechat.cpp src/core/livechat.h src/ui/chatdialog.cpp src/ui/chatdialog.h
   src/core/gradefilter.cpp src/core/gradefilter.h
   src/core/framesource.cpp src/core/framesource.h
+  src/core/elementsource.cpp src/core/elementsource.h
+  src/ui/elementdialog.cpp src/ui/elementdialog.h
+  src/ui/filtersdialog.cpp src/ui/filtersdialog.h
   src/ui/sceneeditor.cpp src/ui/sceneeditor.h
   src/ui/scenecanvas.cpp src/ui/scenecanvas.h
   src/ui/transitionsdialog.cpp src/ui/transitionsdialog.h

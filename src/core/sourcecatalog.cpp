@@ -121,6 +121,29 @@ QVector<SourceCategory> categories()
 	window.missing = T("Aucun module de capture de fenêtre sur cette machine.");
 	list << window;
 
+	// Mac: every window of one application at once (Keynote and its presenter
+	// window, a browser and its pop-ups), like OBS « Capture d'écran » → Application.
+	if (window.sourceId == "screen_capture") {
+		SourceCategory app{"app", T("Application entière (Mac)"), T("Toutes les fenêtres d'un logiciel, même quand elles changent")};
+		app.sourceId = "screen_capture";
+		app.deviceKey = "application";
+		list << app;
+	}
+
+	// Windows: games and full-screen software (faster than a window capture).
+	SourceCategory game{"game", T("Capture de jeu (Windows)"), T("Jeu, logiciel en plein écran, ProPresenter ou EasyWorship en plein écran")};
+	game.sourceId = firstAvailable({"game_capture"});
+	game.deviceKey = "window";
+	if (!game.sourceId.isEmpty())
+		list << game;
+
+	// Mac: Syphon, the picture of ProPresenter, Resolume, VDMX, Millumin… without a window.
+	SourceCategory syphon{"syphon", T("Syphon (Mac)"), T("ProPresenter, Resolume, Millumin… envoient leur image directement")};
+	syphon.sourceId = firstAvailable({"syphon-input"});
+	syphon.deviceKey = "uuid";
+	if (!syphon.sourceId.isEmpty())
+		list << syphon;
+
 	SourceCategory slides{"slides", T("Diaporama ou présentation"), T("Un dossier de photos, ou une présentation exportée en images")};
 	slides.kind = SourceCategory::File;
 	slides.sourceId = firstAvailable({"slideshow_v2", "slideshow"});
@@ -163,6 +186,18 @@ SourceCategory computerSoundCategory()
 	return c;
 }
 
+SourceCategory appSoundCategory()
+{
+	SourceCategory c{"appsound", T("Son d'un seul logiciel"), T("Seulement Spotify, Zoom, le navigateur… pas les bips de l'ordinateur")};
+	c.sourceId = firstAvailable({"sck_audio_capture", "wasapi_process_output_capture"});
+	c.deviceKey = c.sourceId == "sck_audio_capture" ? "application" : "window";
+	c.missing = T("Le son d'un seul logiciel n'est pas disponible sur cette machine (Mac : macOS 13 ou plus ; "
+		      "Windows 10 2004 ou plus).");
+	if (c.sourceId.isEmpty())
+		c.kind = SourceCategory::Unavailable;
+	return c;
+}
+
 obs_data_t *computerSoundSettings(const SourceCategory &c)
 {
 	obs_data_t *d = obs_data_create();
@@ -176,7 +211,7 @@ obs_data_t *computerSoundSettings(const SourceCategory &c)
 QVector<SourceDevice> devices(const SourceCategory &c)
 {
 	QVector<SourceDevice> out;
-	if (c.kind != SourceCategory::Devices || c.sourceId.isEmpty())
+	if ((c.kind != SourceCategory::Devices && c.key != "appsound") || c.sourceId.isEmpty())
 		return out;
 #ifdef __linux__
 	// The Linux V4L2 module crashes when asked for devices on a machine with none.
@@ -189,6 +224,12 @@ QVector<SourceDevice> devices(const SourceCategory &c)
 	if (c.key == "window" && c.sourceId == "screen_capture") {
 		probeSettings = obs_data_create();
 		obs_data_set_int(probeSettings, "type", 1); // one window
+	} else if (c.key == "app" || (c.key == "appsound" && c.sourceId == "sck_audio_capture")) {
+		probeSettings = obs_data_create();
+		obs_data_set_int(probeSettings, "type", c.key == "app" ? 2 : 1); // one application
+	} else if (c.key == "game") {
+		probeSettings = obs_data_create();
+		obs_data_set_string(probeSettings, "capture_mode", "window");
 	}
 	obs_source_t *probe = obs_source_create_private(c.sourceId.toUtf8().constData(), "probe", probeSettings);
 	obs_data_release(probeSettings);
@@ -319,6 +360,28 @@ obs_data_t *settingsFor(const SourceCategory &c, const QString &value)
 			obs_data_set_string(d, c.deviceKey.toUtf8().constData(), value.toUtf8().constData());
 			if (c.sourceId == "window_capture")
 				obs_data_set_int(d, "method", 0); // automatic
+		}
+	} else if (c.key == "app") {
+		obs_data_set_int(d, "type", 2);
+		obs_data_set_string(d, "application", value.toUtf8().constData());
+		obs_data_set_bool(d, "show_cursor", false);
+	} else if (c.key == "game") {
+		if (value.isEmpty()) {
+			obs_data_set_string(d, "capture_mode", "any_fullscreen");
+		} else {
+			obs_data_set_string(d, "capture_mode", "window");
+			obs_data_set_string(d, "window", value.toUtf8().constData());
+		}
+		obs_data_set_bool(d, "capture_cursor", false);
+	} else if (c.key == "syphon") {
+		obs_data_set_string(d, "uuid", value.toUtf8().constData());
+	} else if (c.key == "appsound") {
+		if (c.sourceId == "sck_audio_capture") {
+			obs_data_set_int(d, "type", 1);
+			obs_data_set_string(d, "application", value.toUtf8().constData());
+		} else {
+			obs_data_set_string(d, "window", value.toUtf8().constData());
+			obs_data_set_int(d, "priority", 2); // same program, any window
 		}
 	} else if (c.key == "decklink") {
 		obs_data_set_string(d, "device_hash", value.toUtf8().constData());

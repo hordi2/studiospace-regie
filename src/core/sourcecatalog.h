@@ -29,6 +29,8 @@ SourceCategory micCategory();
 // What the computer itself plays (videos, music, a call): desktop audio capture.
 SourceCategory computerSoundCategory();
 obs_data_t *computerSoundSettings(const SourceCategory &c);
+// One application's sound only (Mac 13+, Windows 10 2004+). Devices = the applications.
+SourceCategory appSoundCategory();
 // Devices the input type reports right now (cameras, NDI senders, screens).
 QVector<SourceDevice> devices(const SourceCategory &c);
 // Settings for a new input of this category using the chosen device / file / port.
