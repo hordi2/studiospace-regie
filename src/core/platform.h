@@ -14,6 +14,11 @@ void beforeApp();
 void prepareObs();
 // Fills the native window handle libobs draws the preview into.
 void fillWindow(gs_window &out, QWidget *w);
+// Keeps a window of the régie out of screen captures (a screen source showing
+// the screen where the régie or the multiview is would film itself without
+// end). Windows 10 2004+: WDA_EXCLUDEFROMCAPTURE. macOS: done by the capture
+// source itself ("hide_obs"). Linux: nothing.
+void excludeFromCapture(QWidget *window);
 // Graphics backend libobs loads: Metal/OpenGL on macOS, Direct3D 11 on Windows.
 const char *graphicsModule();
 

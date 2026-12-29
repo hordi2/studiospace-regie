@@ -1562,6 +1562,12 @@ void RegieWindow::applyScreens()
 		m_multiview->placeOn(mine, false);
 }
 
+void RegieWindow::openMultiviewForTest()
+{
+	if (!m_multiview)
+		toggleMultiview();
+}
+
 void RegieWindow::toggleMultiview()
 {
 	if (m_multiview) {

@@ -12,6 +12,16 @@ namespace platform {
 void beforeApp() {}
 void prepareObs() {}
 void fillWindow(gs_window &out, QWidget *w) { out.hwnd = (void *)w->winId(); }
+void excludeFromCapture(QWidget *window)
+{
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+	if (!window)
+		return;
+	// Older Windows refuses this value: nothing happens there.
+	SetWindowDisplayAffinity(HWND(window->winId()), WDA_EXCLUDEFROMCAPTURE);
+}
 const char *graphicsModule() { return "libobs-d3d11"; }
 
 void allowPhoneScreens() {}

@@ -16,6 +16,7 @@ void prepareObs()
 	obs_set_nix_platform(OBS_NIX_PLATFORM_X11_EGL);
 	obs_set_nix_platform_display(x11Display());
 }
+void excludeFromCapture(QWidget *) {}
 void fillWindow(gs_window &out, QWidget *w)
 {
 	out.id = (uint32_t)w->winId();

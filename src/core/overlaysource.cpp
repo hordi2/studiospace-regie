@@ -1,4 +1,6 @@
 #include "overlaysource.h"
+#include <atomic>
+#include <util/platform.h>
 #include <graphics/graphics.h>
 #include <util/bmem.h>
 #include <cstring>
@@ -12,8 +14,9 @@ struct Data {
 	uint32_t width, height;
 	gs_texture_t *texture = nullptr;
 	std::mutex lock;
-	std::vector<uint8_t> pending; // BGRA, width*height*4
+	QImage pending; // ARGB32 premultiplied = BGRA in memory, canvas size
 	bool dirty = false;
+	std::atomic<uint64_t> lastDraw{0}; // os_gettime_ns of the last render
 	bool empty = true;
 };
 
@@ -46,14 +49,16 @@ static void render(void *data, gs_effect_t *)
 	{
 		std::lock_guard<std::mutex> g(d->lock);
 		if (d->dirty) {
-			const uint8_t *bits = d->pending.data();
+			const uint8_t *bits = d->pending.constBits();
 			if (!d->texture)
 				d->texture = gs_texture_create(d->width, d->height, GS_BGRA, 1, &bits, GS_DYNAMIC);
 			else
-				gs_texture_set_image(d->texture, bits, d->width * 4, false);
+				gs_texture_set_image(d->texture, bits, uint32_t(d->pending.bytesPerLine()), false);
 			d->dirty = false;
+			d->pending = QImage(); // hands the pixels back to the painter
 		}
 	}
+	d->lastDraw = os_gettime_ns();
 	if (!d->texture || d->empty)
 		return;
 	// Qt draws premultiplied alpha: blend with ONE / INV_SRC_ALPHA.
@@ -104,13 +109,19 @@ void setImage(obs_source_t *source, const QImage &image)
 			     : image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
 	if (uint32_t(img.width()) != d->width || uint32_t(img.height()) != d->height)
 		img = img.scaled(int(d->width), int(d->height));
-	std::lock_guard<std::mutex> g(d->lock);
-	d->pending.resize(size_t(d->width) * d->height * 4);
 	// ARGB32 in memory on little-endian is B, G, R, A: exactly GS_BGRA.
-	for (uint32_t y = 0; y < d->height; ++y)
-		memcpy(d->pending.data() + size_t(y) * d->width * 4, img.constScanLine(int(y)), d->width * 4);
+	std::lock_guard<std::mutex> g(d->lock);
+	d->pending = img;
 	d->dirty = true;
 	d->empty = false;
+}
+
+bool drawnRecently(obs_source_t *source, int ms)
+{
+	if (!source)
+		return false;
+	auto *d = static_cast<Data *>(obs_obj_get_data(source));
+	return d && os_gettime_ns() - d->lastDraw < uint64_t(ms) * 1000000ULL;
 }
 
 } // namespace overlay_source

@@ -64,10 +64,22 @@ public:
 		auto *frames = new QTimer(this);
 		connect(frames, &QTimer::timeout, this, qOverload<>(&QWidget::update));
 		frames->start(40);
+		// The programme behind the graphics, read back at the size of the pane
+		// (not the full 4K picture: reading that back stalled the engine and
+		// every screen of the régie once a second).
 		auto *grab = new QTimer(this);
-		connect(grab, &QTimer::timeout, this, [this] { m_backdrop = m_engine->grabProgram(true); });
-		grab->start(1000);
-		m_backdrop = m_engine->grabProgram(true);
+		connect(grab, &QTimer::timeout, this, [this] { grabBackdrop(); });
+		grab->start(500);
+		grabBackdrop();
+	}
+	void grabBackdrop()
+	{
+		if (!isVisible() && !m_backdrop.isNull())
+			return;
+		const QSize canvas = m_h->canvasSize();
+		const QSize want = QSize(960, 540).boundedTo(canvas);
+		const QSize fit = canvas.scaled(want, Qt::KeepAspectRatio);
+		m_backdrop = m_engine->grabProgram(true, uint32_t(std::max(2, fit.width())), uint32_t(std::max(2, fit.height())));
 	}
 	void setSelected(int i)
 	{

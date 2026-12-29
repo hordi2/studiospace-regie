@@ -30,6 +30,7 @@ void beforeApp()
 	[SSApplication sharedApplication];
 }
 void prepareObs() {}
+void excludeFromCapture(QWidget *) {}
 void fillWindow(gs_window &out, QWidget *w)
 {
 	out.view = (__bridge NSView *)(void *)w->winId();

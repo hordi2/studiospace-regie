@@ -94,6 +94,18 @@ Habillage::Habillage(uint32_t width, uint32_t height, QObject *parent)
 	m_logoBlue = QPixmap(":/images/logo_bleu.png");
 	m_frame = QImage(int(m_w), int(m_h), QImage::Format_ARGB32_Premultiplied);
 	m_frame.fill(Qt::transparent);
+	m_spare = QImage(m_frame.size(), QImage::Format_ARGB32_Premultiplied);
+	// A 9:16 picture left unpainted while no window showed it: paint it once
+	// a window shows it again, even if nothing moves.
+	m_staleCheck.setInterval(300);
+	connect(&m_staleCheck, &QTimer::timeout, this, [this] {
+		for (const Shape &sh : m_shapes)
+			if (sh.stale && overlay_source::drawnRecently(sh.source, 400)) {
+				render();
+				return;
+			}
+	});
+	m_staleCheck.start();
 	m_source = overlay_source::create("Habillage", m_w, m_h);
 	if (m_source)
 		obs_set_output_source(kChannel, m_source);
@@ -409,8 +421,19 @@ void Habillage::tick()
 		m_timer.stop();
 }
 
+// The picture handed to the engine is shared, not copied: paint the next one
+// in the other buffer, so the one being uploaded is never written to (writing
+// to it would make Qt copy its 33 MB in 4K).
+static void nextBuffer(QImage &cur, QImage &spare)
+{
+	std::swap(cur, spare);
+	if (cur.isNull() || !cur.isDetached() || cur.size() != spare.size())
+		cur = QImage(spare.size(), QImage::Format_ARGB32_Premultiplied);
+}
+
 void Habillage::render()
 {
+	nextBuffer(m_frame, m_spare);
 	m_frame.fill(Qt::transparent);
 	{
 		QPainter p(&m_frame);
@@ -421,6 +444,14 @@ void Habillage::render()
 		Shape &sh = m_shapes[i];
 		if (i > 0 && !sh.active) // the 9:16 one also when off: its window shows it
 			continue;
+		// Off and in no open window: not painted (half the work in 4K). It is
+		// painted again as soon as a window shows it (see m_staleCheck).
+		if (!sh.active && !overlay_source::drawnRecently(sh.source, 1000)) {
+			sh.stale = true;
+			continue;
+		}
+		sh.stale = false;
+		nextBuffer(sh.frame, sh.spare);
 		sh.frame.fill(Qt::transparent);
 		{
 			QPainter p(&sh.frame);
@@ -438,6 +469,7 @@ obs_source_t *Habillage::verticalSource(const QSize &size)
 	Shape sh;
 	sh.frame = QImage(size, QImage::Format_ARGB32_Premultiplied);
 	sh.frame.fill(Qt::transparent);
+	sh.spare = QImage(size, QImage::Format_ARGB32_Premultiplied);
 	const QString name = QString("Habillage %1x%2").arg(size.width()).arg(size.height());
 	sh.source = overlay_source::create(name.toUtf8().constData(), uint32_t(size.width()), uint32_t(size.height()));
 	m_shapes.push_back(sh);

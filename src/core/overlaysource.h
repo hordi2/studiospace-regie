@@ -9,6 +9,9 @@ namespace overlay_source {
 void registerSource();
 // Creates the source at canvas size. Release with obs_source_release.
 obs_source_t *create(const char *name, uint32_t width, uint32_t height);
-// Thread-safe: copies the image (ARGB32 premultiplied, canvas size).
+// Thread-safe. Keeps a shared copy of the image (no pixel copy: QImage shares
+// its pixels until someone writes to them), uploaded at the next render.
 void setImage(obs_source_t *source, const QImage &image);
+// Whether a screen or an output drew this source in the last `ms` milliseconds.
+bool drawnRecently(obs_source_t *source, int ms);
 }
