@@ -38,6 +38,14 @@ private:
 	QLabel *m_devicesTitle, *m_info, *m_phoneUrl, *m_netHelp, *m_netKey, *m_fileHelp, *m_linkHelp, *m_guestLink, *m_guestQr, *m_guestHelp, *m_guestVoice;
 	QLineEdit *m_name, *m_link;
 	QPushButton *m_findCams = nullptr;
+	// "Caméra par câble": help under the list (permission, plugged devices
+	// without picture), the button to the system's camera privacy page, and
+	// the timer that refreshes the list when something is plugged or unplugged.
+	QLabel *m_devHelp = nullptr;
+	QPushButton *m_camSettings = nullptr;
+	class QTimer *m_devTimer = nullptr;
+	QString m_devSignature;
+	bool m_askedCamera = false;
 	QPushButton *m_pick;
 	QComboBox *m_group;
 	class QCheckBox *m_makeScene;
