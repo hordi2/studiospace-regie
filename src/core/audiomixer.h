@@ -28,6 +28,8 @@ public:
 	int addDeskInputs(const QString &device, const QVector<int> &channels, bool stereo);
 	// Everything the computer plays (videos, music, a call), on its own strip.
 	bool addComputerSound();
+	// The sound of one application only (value from catalog::appSoundCategory()).
+	bool addAppSound(const QString &name, const QString &value);
 	void removeMic(int i);
 	// Voice of a remote guest (its own strip, always in the mix).
 	bool addGuestAudio(const QString &name, const QString &room);
@@ -51,6 +53,17 @@ public:
 	static bool hasEffect(obs_source_t *s, Effect e);
 	static void setEffect(obs_source_t *s, Effect e, bool on);
 	static QString effectLabel(Effect e);
+	// Like OBS « Propriétés audio avancées »: both channels mixed into one
+	// (a mic plugged in on one side only), left / right balance (0..1, 0.5 = middle).
+	static bool mono(obs_source_t *s);
+	static void setMono(obs_source_t *s, bool on);
+	static float balance(obs_source_t *s);
+	static void setBalance(obs_source_t *s, float v);
+	// Priority voice: while it speaks, every other sound goes down (ducking,
+	// a compressor keyed by this voice on each other strip).
+	static bool priority(obs_source_t *s);
+	void setPriority(obs_source_t *s, bool on);
+	void applyPriorities();
 	// More effects, in the strip's « Plus » menu.
 	struct ExtraEffect {
 		const char *id, *name;

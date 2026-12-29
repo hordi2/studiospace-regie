@@ -58,6 +58,9 @@ private:
 	void addText();
 	void addColor();
 	void addNewSource();
+	void addScene();
+	void addElement(const QString &kind);
+	void elementMenu();
 	void setFrameValue(const char *key, double v);
 	void setFrameSettings(obs_data_t *changes);
 	void applyFit(const QString &how);

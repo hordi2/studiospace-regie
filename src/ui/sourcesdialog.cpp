@@ -1,5 +1,6 @@
 #include "sourcesdialog.h"
 #include "addsourcedialog.h"
+#include "filtersdialog.h"
 #include "i18n.h"
 #include "sceneeditor.h"
 #include "sourcetunedialog.h"
@@ -57,11 +58,13 @@ SourcesDialog::SourcesDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 	ren->setObjectName("ghost");
 	auto *tune = new QPushButton(T("Réglages"));
 	tune->setObjectName("ghost");
+	auto *filt = new QPushButton(T("Filtres"));
+	filt->setObjectName("ghost");
 	auto *del = new QPushButton(T("Supprimer"));
 	del->setObjectName("ghost");
 	auto *close = new QPushButton(T("Fermer"));
 	close->setObjectName("ghost");
-	for (QPushButton *b : {add, scene, ren, tune, del})
+	for (QPushButton *b : {add, scene, ren, tune, filt, del})
 		row->addWidget(b);
 	row->addStretch();
 	row->addWidget(close);
@@ -108,6 +111,12 @@ SourcesDialog::SourcesDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 	connect(tune, &QPushButton::clicked, this, [this] {
 		if (obs_source_t *src = current()) {
 			SourceTuneDialog dlg(src, this);
+			dlg.exec();
+		}
+	});
+	connect(filt, &QPushButton::clicked, this, [this] {
+		if (obs_source_t *src = current()) {
+			FiltersDialog dlg(src, this);
 			dlg.exec();
 		}
 	});

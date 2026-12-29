@@ -25,6 +25,9 @@ struct Perso {
 	QString image;  // background picture of the card (fond « image »)
 	QString icone;  // replaces the look's picture (logo, emblem)
 	QString police; // font family for every text of the graphic
+	int texte = 100;    // letter size in % (on top of the whole graphic's size)
+	int graisse = 0;    // 0 = the look's, 1 = thin, 2 = normal, 3 = bold, 4 = black
+	bool italique = false;
 	int echelle = 100; // size in %
 	int dx = 0, dy = 0; // shift in pixels of a 1080 picture
 	int angle = 0;      // rotation in degrees

@@ -5,6 +5,9 @@
 #include "sourcetunedialog.h"
 #include "theme.h"
 #include "core/framesource.h"
+#include "core/elementsource.h"
+#include "elementdialog.h"
+#include "filtersdialog.h"
 #include "core/studio.h"
 #include <QApplication>
 #include <QCheckBox>
@@ -104,6 +107,15 @@ QString sourceKind(obs_source_t *src, QString *glyph)
 	if (!(obs_source_get_output_flags(src) & OBS_SOURCE_VIDEO)) {
 		g = "♪";
 		k = T("Son");
+	} else if (obs_scene_from_source(src)) {
+		g = "▦";
+		k = T("Scène");
+	} else if (element::isElement(src)) {
+		const QString kind = element::kindOf(src);
+		for (const element::Kind &e : element::kinds())
+			if (e.id == kind)
+				g = e.glyph;
+		k = element::label(kind);
 	} else if (SceneEditor::isText(src)) {
 		g = "T";
 		k = T("Texte");
@@ -300,9 +312,19 @@ SceneEditor::SceneEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pa
 	addBtn(T("⛓  Lien"), 0, 1, [this] { addLink(); });
 	addBtn(T("T  Texte"), 1, 0, [this] { addText(); });
 	addBtn(T("■  Couleur"), 1, 1, [this] { addColor(); });
-	auto *newSrc = addBtn(T("◉  Caméra, téléphone, invité, écran, son…"), 2, 0, [this] { addNewSource(); });
+	addBtn(T("▦  Scène"), 2, 0, [this] { addScene(); });
+	addBtn(T("◷  Élément…"), 2, 1, [this] { elementMenu(); });
+	auto *newSrc = addBtn(T("◉  Caméra, téléphone, invité, écran, son…"), 3, 0, [this] { addNewSource(); });
 	grid->removeWidget(newSrc);
-	grid->addWidget(newSrc, 2, 0, 1, 2);
+	grid->addWidget(newSrc, 3, 0, 1, 2);
+	auto *sceneFilters = addBtn(T("✦  Filtres de la scène"), 4, 0, [this] {
+		if (obs_source_t *src = m_studio->shotSource(m_shot)) {
+			FiltersDialog dlg(src, this);
+			dlg.exec();
+		}
+	});
+	grid->removeWidget(sceneFilters);
+	grid->addWidget(sceneFilters, 4, 0, 1, 2);
 	lv->addLayout(grid);
 	lv->addSpacing(6);
 	lv->addWidget(lbl(T("SOURCES DÉJÀ BRANCHÉES"), "eyebrow"));
@@ -583,8 +605,13 @@ SceneEditor::SceneEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pa
 	});
 	connect(m_layers, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *li) {
 		auto *it = static_cast<obs_sceneitem_t *>(li->data(Qt::UserRole).value<void *>());
-		if (it && isTextSource(frame::childOf(obs_sceneitem_get_source(it))))
+		if (!it)
+			return;
+		obs_source_t *src = frame::childOf(obs_sceneitem_get_source(it));
+		if (isTextSource(src))
 			editText(it);
+		else if (element::isElement(src))
+			ElementDialog::edit(src, this);
 	});
 	connect(eye, &QPushButton::clicked, this, [this] {
 		if (obs_sceneitem_t *it = m_canvas->selected()) {
@@ -607,6 +634,15 @@ SceneEditor::SceneEditor(Studio *studio, int shot, QWidget *parent) : QDialog(pa
 			obs_source_t *src = frame::childOf(obs_sceneitem_get_source(it));
 			if (isTextSource(src)) {
 				editText(it);
+				return;
+			}
+			if (element::isElement(src)) {
+				ElementDialog::edit(src, this);
+				return;
+			}
+			if (obs_scene_from_source(src)) {
+				FiltersDialog fd(src, this);
+				fd.exec();
 				return;
 			}
 			SourceTuneDialog dlg(src, this);
@@ -1031,6 +1067,47 @@ void SceneEditor::addColor()
 	}
 }
 
+void SceneEditor::addElement(const QString &kind)
+{
+	if (obs_source_t *src = ElementDialog::create(kind, this)) {
+		addSource(src);
+		obs_source_release(src);
+	}
+}
+
+void SceneEditor::elementMenu()
+{
+	QMenu menu(this);
+	for (const element::Kind &k : element::kinds()) {
+		QAction *a = menu.addAction(k.glyph + "  " + k.label, this, [this, k] { addElement(k.id); });
+		a->setToolTip(k.hint);
+	}
+	menu.setToolTipsVisible(true);
+	menu.exec(QCursor::pos());
+}
+
+void SceneEditor::addScene()
+{
+	const QVector<int> ok = m_studio->nestableScenes(m_shot);
+	QMenu menu(this);
+	for (int i : ok)
+		menu.addAction("▦  " + m_studio->shots()[i].name, this, [this, i] {
+			m_canvas->beginEdit();
+			obs_sceneitem_t *it = m_studio->addSceneToScene(m_shot, i);
+			m_canvas->endEdit();
+			if (it)
+				m_canvas->select(it);
+			refreshLayers();
+		});
+	if (ok.isEmpty())
+		menu.addAction(T("Aucune autre scène. Créez-en une d'abord (« ＋ Nouvelle scène »)."))->setEnabled(false);
+	menu.addSeparator();
+	auto *help = menu.addAction(T("Une scène dans une autre : un même décor (logo, bandeau, fond) réutilisé partout. "
+				      "Modifiez-la une fois, elle change dans toutes les scènes."));
+	help->setEnabled(false);
+	menu.exec(QCursor::pos());
+}
+
 void SceneEditor::addNewSource()
 {
 	AddSourceDialog dlg(m_studio, this);
@@ -1208,6 +1285,17 @@ void SceneEditor::itemMenu(obs_sceneitem_t *it, const QPoint &global)
 		menu.addAction(T("Ajouter un lien…"), this, &SceneEditor::addLink);
 		menu.addAction(T("Ajouter un texte…"), this, &SceneEditor::addText);
 		menu.addAction(T("Ajouter une couleur…"), this, &SceneEditor::addColor);
+		menu.addAction(T("Ajouter une scène…"), this, &SceneEditor::addScene);
+		QMenu *el = menu.addMenu(T("Ajouter un élément"));
+		for (const element::Kind &k : element::kinds())
+			el->addAction(k.glyph + "  " + k.label, this, [this, k] { addElement(k.id); });
+		menu.addSeparator();
+		menu.addAction(T("Filtres de la scène…"), this, [this] {
+			if (obs_source_t *src = m_studio->shotSource(m_shot)) {
+				FiltersDialog dlg(src, this);
+				dlg.exec();
+			}
+		});
 		menu.exec(global);
 		return;
 	}
@@ -1253,8 +1341,27 @@ void SceneEditor::itemMenu(obs_sceneitem_t *it, const QPoint &global)
 		obs_data_release(d);
 	});
 	menu.addSeparator();
-	if (isTextSource(frame::childOf(obs_sceneitem_get_source(it))))
+	obs_source_t *child = frame::childOf(obs_sceneitem_get_source(it));
+	if (isTextSource(child))
 		menu.addAction(T("Modifier le texte…"), this, [this, it] { editText(it); });
+	if (element::isElement(child)) {
+		menu.addAction(T("Modifier l'élément…"), this, [this, child] { ElementDialog::edit(child, this); });
+		const QString kind = element::kindOf(child);
+		if (kind == "rebours" || kind == "chrono")
+			menu.addAction(T("Recommencer à zéro"), this, [child] { element::restart(child); });
+		if (kind == "chrono")
+			menu.addAction(T("Pause / reprendre"), this, [child] { element::togglePause(child); });
+	}
+	if (!obs_scene_from_source(child))
+		menu.addAction(T("Filtres…"), this, [this, child] {
+			FiltersDialog dlg(child, this);
+			dlg.exec();
+		});
+	else
+		menu.addAction(T("Filtres de cette scène…"), this, [this, child] {
+			FiltersDialog dlg(child, this);
+			dlg.exec();
+		});
 	menu.addAction(T("Dupliquer"), this, &SceneEditor::duplicateSelected);
 	menu.addAction(obs_sceneitem_visible(it) ? T("Cacher") : T("Montrer"), this, [this, it] {
 		m_canvas->beginEdit();

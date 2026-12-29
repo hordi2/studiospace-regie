@@ -29,6 +29,8 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
+#include <QMessageBox>
+#include <QSpinBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
@@ -607,6 +609,24 @@ bool HabillageDialog::eventFilter(QObject *o, QEvent *e)
 	return QDialog::eventFilter(o, e);
 }
 
+bool HabillageDialog::captureEditor(int i, const QString &file)
+{
+	resize(1500, 900);
+	show();
+	select(i);
+	QElapsedTimer t;
+	t.start();
+	while (t.elapsed() < 700)
+		QCoreApplication::processEvents();
+	for (QLabel *l : m_editorHost->findChildren<QLabel *>())
+		if (l->text() == T("Taille du texte"))
+			m_editorScroll->ensureWidgetVisible(l, 40, 260);
+	t.restart();
+	while (t.elapsed() < 400)
+		QCoreApplication::processEvents();
+	return grab().save(file);
+}
+
 void HabillageDialog::select(int i)
 {
 	m_selected = i;
@@ -1077,6 +1097,55 @@ void HabillageDialog::buildEditor()
 			const QString v = fontBox->currentData().toString();
 			apply([&](Graphic &c) { c.perso.police = v; });
 		});
+		auto *fontRow = new QHBoxLayout;
+		auto *importFontB = new QPushButton(T("Ajouter une police (.ttf, .otf)…"));
+		importFontB->setObjectName("pill");
+		importFontB->setToolTip(T("La police de votre église ou de votre marque : elle reste dans la régie pour tous les graphiques."));
+		fontRow->addWidget(importFontB);
+		fontRow->addStretch();
+		form->addRow(QString(), fontRow);
+		connect(importFontB, &QPushButton::clicked, this, [this, apply, fontBox] {
+			const QString f = QFileDialog::getOpenFileName(this, T("Ajouter une police"), QDir::homePath(),
+								       T("Polices (*.ttf *.otf)"));
+			if (f.isEmpty())
+				return;
+			const QString fam = hdraw::importFont(f);
+			if (fam.isEmpty()) {
+				QMessageBox::information(this, T("Ajouter une police"), T("Ce fichier n'est pas une police lisible."));
+				return;
+			}
+			if (fontBox->findData(fam) < 0)
+				fontBox->insertItem(1, fam, fam);
+			fontBox->setCurrentIndex(fontBox->findData(fam));
+		});
+
+		auto *styleRow = new QHBoxLayout;
+		auto *weight = new QComboBox;
+		weight->addItem(T("Graisse du modèle"), 0);
+		weight->addItem(T("Fine"), 1);
+		weight->addItem(T("Normale"), 2);
+		weight->addItem(T("Grasse"), 3);
+		weight->addItem(T("Très grasse"), 4);
+		weight->setCurrentIndex(std::max(0, weight->findData(g.perso.graisse)));
+		auto *italic = new QCheckBox(T("Italique"));
+		italic->setChecked(g.perso.italique);
+		styleRow->addWidget(weight, 1);
+		styleRow->addWidget(italic);
+		form->addRow(lbl(T("Style du texte"), "formLabel"), styleRow);
+		connect(weight, &QComboBox::currentIndexChanged, this, [apply, weight](int) {
+			const int v = weight->currentData().toInt();
+			apply([&](Graphic &c) { c.perso.graisse = v; });
+		});
+		connect(italic, &QCheckBox::toggled, this, [apply](bool on) { apply([&](Graphic &c) { c.perso.italique = on; }); });
+
+		auto *textSize = new QSpinBox;
+		textSize->setRange(30, 300);
+		textSize->setSingleStep(5);
+		textSize->setSuffix(" %");
+		textSize->setValue(g.perso.texte);
+		textSize->setToolTip(T("Seulement les lettres : le cadre garde sa taille (la taille du graphique se règle plus bas)."));
+		form->addRow(lbl(T("Taille du texte"), "formLabel"), textSize);
+		connect(textSize, &QSpinBox::valueChanged, this, [apply](int v) { apply([&](Graphic &c) { c.perso.texte = v; }); });
 
 		auto *drow = new QHBoxLayout;
 		auto ms = [&](int value) {

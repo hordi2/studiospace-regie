@@ -141,7 +141,7 @@ jobs:
           for d in obs-install/deps/*/lib; do cp -P "$d"/*.dylib "$C/Frameworks/" 2>/dev/null || true; done
           for p in obs-install/runtime/*.plugin; do
             case "$(basename "$p")" in
-              frontend-tools.plugin|decklink-output-ui.plugin|decklink-captions.plugin|mac-virtualcam.plugin|obs-mac-virtualcam.plugin|mac-syphon.plugin) ;;
+              frontend-tools.plugin|decklink-output-ui.plugin|decklink-captions.plugin|mac-virtualcam.plugin|obs-mac-virtualcam.plugin) ;;
               *) cp -R "$p" "$C/PlugIns/" ;;
             esac
           done

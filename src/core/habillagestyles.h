@@ -17,6 +17,11 @@ namespace hdraw {
 extern const QColor kBlue, kNight, kNightLight, kSky, kRed;
 float ease(float a);
 QFont font(const char *family, double px, QFont::Weight w, double spacing = 0);
+// Fonts the user added (.ttf / .otf), kept in AppData/polices and loaded at start.
+QString fontsFolder();
+void loadUserFonts();
+// Copies the font file there and loads it; returns its family ("" if it is not a font).
+QString importFont(const QString &file);
 double wrapHeight(const QString &text, const QFont &f, double width, int *lines = nullptr);
 // Part of the text shown (animations that write the verse).
 struct Reveal {
