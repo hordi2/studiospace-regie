@@ -17,6 +17,7 @@
 #include <QInputDialog>
 #include <QMenu>
 #include "sourcetunedialog.h"
+#include "cameraformatdialog.h"
 #include <QPushButton>
 #include <QLineEdit>
 #include <QStyle>
@@ -37,6 +38,7 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 
 	const Shot &s = studio->shots()[index];
 	m_single = s.layout.kind == "single" && s.input;
+	m_camera = m_single && CameraFormatDialog::offers(s.input);
 	auto *row = new QHBoxLayout;
 	row->setContentsMargins(6, 0, 4, 0);
 	auto *texts = new QVBoxLayout;
@@ -177,6 +179,9 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
+		if (m_camera)
+			menu.addAction(T("Qualité de l'image : résolution, images par seconde…"), this,
+				       [this] { emit formatRequested(m_index); });
 		menu.addAction(T("Image : couleur, lumière, masque, fond vert…"), this, [this] { emit tuneRequested(m_index); });
 		menu.addAction(T("Filtres de la source…"), this, [this] { emit filtersRequested(m_index, false); });
 		menu.addSeparator();
@@ -311,6 +316,12 @@ void ShotBar::rebuild()
 			if (idx < 0 || idx >= m_studio->shots().size() || !m_studio->shots()[idx].input)
 				return;
 			SourceTuneDialog dlg(m_studio->shots()[idx].input, window());
+			dlg.exec();
+		});
+		connect(t, &ShotTile::formatRequested, this, [this](int idx) {
+			if (idx < 0 || idx >= m_studio->shots().size() || !m_studio->shots()[idx].input)
+				return;
+			CameraFormatDialog dlg(m_studio->shots()[idx].input, window());
 			dlg.exec();
 		});
 		connect(t, &ShotTile::viewRequested, this, [this](int idx) {

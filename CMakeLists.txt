@@ -41,6 +41,7 @@ set(SOURCES
   src/ui/shotbar.cpp src/ui/shotbar.h
   src/ui/railbutton.cpp src/ui/railbutton.h
   src/ui/sourcetunedialog.cpp src/ui/sourcetunedialog.h
+  src/core/camformat.cpp src/core/camformat.h src/ui/cameraformatdialog.cpp src/ui/cameraformatdialog.h
   src/core/virtualcam.cpp src/core/virtualcam.h
   src/core/sdiout.cpp src/core/sdiout.h
   src/core/remote.cpp src/core/remote.h src/core/remotelink.cpp src/core/remotelink.h

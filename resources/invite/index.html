@@ -73,7 +73,9 @@
     <div id="devBox" class="hidden"><label id="devLabel">Caméra et micro</label>
     <select id="camSel"></select><select id="micSel"></select></div>
     <div id="qualityBox" class="hidden"><label>Qualité de l'image</label>
-    <div class="seg"><button data-h="720">720p</button><button data-h="1080" class="on">1080p</button><button data-h="2160">4K</button></div></div>
+    <div class="seg" id="hSeg"><button data-h="720">720p</button><button data-h="1080" class="on">1080p</button><button data-h="2160">4K</button></div>
+    <div class="seg" id="fSeg" style="margin-top:8px"><button data-f="30" class="on">30 i/s</button><button data-f="60">60 i/s</button></div>
+    <p class="muted hidden" id="capNote" style="margin:8px 0 0;font-size:13px"></p></div>
     <div class="row"><button id="join">Rejoindre la régie</button></div>
   </div>
   <div class="card hidden" id="liveCard">
@@ -100,7 +102,7 @@
   const en = !(navigator.language || 'fr').startsWith('fr');
   const camera = params.get('mode') === 'camera';
   const micro = params.get('mode') === 'micro';
-  let height = 1080, facing = camera ? 'environment' : 'user', wake = null, camId = '', micId = '', torch = false;
+  let height = 1080, fps = 30, facing = camera ? 'environment' : 'user', wake = null, camId = '', micId = '', torch = false;
   const tr = (fr, enText) => (en ? enText : fr);
   if (en) {
     $('title').innerHTML = 'You are a <b>live</b> guest';
@@ -123,9 +125,13 @@
     $('stateText').textContent = en ? 'Camera' : 'Caméra';
     $('flip').textContent = en ? 'Switch lens' : "Changer d'objectif";
     document.querySelector('#qualityBox label').textContent = en ? 'Picture quality' : "Qualité de l'image";
-    for (const b of document.querySelectorAll('.seg button')) b.onclick = async () => {
-      for (const o of document.querySelectorAll('.seg button')) o.classList.toggle('on', o === b);
-      height = +b.dataset.h; await reopen();
+    for (const b of document.querySelectorAll('#hSeg button')) b.onclick = async () => {
+      if (b.disabled) return;
+      height = +b.dataset.h; showFormat(); await reopen();
+    };
+    for (const b of document.querySelectorAll('#fSeg button')) b.onclick = async () => {
+      if (b.disabled) return;
+      fps = +b.dataset.f; showFormat(); await reopen();
     };
   }
   if (micro) {
@@ -152,7 +158,7 @@
       // Guests on a computer or phone: 1080p when the camera has it (the
       // bitrate adapts to the network); phone cameras: the quality chosen.
       const h = camera ? height : 1080;
-      const video = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } };
+      const video = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: camera ? fps : 30 } };
       if (camId) video.deviceId = { exact: camId }; else video.facingMode = facing;
       // A wireless microphone plays nothing back: no echo to cancel, and a steady level for the console.
       // A phone camera sends the sound around it too; the régie turns it on or off
@@ -170,8 +176,8 @@
       listDevices();
       if (!micro) setupZoom();
       $('me').srcObject = stream;
-      $('meName').textContent = camera ? (stream.getVideoTracks()[0].getSettings().height || '') + 'p' : ($('name').value || tr('Vous', 'You'));
-      if (camera) return;
+      $('meName').textContent = camera ? formatText() : ($('name').value || tr('Vous', 'You'));
+      if (camera) { checkCaps(); sendCaps(); return; }
       const ctx = new (window.AudioContext || window.webkitAudioContext)();
       const an = ctx.createAnalyser(); an.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(an);
@@ -183,6 +189,42 @@
     } catch (e) {
       status(tr("La caméra ou le micro n'est pas autorisé. Autorisez-les dans le navigateur puis rechargez la page.", 'Camera or microphone not allowed. Allow them in your browser and reload.'), true);
     }
+  }
+
+  // Phone camera: what it films now, and what it can film at most.
+  function formatText() {
+    const st = stream && stream.getVideoTracks()[0] ? stream.getVideoTracks()[0].getSettings() : {};
+    const h = Math.min(st.width || 0, st.height || 0) || st.height || '';
+    return h ? `${h}p · ${Math.round(st.frameRate || fps)} i/s` : '';
+  }
+  function trackCaps() {
+    const t = stream && stream.getVideoTracks()[0];
+    const c = t && t.getCapabilities ? t.getCapabilities() : {};
+    const w = c.width && c.width.max || 0, h = c.height && c.height.max || 0;
+    return { long: Math.max(w, h), short: Math.min(w, h), fps: c.frameRate && c.frameRate.max || 0 };
+  }
+  function showFormat() {
+    for (const b of document.querySelectorAll('#hSeg button')) b.classList.toggle('on', +b.dataset.h === height);
+    for (const b of document.querySelectorAll('#fSeg button')) b.classList.toggle('on', +b.dataset.f === fps);
+  }
+  // Greys out what this camera cannot film (4K, 60 i/s) and says so.
+  function checkCaps() {
+    const c = trackCaps();
+    if (!c.long) return;
+    const no4k = c.long < 3840 || c.short < 2160, no60 = c.fps && c.fps < 59;
+    for (const b of document.querySelectorAll('#hSeg button')) if (+b.dataset.h === 2160) { b.disabled = no4k; b.style.opacity = no4k ? 0.35 : 1; }
+    for (const b of document.querySelectorAll('#fSeg button')) if (+b.dataset.f === 60) { b.disabled = !!no60; b.style.opacity = no60 ? 0.35 : 1; }
+    const notes = [];
+    if (no4k) notes.push(tr("La 4K n'est pas disponible sur ce téléphone dans le navigateur.", '4K is not available on this phone in the browser.'));
+    if (no60) notes.push(tr('60 images par seconde ne sont pas disponibles.', '60 frames per second are not available.'));
+    $('capNote').textContent = notes.join(' ');
+    $('capNote').classList.toggle('hidden', !notes.length);
+  }
+  // Tells the régie what the camera can do and what it films now.
+  function sendCaps() {
+    if (!camera || !sid || !joined || !stream) return;
+    const c = trackCaps(), st = stream.getVideoTracks()[0] ? stream.getVideoTracks()[0].getSettings() : {};
+    send({ type: 'caps', sid, maxW: c.long, maxH: c.short, maxFps: c.fps, w: st.width || 0, h: st.height || 0, fps: st.frameRate || 0 }).catch(() => {});
   }
 
   // Choice of camera and microphone (computers often have several).
@@ -255,6 +297,11 @@
     if (msg.type === 'offer') {
       clearInterval(helloTimer);
       await answer(msg.sdp);
+    } else if (msg.type === 'format' && camera) {
+      // The régie chose the quality of this camera.
+      const h = [720, 1080, 2160].includes(+msg.h) ? +msg.h : 1080, f = +msg.fps >= 45 ? 60 : 30;
+      if (h !== height || f !== fps) { height = h; fps = f; showFormat(); await reopen(); }
+      else sendCaps();
     } else if (msg.type === 'tally') {
       onAir(!!msg.on);
     } else if (msg.type === 'bye') {
@@ -275,7 +322,7 @@
     pc.ontrack = (e) => { if (micro) return; $('retour').srcObject = e.streams[0] || new MediaStream([e.track]); $('retour').play().catch(() => {}); };
     pc.onconnectionstatechange = () => {
       const s = pc.connectionState;
-      if (s === 'connected') { fails = 0; setState(tr('En régie', 'In the control room'), 'ok'); status(micro ? tr('Le micro est en régie : parlez normalement, le son va dans la console.', 'The microphone is connected: speak normally, the sound goes to the console.') : tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); }
+      if (s === 'connected') { fails = 0; setState(tr('En régie', 'In the control room'), 'ok'); status(micro ? tr('Le micro est en régie : parlez normalement, le son va dans la console.', 'The microphone is connected: speak normally, the sound goes to the console.') : tr('Vous êtes en régie. La régie choisit quand vous passez à l\'antenne.', 'You are connected. The director decides when you are on air.')); tuneBitrate(); sendCaps(); }
       else if (s === 'failed') {
         // Twice in a row: a network between the phone and the régie blocks the direct link.
         fails = (fails || 0) + 1;
@@ -309,7 +356,10 @@
       if (!s.track || s.track.kind !== 'video') continue;
       const p = s.getParameters();
       p.encodings = p.encodings && p.encodings.length ? p.encodings : [{}];
-      p.encodings[0].maxBitrate = camera ? (height >= 2160 ? 20000000 : height >= 1080 ? 8000000 : 4000000) : 4000000;
+      // Phone camera: enough bits for a sharp picture (more at 60 i/s).
+      const base = height >= 2160 ? 20000000 : height >= 1080 ? 10000000 : 5000000;
+      p.encodings[0].maxBitrate = camera ? Math.round(base * (fps >= 50 ? 1.5 : 1)) : 4000000;
+      if (camera) p.encodings[0].maxFramerate = fps;
       p.degradationPreference = 'maintain-resolution';
       try { await s.setParameters(p); } catch (e) {}
     }
