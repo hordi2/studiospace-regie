@@ -6,6 +6,7 @@
 #include "studio.h"
 #include <QDir>
 #include <QFileInfo>
+#include <QRegularExpression>
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -23,10 +24,13 @@ AudioMixer::AudioMixer(Studio *studio, QObject *parent) : QObject(parent), m_stu
 	connect(studio, &Studio::shotsChanged, this, &AudioMixer::changed);
 	connect(this, &AudioMixer::changed, this, &AudioMixer::applyTracks);
 	obs_add_raw_audio_callback(0, nullptr, &AudioMixer::onMix, this);
+	s_instance = this;
 }
 
 AudioMixer::~AudioMixer()
 {
+	if (s_instance == this)
+		s_instance = nullptr;
 	obs_remove_raw_audio_callback(0, &AudioMixer::onMix, this);
 	for (int i = 0; i < m_mics.size(); ++i) {
 		obs_set_output_source(kFirstMicChannel + i, nullptr);
@@ -67,6 +71,132 @@ bool AudioMixer::addMic(const QString &name, const QString &deviceId)
 	attachMic(src);
 	emit changed();
 	return true;
+}
+
+// Camera sound ----------------------------------------------------------
+
+static const char *kCameraOf = "studiospace_camera_of"; // private setting: uuid of the camera
+
+static QString cameraUuid(obs_source_t *camera)
+{
+	const char *u = camera ? obs_source_get_uuid(camera) : nullptr;
+	return QString::fromUtf8(u ? u : "");
+}
+
+obs_source_t *AudioMixer::cameraMic(obs_source_t *camera) const
+{
+	const QString uuid = cameraUuid(camera);
+	if (uuid.isEmpty())
+		return nullptr;
+	// A phone camera: its voice comes through the same call (same room).
+	if (QString(obs_source_get_id(camera)) == guests::kVideoId) {
+		obs_data_t *cs = obs_source_get_settings(camera);
+		const QString room = QString::fromUtf8(obs_data_get_string(cs, "room"));
+		obs_data_release(cs);
+		for (obs_source_t *m : m_mics) {
+			if (!isGuest(m))
+				continue;
+			obs_data_t *ms = obs_source_get_settings(m);
+			const bool same = !room.isEmpty() && room == QString::fromUtf8(obs_data_get_string(ms, "room"));
+			obs_data_release(ms);
+			if (same)
+				return m;
+		}
+	}
+	for (obs_source_t *m : m_mics) {
+		obs_data_t *p = obs_source_get_private_settings(m);
+		const bool mine = uuid == QString::fromUtf8(obs_data_get_string(p, kCameraOf));
+		obs_data_release(p);
+		if (mine)
+			return m;
+	}
+	return nullptr;
+}
+
+bool AudioMixer::cameraSoundOn(obs_source_t *camera) const
+{
+	if (!camera)
+		return false;
+	if (obs_source_t *m = cameraMic(camera))
+		return !obs_source_muted(m);
+	return (obs_source_get_output_flags(camera) & OBS_SOURCE_AUDIO) && !obs_source_muted(camera);
+}
+
+static QStringList nameWords(const QString &text)
+{
+	static const QStringList generic = {"camera", "caméra", "cam", "webcam", "video", "vidéo", "usb", "hd",
+					    "pro", "the", "de", "du", "la", "le", "les", "micro", "microphone",
+					    "mic", "audio", "input", "entrée", "capture", "device", "fhd", "uhd"};
+	QStringList out;
+	for (QString w : text.toLower().split(QRegularExpression("[^\\p{L}\\p{N}]+"), Qt::SkipEmptyParts)) {
+		if (w.size() >= 3 && !generic.contains(w))
+			out << w;
+	}
+	return out;
+}
+
+QString AudioMixer::matchingMic(obs_source_t *camera, QString *name)
+{
+	if (!camera)
+		return {};
+	obs_data_t *d = obs_source_get_settings(camera);
+	QString text = QString::fromUtf8(obs_source_get_name(camera));
+	for (const char *k : {"device_name", "video_device_id", "device"})
+		text += " " + QString::fromUtf8(obs_data_get_string(d, k)).section(':', 0, 0);
+	obs_data_release(d);
+	const QStringList cam = nameWords(text);
+	int best = 0;
+	QString found;
+	for (const SourceDevice &m : catalog::devices(catalog::micCategory())) {
+		int score = 0;
+		for (const QString &w : nameWords(m.name))
+			score += cam.contains(w);
+		if (score > best) {
+			best = score;
+			found = m.value;
+			if (name)
+				*name = m.name;
+		}
+	}
+	return found;
+}
+
+bool AudioMixer::setCameraSound(obs_source_t *camera, bool on, const QString &micDevice, const QString &micName)
+{
+	if (!camera)
+		return false;
+	const bool own = obs_source_get_output_flags(camera) & OBS_SOURCE_AUDIO;
+	if (own)
+		obs_source_set_muted(camera, !on);
+	obs_source_t *mic = cameraMic(camera);
+	if (!mic && on && QString(obs_source_get_id(camera)) == guests::kVideoId) {
+		obs_data_t *cs = obs_source_get_settings(camera);
+		const QString room = QString::fromUtf8(obs_data_get_string(cs, "room"));
+		obs_data_release(cs);
+		const QString name = QString(T("%1 · son")).arg(QString::fromUtf8(obs_source_get_name(camera)));
+		if (!room.isEmpty() && addGuestAudio(name, room))
+			mic = cameraMic(camera);
+	}
+	if (!mic && on) {
+		QString device = micDevice, label = micName;
+		if (device.isEmpty())
+			device = matchingMic(camera, &label);
+		if (!device.isEmpty()) {
+			const QString name = QString(T("%1 · son")).arg(QString::fromUtf8(obs_source_get_name(camera)));
+			if (addMic(name, device) && !m_mics.isEmpty()) {
+				mic = m_mics.last();
+				obs_data_t *p = obs_source_get_private_settings(mic);
+				obs_data_set_string(p, kCameraOf, cameraUuid(camera).toUtf8().constData());
+				obs_data_release(p);
+				// A camera microphone is not a voice microphone: no noise removal by default.
+				setEffect(mic, Denoise, false);
+			}
+		}
+	}
+	if (mic)
+		obs_source_set_muted(mic, !on);
+	emit changed();
+	return mic || own || !on;
 }
 
 bool AudioMixer::addComputerSound()
@@ -280,6 +410,14 @@ void AudioMixer::reassignChannels()
 		obs_set_output_source(kFirstMicChannel + i, m_mics[i]);
 }
 
+static bool isCameraMic(obs_source_t *s)
+{
+	obs_data_t *p = obs_source_get_private_settings(s);
+	const bool yes = *obs_data_get_string(p, "studiospace_camera_of") != 0;
+	obs_data_release(p);
+	return yes;
+}
+
 QVector<AudioMixer::Strip> AudioMixer::strips() const
 {
 	QVector<Strip> out;
@@ -287,6 +425,7 @@ QVector<AudioMixer::Strip> AudioMixer::strips() const
 		out << Strip{m_mics[i], QString::fromUtf8(obs_source_get_name(m_mics[i])),
 			     QString(obs_source_get_id(m_mics[i])) == "studiospace_desk_input" ? T("Console numérique")
 			     : isGuest(m_mics[i])                                                ? T("Invité")
+			     : isCameraMic(m_mics[i])                                            ? T("Son de caméra")
 			     : QString(obs_source_get_id(m_mics[i])).contains("output_capture") ||
 					     QString(obs_source_get_id(m_mics[i])) == "sck_audio_capture"
 				     ? T("Ordinateur")

@@ -1,4 +1,5 @@
 #include "sourcesdialog.h"
+#include "sourceicon.h"
 #include "addsourcedialog.h"
 #include "filtersdialog.h"
 #include "i18n.h"
@@ -48,6 +49,7 @@ SourcesDialog::SourcesDialog(Studio *studio, QWidget *parent) : QDialog(parent),
 	m_filter->setPlaceholderText(T("Chercher une source"));
 	root->addWidget(m_filter);
 	m_list = new QListWidget;
+	m_list->setIconSize(QSize(28, 28));
 	root->addWidget(m_list, 1);
 	auto *row = new QHBoxLayout;
 	auto *add = new QPushButton(T("＋  Ajouter une source"));
@@ -159,7 +161,7 @@ void SourcesDialog::refresh()
 		QString glyph;
 		const QString kind = sourceKind(src, &glyph);
 		const int used = m_studio->scenesUsing(src);
-		auto *it = new QListWidgetItem(QString("%1   %2\n      %3 · %4").arg(glyph, name, kind,
+		auto *it = new QListWidgetItem(srcicon::icon(src, 28), QString("%1\n%2 · %3").arg(name, kind,
 								      used ? QString(T("dans %1 scène(s)")).arg(used) : T("dans aucune scène")));
 		it->setData(Qt::UserRole, name);
 		m_list->addItem(it);

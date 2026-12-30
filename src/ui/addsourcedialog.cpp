@@ -1,4 +1,5 @@
 #include "addsourcedialog.h"
+#include "core/audiomixer.h"
 #include "core/camfinder.h"
 #include "core/platform.h"
 #include "core/usbhints.h"
@@ -339,6 +340,16 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	m_makeScene = new QCheckBox(T("Créer aussi une scène avec cette source"));
 	m_makeScene->setChecked(false);
 	rv->addWidget(m_makeScene);
+	// A camera can bring its sound too (its own microphone, or the sound of
+	// an HDMI cable). Off at first: the studio microphones usually make the
+	// sound, and a second one would echo. One click turns it on, here or
+	// later beside the camera in the scene's sources.
+	m_camSound = new QCheckBox(T("Prendre aussi le son de la caméra"));
+	m_camSound->setChecked(false);
+	m_camSound->setToolTip(T("Le micro de la caméra (ou le son du câble HDMI) arrive dans la console. "
+				 "Vous pourrez l'allumer ou l'éteindre à tout moment à côté de la caméra."));
+	m_camSound->hide();
+	rv->addWidget(m_camSound);
 	auto *groupLabel = lbl(T("Onglet de la scène"), "muted");
 	rv->addWidget(groupLabel);
 	m_group = new QComboBox;
@@ -423,6 +434,7 @@ void AddSourceDialog::selectCategory(int row)
 	m_devSignature.clear();
 	m_devHelp->hide();
 	m_camSettings->hide();
+	m_camSound->setVisible(c.key == "camera" || c.key == "decklink" || c.key == "ndi" || c.key == "ipcam" || c.key == "phone");
 	if (c.kind == SourceCategory::Devices && (c.key == "camera" || c.key == "decklink"))
 		m_devTimer->start();
 	else
@@ -697,6 +709,12 @@ void AddSourceDialog::addToRegie()
 	const QString name = m_name->text().trimmed().isEmpty() ? c.label : m_name->text().trimmed();
 	obs_source_set_name(m_candidate, name.toUtf8().constData());
 	obs_source_dec_active(m_candidate);
+	{
+		// What it was added as (phone camera or guest share one input type): its icon.
+		obs_data_t *p = obs_source_get_private_settings(m_candidate);
+		obs_data_set_string(p, "studiospace_kind", c.key.toUtf8().constData());
+		obs_data_release(p);
+	}
 	if (c.key == "micphone") {
 		// A wireless microphone: only its voice, a strip of the console, no shot.
 		if (GuestHub::instance())
@@ -715,6 +733,8 @@ void AddSourceDialog::addToRegie()
 	else
 		m_studio->addToLibrary(m_candidate);
 	m_added = m_candidate;
+	if (m_camSound->isVisible() && AudioMixer::instance())
+		AudioMixer::instance()->setCameraSound(m_candidate, m_camSound->isChecked());
 	if (c.key == "guest" && GuestHub::instance())
 		GuestHub::instance()->requestAudio(m_candidateValue, name);
 	// The shot's scene now holds the input; drop our reference without removing it.

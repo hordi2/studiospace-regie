@@ -49,6 +49,7 @@ private:
 	QPushButton *m_pick;
 	QComboBox *m_group;
 	class QCheckBox *m_makeScene;
+	class QCheckBox *m_camSound = nullptr;
 	obs_source_t *m_added = nullptr;
 	SourceDisplay *m_preview;
 	QPushButton *m_add;

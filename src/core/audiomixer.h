@@ -36,6 +36,21 @@ public:
 	static bool isGuest(obs_source_t *s);
 	const QVector<obs_source_t *> &mics() const { return m_mics; }
 
+	// Sound of a camera, on or off at will. It is the camera's own sound (HDMI,
+	// capture card, NDI, IP camera) and, for a camera that has its microphone
+	// apart (USB webcam, iPhone by cable), that microphone on a strip named
+	// after the camera. Off = muted: nothing of it goes on air.
+	static AudioMixer *instance() { return s_instance; }
+	obs_source_t *cameraMic(obs_source_t *camera) const; // the camera's microphone strip, or nullptr
+	bool cameraSoundOn(obs_source_t *camera) const;
+	// Turning on with no microphone known looks for the one of the same
+	// device (same name); micDevice forces one. Returns false when the camera
+	// has no sound of its own and no microphone was found.
+	bool setCameraSound(obs_source_t *camera, bool on, const QString &micDevice = QString(),
+			    const QString &micName = QString());
+	// Device id of the microphone that looks like the camera's (same name), or "".
+	static QString matchingMic(obs_source_t *camera, QString *name = nullptr);
+
 	// Every strip of the console: microphones first, then shots with sound.
 	struct Strip {
 		obs_source_t *source;
@@ -101,6 +116,7 @@ private:
 	void reassignChannels();
 	static void onMix(void *param, size_t mixIdx, struct audio_data *data);
 
+	static inline AudioMixer *s_instance = nullptr;
 	Studio *m_studio;
 	QVector<obs_source_t *> m_mics; // owned references
 	std::atomic<float> m_masterDb{-100.0f};

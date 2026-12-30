@@ -1,6 +1,8 @@
 #include "sourcedisplay.h"
 #include "core/platform.h"
+#include <QEvent>
 #include <QSet>
+#include <QWindow>
 #include <QTimer>
 #include <algorithm>
 #include <atomic>
@@ -116,8 +118,10 @@ SourceDisplay::SourceDisplay(QWidget *parent) : QWidget(parent)
 		s_visTimer = new QTimer;
 		s_visTimer->setInterval(250);
 		QObject::connect(s_visTimer, &QTimer::timeout, [] {
-			for (SourceDisplay *d : all())
+			for (SourceDisplay *d : all()) {
 				d->updateEnabled();
+				d->keepInPlace();
+			}
 		});
 		s_visTimer->start();
 	}
@@ -171,7 +175,63 @@ void SourceDisplay::showEvent(QShowEvent *e)
 		createDisplay();
 		syncSize();
 		updateEnabled();
+		watchAncestors();
+		keepInPlace();
 	});
+}
+
+// The picture is a native surface of its own. When a parent moves inside the
+// window (a column that grows when a list fills, a panel that slides in), Qt
+// on macOS does not always move that surface with it: the picture then shows
+// beside its frame. Every move or resize of a parent puts it back in place.
+void SourceDisplay::watchAncestors()
+{
+	for (QWidget *w = parentWidget(); w; w = w->parentWidget()) {
+		w->removeEventFilter(this);
+		w->installEventFilter(this);
+		if (w->isWindow())
+			break;
+	}
+}
+
+bool SourceDisplay::eventFilter(QObject *o, QEvent *e)
+{
+	switch (e->type()) {
+	case QEvent::Move:
+	case QEvent::Resize:
+	case QEvent::LayoutRequest:
+	case QEvent::Show:
+		if (!m_placePending) {
+			m_placePending = true;
+			QTimer::singleShot(0, this, [this] {
+				m_placePending = false;
+				keepInPlace();
+			});
+		}
+		break;
+	case QEvent::ParentChange:
+		QTimer::singleShot(0, this, [this] { watchAncestors(); });
+		break;
+	default:
+		break;
+	}
+	return QWidget::eventFilter(o, e);
+}
+
+void SourceDisplay::keepInPlace()
+{
+	QWindow *own = windowHandle();
+	QWidget *top = window();
+	if (!own || !top || top == this || !isVisible())
+		return;
+	const QPoint at = mapTo(top, QPoint(0, 0));
+	const QRect want(at, size());
+	if (at == m_placedAt && own->geometry() == want)
+		return;
+	m_placedAt = at;
+	// The native surface is placed in the top-level window's coordinates.
+	if (own->geometry() != want)
+		own->setGeometry(want);
 }
 
 void SourceDisplay::hideEvent(QHideEvent *e)

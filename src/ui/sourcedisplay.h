@@ -42,11 +42,14 @@ protected:
 	void showEvent(QShowEvent *e) override;
 	void hideEvent(QHideEvent *e) override;
 	void resizeEvent(QResizeEvent *e) override;
+	bool eventFilter(QObject *o, QEvent *e) override;
 
 private:
 	void createDisplay();
 	void syncSize();
 	void updateEnabled();
+	void watchAncestors();
+	void keepInPlace();
 	static void draw(void *param, uint32_t cx, uint32_t cy);
 
 	obs_display_t *m_display = nullptr;
@@ -54,4 +57,6 @@ private:
 	bool m_program = false;
 	bool m_enabled = true;
 	uint32_t m_baseW = 0, m_baseH = 0;
+	QPoint m_placedAt{-1, -1};
+	bool m_placePending = false;
 };

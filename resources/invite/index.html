@@ -155,10 +155,18 @@
       const video = { width: { ideal: Math.round(h * 16 / 9) }, height: { ideal: h }, frameRate: { ideal: 30 } };
       if (camId) video.deviceId = { exact: camId }; else video.facingMode = facing;
       // A wireless microphone plays nothing back: no echo to cancel, and a steady level for the console.
-      const audio = camera ? false : micro ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
+      // A phone camera sends the sound around it too; the régie turns it on or off
+      // (off at first). It plays nothing back, so no echo to cancel.
+      const audio = camera || micro ? { echoCancellation: false, noiseSuppression: true, autoGainControl: false }
         : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
       if (audio && micId) audio.deviceId = { exact: micId };
-      stream = await navigator.mediaDevices.getUserMedia({ video: micro ? false : video, audio });
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: micro ? false : video, audio });
+      } catch (e) {
+        // Microphone refused on a phone camera: the picture alone still works.
+        if (!camera) throw e;
+        stream = await navigator.mediaDevices.getUserMedia({ video, audio: false });
+      }
       listDevices();
       if (!micro) setupZoom();
       $('me').srcObject = stream;
@@ -283,7 +291,7 @@
     for (const t of pc.getTransceivers()) {
       const kind = t.receiver.track.kind;
       if (kind === 'video') { t.direction = micro ? 'inactive' : 'sendonly'; if (v) await t.sender.replaceTrack(v); }
-      if (kind === 'audio') { t.direction = camera ? 'inactive' : micro ? 'sendonly' : 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
+      if (kind === 'audio') { t.direction = camera ? (a ? 'sendonly' : 'inactive') : micro ? 'sendonly' : 'sendrecv'; if (a) await t.sender.replaceTrack(a); }
     }
     await pc.setLocalDescription(await pc.createAnswer());
     await new Promise((res) => {

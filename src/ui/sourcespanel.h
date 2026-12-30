@@ -34,6 +34,8 @@ public:
 	void moveCurrent(int how); // 0 front, 1 up, 2 down, 3 back
 	void toggleVisible(obs_sceneitem_t *item);
 	void toggleLocked(obs_sceneitem_t *item);
+	// The camera's sound, on or off (cameras only).
+	void toggleSound(obs_source_t *camera);
 	void addExisting(obs_source_t *src);
 
 signals:

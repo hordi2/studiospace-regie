@@ -28,6 +28,7 @@
 #include "scenedialogs.h"
 #include "sceneeditor.h"
 #include "sourcesdialog.h"
+#include "sourceicon.h"
 #include "sourcespanel.h"
 #include "phonemonitor.h"
 #include "scenecanvas.h"
@@ -270,6 +271,9 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	setCentralWidget(root);
 	m_bar->setGridStyle(appsettings::get("regie/grille", 0).toInt());
 	setView(appsettings::get("regie/vue", 2).toInt());
+	// Test: STUDIOSPACE_ICONS=path.png draws every source icon on one sheet.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_ICONS"))
+		srcicon::sheet(qEnvironmentVariable("STUDIOSPACE_ICONS"));
 	// Test: STUDIOSPACE_SOURCES_TEST=1 works the « Sources de la scène » panel and logs it;
 	// =2 also turns the mouse placing on the preview on (captures).
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_SOURCES_TEST"))
@@ -303,6 +307,26 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 			}
 			fprintf(stderr, "SOURCES scenes qui utilisent la 1re : %d\n",
 				m_studio->library().isEmpty() ? 0 : m_studio->scenesUsing(m_studio->library().first()));
+			// Sound of a network camera: off, on, off again.
+			if (AudioMixer *mx = AudioMixer::instance()) {
+				obs_data_t *d = obs_data_create();
+				obs_data_set_bool(d, "is_local_file", false);
+				obs_data_set_string(d, "input", "rtsp://192.0.2.1/test");
+				obs_source_t *cam = obs_source_create("ffmpeg_source", "Caméra IP test", d, nullptr);
+				obs_data_release(d);
+				if (cam) {
+					const bool a = mx->cameraSoundOn(cam);
+					mx->setCameraSound(cam, false);
+					const bool b = mx->cameraSoundOn(cam);
+					mx->setCameraSound(cam, true);
+					const bool c = mx->cameraSoundOn(cam);
+					mx->setCameraSound(cam, false);
+					fprintf(stderr, "SOURCES son camera IP : %s depart, %s, %s, %s ; icone %s\n", a ? "allume" : "eteint",
+						b ? "allume" : "eteint", c ? "allume" : "eteint",
+						mx->cameraSoundOn(cam) ? "allume" : "eteint", qPrintable(srcicon::key(cam)));
+					obs_source_release(cam);
+				}
+			}
 			if (mode == 2)
 				setPlacing(true);
 		});
@@ -1029,16 +1053,16 @@ void RegieWindow::setView(int view)
 QWidget *RegieWindow::buildTransitionColumn()
 {
 	auto *f = panel();
-	f->setFixedWidth(158);
+	f->setFixedWidth(168);
 	f->setStyleSheet(R"(
 QPushButton#transPick { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.10); border-radius: 8px;
   color: white; font-size: 11px; font-weight: 700; padding: 4px 2px; }
 QPushButton#transPick:hover { background: rgba(255,255,255,0.13); }
 QPushButton#transPick:checked { background: #1A5BFF; border-color: #1A5BFF; }
-QSlider#tbarV::groove:vertical { width: 10px; border-radius: 5px; background: rgba(255,255,255,0.10); }
-QSlider#tbarV::sub-page:vertical { border-radius: 5px; background: #FF3D57; }
-QSlider#tbarV::add-page:vertical { border-radius: 5px; background: rgba(255,255,255,0.10); }
-QSlider#tbarV::handle:vertical { height: 22px; margin: 0 -16px; border-radius: 6px; background: white; border: 2px solid #1A5BFF; }
+QSlider#tbarH::groove:horizontal { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.10); }
+QSlider#tbarH::sub-page:horizontal { border-radius: 4px; background: #FF3D57; }
+QSlider#tbarH::add-page:horizontal { border-radius: 4px; background: rgba(255,255,255,0.10); }
+QSlider#tbarH::handle:horizontal { width: 14px; margin: -6px 0; border-radius: 5px; background: white; border: 2px solid #1A5BFF; }
 )");
 	// In a scroll area: on a small screen (laptop) the column never makes the window taller than the screen.
 	auto *outerV = new QVBoxLayout(f);
@@ -1105,19 +1129,19 @@ QSlider#tbarV::handle:vertical { height: 22px; margin: 0 -16px; border-radius: 6
 	});
 	v->addWidget(m_durSlider2);
 
-	// The T-bar, like on a vision mixer: pull it down to take the preview on air at your pace.
+	// The T-bar, like on a vision mixer, lying flat: slide it to the right to
+	// take the preview on air at your pace.
 	v->addSpacing(2);
 	auto *tHead = new QHBoxLayout;
 	tHead->addWidget(label(T("À LA MAIN"), "micro"));
 	tHead->addStretch();
 	v->addLayout(tHead);
-	m_tbar2 = new QSlider(Qt::Vertical);
-	m_tbar2->setObjectName("tbarV");
+	m_tbar2 = new QSlider(Qt::Horizontal);
+	m_tbar2->setObjectName("tbarH");
 	m_tbar2->setRange(0, 1000);
-	m_tbar2->setInvertedAppearance(true); // 0 at the top
-	m_tbar2->setMinimumHeight(48);
-	m_tbar2->setCursor(Qt::SizeVerCursor);
-	m_tbar2->setToolTip(T("Glissez vers le bas pour faire passer l'aperçu à l'antenne à votre rythme."));
+	m_tbar2->setFixedHeight(22);
+	m_tbar2->setCursor(Qt::SizeHorCursor);
+	m_tbar2->setToolTip(T("Glissez vers la droite pour faire passer l'aperçu à l'antenne à votre rythme."));
 	connect(m_tbar2, &QSlider::valueChanged, this, [this](int val) {
 		if (m_tbar) {
 			const QSignalBlocker b(m_tbar);
@@ -1125,33 +1149,40 @@ QSlider#tbarV::handle:vertical { height: 22px; margin: 0 -16px; border-radius: 6
 		}
 		m_studio->setTBar(val / 1000.0);
 	});
-	auto *tRow = new QHBoxLayout;
-	tRow->addStretch();
-	tRow->addWidget(m_tbar2);
-	tRow->addStretch();
-	v->addLayout(tRow, 1);
+	v->addWidget(m_tbar2);
 
+	// Couper, Auto and the 9:16 screen side by side, small.
+	v->addSpacing(4);
 	auto *cut = new QPushButton(T("COUPER"));
 	cut->setObjectName("cutButton");
 	cut->setCursor(Qt::PointingHandCursor);
 	cut->setToolTip(T("L'aperçu passe à l'antenne tout de suite. Raccourci : Espace"));
-	cut->setStyleSheet("padding: 6px 4px; font-size: 14px;");
 	auto *autoB = new QPushButton(T("AUTO"));
 	autoB->setObjectName("autoButton");
 	autoB->setCursor(Qt::PointingHandCursor);
 	autoB->setToolTip(T("L'aperçu passe à l'antenne avec la transition choisie. Raccourci : Entrée"));
-	autoB->setStyleSheet("padding: 6px 4px; font-size: 14px;");
+	for (QPushButton *b : {cut, autoB}) {
+		b->setStyleSheet("padding: 3px 2px; font-size: 10px; min-height: 0px; border-radius: 7px;");
+		b->setFixedHeight(26);
+		b->setMinimumWidth(0);
+	}
 	connect(cut, &QPushButton::clicked, m_studio, &Studio::cut);
 	connect(autoB, &QPushButton::clicked, m_studio, &Studio::autoTransition);
-	v->addWidget(cut);
-	v->addWidget(autoB);
-	m_phoneBtn = new QPushButton(T("Écran 9:16"));
+	m_phoneBtn = new QPushButton(T("9:16"));
 	m_phoneBtn->setObjectName("transPick");
 	m_phoneBtn->setCheckable(true);
 	m_phoneBtn->setCursor(Qt::PointingHandCursor);
-	m_phoneBtn->setToolTip(T("Afficher ou masquer l'écran vertical du téléphone"));
+	m_phoneBtn->setFixedHeight(26);
+	m_phoneBtn->setMinimumWidth(0);
+	m_phoneBtn->setToolTip(T("Écran 9:16 : afficher ou masquer l'écran vertical du téléphone"));
 	connect(m_phoneBtn, &QPushButton::toggled, this, &RegieWindow::setPhoneShown);
-	v->addWidget(m_phoneBtn);
+	auto *btnRow = new QHBoxLayout;
+	btnRow->setSpacing(4);
+	btnRow->addWidget(cut, 4);
+	btnRow->addWidget(autoB, 3);
+	btnRow->addWidget(m_phoneBtn, 3);
+	v->addLayout(btnRow);
+	v->addStretch(1);
 	// Space, Entrée, 1-9 stay the régie's keys after a click in the column.
 	for (QWidget *w : f->findChildren<QWidget *>())
 		if (qobject_cast<QPushButton *>(w) || qobject_cast<QSlider *>(w))

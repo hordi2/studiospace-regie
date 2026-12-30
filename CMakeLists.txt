@@ -57,6 +57,7 @@ set(SOURCES
   src/ui/transitionsdialog.cpp src/ui/transitionsdialog.h
   src/ui/sourcesdialog.cpp src/ui/sourcesdialog.h
   src/ui/sourcespanel.cpp src/ui/sourcespanel.h
+  src/ui/sourceicon.cpp src/ui/sourceicon.h
   src/ui/phonemonitor.cpp src/ui/phonemonitor.h
   src/ui/regiewindow.cpp src/ui/regiewindow.h
   src/ui/addsourcedialog.cpp src/ui/addsourcedialog.h

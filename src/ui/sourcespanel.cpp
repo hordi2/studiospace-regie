@@ -1,12 +1,16 @@
 #include "sourcespanel.h"
 #include "core/elementsource.h"
 #include "core/framesource.h"
+#include "core/audiomixer.h"
+#include "core/sourcecatalog.h"
 #include "core/studio.h"
 #include "elementdialog.h"
 #include "filtersdialog.h"
 #include "i18n.h"
 #include "sceneeditor.h"
+#include "sourceicon.h"
 #include "sourcetunedialog.h"
+#include <QCursor>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -32,9 +36,9 @@ QPushButton#srcTool:disabled { color: rgba(255,255,255,0.25); }
 QPushButton#srcAdd { background: #1A5BFF; border: none; border-radius: 9px; color: white; font-weight: 800;
   min-height: 28px; padding: 0 12px; }
 QPushButton#srcAdd:hover { background: #3A72FF; }
-QPushButton#rowEye, QPushButton#rowLock { background: transparent; border: none; color: white; font-size: 14px;
+QPushButton#rowEye, QPushButton#rowLock, QPushButton#rowSound { background: transparent; border: none; color: white; font-size: 14px;
   min-width: 24px; max-width: 24px; min-height: 24px; }
-QPushButton#rowEye:hover, QPushButton#rowLock:hover { background: rgba(255,255,255,0.10); border-radius: 6px; }
+QPushButton#rowEye:hover, QPushButton#rowLock:hover, QPushButton#rowSound:hover { background: rgba(255,255,255,0.10); border-radius: 6px; }
 QLabel#srcState { border-radius: 8px; padding: 2px 8px; font-size: 10px; font-weight: 800; letter-spacing: 1px; }
 QLabel#srcState[air="true"] { background: #FF3D57; color: white; }
 QLabel#srcState[air="false"] { background: #22C55E; color: #04170B; }
@@ -230,10 +234,11 @@ void SourcesPanel::refresh()
 		auto *h = new QHBoxLayout(row);
 		h->setContentsMargins(8, 2, 4, 2);
 		h->setSpacing(8);
-		auto *g = new QLabel(glyph);
-		g->setFixedWidth(22);
-		g->setAlignment(Qt::AlignCenter);
-		g->setStyleSheet("font-size:16px;");
+		auto *g = new QLabel;
+		g->setPixmap(srcicon::pixmap(child, 28, devicePixelRatioF()));
+		g->setFixedSize(28, 28);
+		g->setToolTip(kind);
+		g->setEnabled(shown); // a hidden source's icon is greyed
 		auto *texts = new QVBoxLayout;
 		texts->setSpacing(0);
 		auto *name = new QLabel(QString::fromUtf8(obs_source_get_name(child)));
@@ -266,6 +271,21 @@ void SourcesPanel::refresh()
 		connect(lock, &QPushButton::clicked, this, [this, it] { toggleLocked(it); });
 		h->addWidget(g);
 		h->addLayout(texts, 1);
+		// A camera: its sound, to turn on or off (off by default).
+		const QString ik = srcicon::key(child);
+		if (AudioMixer *mx = AudioMixer::instance(); mx && (ik == "camera" || ik == "ipcam" || ik == "ndi" || ik == "phone")) {
+			const bool on = mx->cameraSoundOn(child);
+			auto *snd = new QPushButton(on ? QStringLiteral("🔊") : QStringLiteral("🔇"));
+			snd->setObjectName("rowSound");
+			snd->setCursor(Qt::PointingHandCursor);
+			snd->setFocusPolicy(Qt::NoFocus);
+			snd->setToolTip(on ? T("Son de la caméra allumé : cliquez pour l'éteindre")
+					   : T("Son de la caméra éteint : cliquez pour l'allumer"));
+			if (!on)
+				snd->setStyleSheet("color: rgba(255,255,255,0.35);");
+			connect(snd, &QPushButton::clicked, this, [this, child] { toggleSound(child); });
+			h->addWidget(snd);
+		}
 		h->addWidget(eye);
 		h->addWidget(lock);
 		m_list->setItemWidget(li, row);
@@ -364,6 +384,40 @@ void SourcesPanel::toggleLocked(obs_sceneitem_t *item)
 	edited();
 }
 
+void SourcesPanel::toggleSound(obs_source_t *camera)
+{
+	AudioMixer *mx = AudioMixer::instance();
+	if (!mx || !camera)
+		return;
+	const bool on = !mx->cameraSoundOn(camera);
+	// Network cameras (NDI, IP) bring their sound in the stream itself.
+	const bool network = srcicon::key(camera) != "camera"; // phone, NDI, IP: in the stream
+	if (!on || network || mx->cameraMic(camera) || !AudioMixer::matchingMic(camera).isEmpty()) {
+		mx->setCameraSound(camera, on);
+		refresh();
+		return;
+	}
+	// No microphone with the camera's name: say which one is the camera's.
+	QMenu menu(this);
+	auto *head = menu.addAction(T("Quel micro est celui de la caméra ?"));
+	head->setEnabled(false);
+	if (obs_source_get_output_flags(camera) & OBS_SOURCE_AUDIO)
+		menu.addAction(T("Le son qui arrive avec l'image (HDMI, carte de capture)"), this, [this, mx, camera] {
+			mx->setCameraSound(camera, true);
+			refresh();
+		});
+	menu.addSeparator();
+	for (const SourceDevice &d : catalog::devices(catalog::micCategory())) {
+		if (d.value.isEmpty() || d.value == "default")
+			continue;
+		menu.addAction(srcicon::icon("mic"), d.name, this, [this, mx, camera, d] {
+			mx->setCameraSound(camera, true, d.value, d.name);
+			refresh();
+		});
+	}
+	menu.exec(QCursor::pos());
+}
+
 void SourcesPanel::removeCurrent()
 {
 	obs_sceneitem_t *it = current();
@@ -397,36 +451,36 @@ void SourcesPanel::addMenu()
 	if (m_shot < 0)
 		return;
 	QMenu menu(this);
-	QAction *fresh = menu.addAction(T("Nouvelle source…  caméra, téléphone, écran, fenêtre, micro, son, page web, invité…"));
+	QAction *fresh = menu.addAction(srcicon::icon("camera"), T("Nouvelle source…  caméra, téléphone, écran, fenêtre, micro, son, page web, invité…"));
 	QFont bold = fresh->font();
 	bold.setBold(true);
 	fresh->setFont(bold);
 	connect(fresh, &QAction::triggered, this, [this] { emit newSourceWanted(m_shot); });
-	menu.addAction(T("Photo ou vidéo…"), this, [this] {
+	menu.addAction(srcicon::icon("photo"), T("Photo ou vidéo…"), this, [this] {
 		for (obs_source_t *s : SceneEditor::askPhotosOrVideos(this)) {
 			addSource(s);
 			obs_source_release(s);
 		}
 	});
-	menu.addAction(T("Lien (page web, vidéo, flux)…"), this, [this] {
+	menu.addAction(srcicon::icon("web"), T("Lien (page web, vidéo, flux)…"), this, [this] {
 		if (obs_source_t *s = SceneEditor::askLink(this)) {
 			addSource(s);
 			obs_source_release(s);
 		}
 	});
-	menu.addAction(T("Texte…"), this, [this] {
+	menu.addAction(srcicon::icon("text"), T("Texte…"), this, [this] {
 		if (obs_source_t *s = SceneEditor::askText(this)) {
 			addSource(s);
 			obs_source_release(s);
 		}
 	});
-	menu.addAction(T("Couleur…"), this, [this] {
+	menu.addAction(srcicon::icon("color"), T("Couleur…"), this, [this] {
 		if (obs_source_t *s = SceneEditor::askColor(this)) {
 			addSource(s);
 			obs_source_release(s);
 		}
 	});
-	QMenu *el = menu.addMenu(T("Élément animé (horloge, compte à rebours, QR, texte défilant…)"));
+	QMenu *el = menu.addMenu(srcicon::icon("element"), T("Élément animé (horloge, compte à rebours, QR, texte défilant…)"));
 	for (const element::Kind &k : element::kinds())
 		el->addAction(k.glyph + "  " + k.label, this, [this, k] {
 			if (obs_source_t *s = ElementDialog::create(k.id, this)) {
@@ -434,10 +488,10 @@ void SourcesPanel::addMenu()
 				obs_source_release(s);
 			}
 		});
-	QMenu *sc = menu.addMenu(T("Une autre scène dans celle-ci"));
+	QMenu *sc = menu.addMenu(srcicon::icon("scene"), T("Une autre scène dans celle-ci"));
 	const QVector<int> nest = m_studio->nestableScenes(m_shot);
 	for (int i : nest)
-		sc->addAction("▦  " + m_studio->shots()[i].name, this, [this, i] {
+		sc->addAction(srcicon::icon("scene"), m_studio->shots()[i].name, this, [this, i] {
 			m_studio->makeFree(m_shot);
 			obs_sceneitem_t *it = m_studio->addSceneToScene(m_shot, i);
 			edited();
@@ -458,12 +512,12 @@ void SourcesPanel::addMenu()
 		QString glyph;
 		const QString kind = sourceKind(src, &glyph);
 		const int used = m_studio->scenesUsing(src);
-		QString text = QString("%1  %2   ·  %3").arg(glyph, QString::fromUtf8(obs_source_get_name(src)), kind);
+		QString text = QString("%1   ·  %2").arg(QString::fromUtf8(obs_source_get_name(src)), kind);
 		if (inScene.contains(src))
 			text += T("  · déjà ici");
 		else if (used)
 			text += QString(T("  · dans %1 scène(s)")).arg(used);
-		ex->addAction(text, this, [this, src] {
+		ex->addAction(srcicon::icon(src), text, this, [this, src] {
 			if (m_studio->library().contains(src))
 				addSource(src);
 		});
