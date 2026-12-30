@@ -7,6 +7,7 @@
 #include "i18n.h"
 #include "sceneeditor.h"
 #include "sourcetunedialog.h"
+#include "cameraformatdialog.h"
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -519,6 +520,11 @@ void SourcesPanel::itemMenu(obs_sceneitem_t *it, const QPoint &global)
 					SceneEditor::setText(src, t);
 					edited();
 				}
+			});
+		if (CameraFormatDialog::offers(src))
+			menu.addAction(T("Qualité de l'image : résolution, images par seconde…"), this, [this, src] {
+				CameraFormatDialog dlg(src, window());
+				dlg.exec();
 			});
 		if (obs_source_get_output_flags(src) & OBS_SOURCE_VIDEO)
 			menu.addAction(T("Réglages de l'image (couleur, netteté…)…"), this, [this, src] {

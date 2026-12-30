@@ -67,6 +67,7 @@ namespace edit { int runEditTests(); }
 #include <QScreen>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include "core/camformat.h"
 
 // --elements-captures: the new elements, scene in a scene, filters, sound and fonts.
 static void pumpMs(int ms)
@@ -606,6 +607,9 @@ int main(int argc, char **argv)
 		studio->addTestShots(cli.value(sources).toInt(), cli.value(media));
 	else
 		studio->load(projectPath);
+	// Cameras saved before the format choice: 1080p when they have it, not
+	// the device's own default (often 640×480, or blurry on an iPhone).
+	camformat::upgradeOldCameras();
 	// Screen sources saved before: leave the régie out of the capture too (macOS).
 	obs_enum_sources(
 		[](void *, obs_source_t *src) {

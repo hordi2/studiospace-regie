@@ -346,6 +346,10 @@ QVector<GuestHub::Info> GuestHub::guests() const
 			i.width = gs.peer->videoWidth();
 			i.height = gs.peer->videoHeight();
 		}
+		i.capWidth = gs.capWidth;
+		i.capHeight = gs.capHeight;
+		i.capFps = gs.capFps;
+		i.fps = gs.fps;
 		out << i;
 	}
 	std::sort(out.begin(), out.end(), [](const Info &a, const Info &b) { return a.name < b.name; });
@@ -513,6 +517,38 @@ void GuestHub::handle(const QString &room, const QJsonObject &msg)
 		}
 		if (peer)
 			peer->setAnswer(msg.value("sdp").toString().toStdString());
+		// The phone camera films in the format chosen in the régie.
+		int h = 0;
+		double fps = 0;
+		QString sid;
+		{
+			std::lock_guard<std::mutex> g(m_lock);
+			const Guest gs = m_guests.value(room);
+			if (gs.video && gs.wantHeight <= 0) {
+				// After a restart the choice is in the source's settings.
+				obs_data_t *st = obs_source_get_settings(gs.video);
+				m_guests[room].wantHeight = int(obs_data_get_int(st, "want_height"));
+				m_guests[room].wantFps = obs_data_get_double(st, "want_fps");
+				obs_data_release(st);
+			}
+			h = m_guests.value(room).wantHeight;
+			fps = m_guests.value(room).wantFps;
+			sid = gs.sid;
+		}
+		if (peer && h > 0)
+			post(room, QJsonObject{{"type", "format"}, {"h", h}, {"fps", fps}, {"sid", sid}});
+	} else if (type == "caps") {
+		{
+			std::lock_guard<std::mutex> g(m_lock);
+			auto it = m_guests.find(room);
+			if (it == m_guests.end() || it->sid != msg.value("sid").toString())
+				return;
+			it->capWidth = msg.value("maxW").toInt();
+			it->capHeight = msg.value("maxH").toInt();
+			it->capFps = msg.value("maxFps").toDouble();
+			it->fps = msg.value("fps").toDouble();
+		}
+		QMetaObject::invokeMethod(this, &GuestHub::changed, Qt::QueuedConnection);
 	} else if (type == "bye") {
 		bool same = false;
 		{
@@ -642,6 +678,24 @@ void GuestHub::call(const QString &room)
 	}
 	peer->start();
 	emit changed();
+}
+
+void GuestHub::requestFormat(const QString &room, int height, double fps)
+{
+	QString sid;
+	bool connected = false;
+	{
+		std::lock_guard<std::mutex> g(m_lock);
+		auto it = m_guests.find(room);
+		if (it == m_guests.end())
+			return;
+		it->wantHeight = height;
+		it->wantFps = fps;
+		sid = it->sid;
+		connected = it->state == Connected || it->state == Calling;
+	}
+	if (connected && !sid.isEmpty())
+		post(room, QJsonObject{{"type", "format"}, {"h", height}, {"fps", fps}, {"sid", sid}});
 }
 
 void GuestHub::post(const QString &room, const QJsonObject &msg)

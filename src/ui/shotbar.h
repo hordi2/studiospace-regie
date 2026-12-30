@@ -26,6 +26,7 @@ signals:
 	void frameRequested(int index);
 	void viewRequested(int index);
 	void tuneRequested(int index);
+	void formatRequested(int index);
 	void filtersRequested(int index, bool scene);
 	void sceneEditRequested(int index);
 	void sceneDuplicateRequested(int index);
@@ -38,6 +39,7 @@ private:
 	int m_index;
 	bool m_compact = false;
 	bool m_single;
+	bool m_camera = false; // its source is a camera: "Qualité de l'image"
 	SourceDisplay *m_display;
 	QLabel *m_badge = nullptr;
 	QLabel *m_camBadge = nullptr;

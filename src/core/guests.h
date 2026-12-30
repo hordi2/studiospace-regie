@@ -48,6 +48,10 @@ public:
 		int width = 0, height = 0;
 		bool hasAudio = false;
 		bool camera = false; // phone used as a camera (rear lens, no return sound)
+		// What the phone page says about its camera (0 = not told yet).
+		int capWidth = 0, capHeight = 0; // biggest size the camera can film
+		double capFps = 0;               // highest frames per second
+		double fps = 0;                  // frames per second it films now
 	};
 
 	explicit GuestHub(QObject *parent = nullptr);
@@ -76,6 +80,9 @@ public:
 	bool useLocalRelay(int port = 8787);
 
 	void hangUp(const QString &room);
+	// Phone camera: asks the page for this format (height 720 / 1080 / 2160,
+	// frames per second). Kept and sent again each time the phone connects.
+	void requestFormat(const QString &room, int height, double fps);
 	// Tells whether a guest's picture is on air (set by the régie: the
 	// guest is in the programme shot). Without it, nobody is shown on air.
 	void setOnAirTest(std::function<bool(obs_source_t *)> test) { m_onAirTest = std::move(test); }
@@ -108,6 +115,10 @@ private:
 		QString sid;           // page load of the guest this call is for
 		int generation = 0;
 		bool onAir = false; // last "à l'antenne" sent to the guest's page
+		int wantHeight = 0;  // format asked by the régie (phone camera)
+		double wantFps = 0;
+		int capWidth = 0, capHeight = 0;
+		double capFps = 0, fps = 0;
 	};
 	void poll();
 	void handle(const QString &room, const QJsonObject &msg);

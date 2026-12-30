@@ -1,4 +1,5 @@
 #include "addsourcedialog.h"
+#include "core/camformat.h"
 #include "core/camfinder.h"
 #include "core/platform.h"
 #include "core/usbhints.h"
@@ -676,6 +677,9 @@ void AddSourceDialog::selectDevice(const QString &value, const QString &label)
 	obs_data_release(settings);
 	if (!m_candidate)
 		return;
+	// Cameras: 1080p when they have it, never the device's low default.
+	if (c.key == "camera" || c.key == "phone")
+		camformat::applyBest(m_candidate);
 	// Activate the candidate so it plays (cameras and media start when active).
 	obs_source_inc_active(m_candidate);
 	m_candidateValue = value;

@@ -1,4 +1,6 @@
 #include "regiewindow.h"
+#include "cameraformatdialog.h"
+#include "core/camformat.h"
 #include "core/camlook.h"
 #include "core/facetrack.h"
 #include "core/subjecttrack.h"
@@ -270,6 +272,33 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	setCentralWidget(root);
 	m_bar->setGridStyle(appsettings::get("regie/grille", 0).toInt());
 	setView(appsettings::get("regie/vue", 2).toInt());
+	// Test: STUDIOSPACE_FORMATS_TEST=1 (with --demo) names the first two
+	// cameras "iPhone" and "Webcam 4K", logs their modes, applies the
+	// régie's choice and opens « Qualité de l'image » of one (captures).
+	// STUDIOSPACE_FORMATS_OPEN=webcam opens the webcam's instead.
+	if (qEnvironmentVariableIntValue("STUDIOSPACE_FORMATS_TEST") == 1)
+		QTimer::singleShot(2000, this, [this] {
+			const char *names[] = {"iPhone (Caméra de continuité)", "Webcam 4K USB-C"};
+			for (int i = 0; i < 2 && i < m_studio->shots().size(); ++i) {
+				obs_source_t *src = m_studio->shots()[i].input;
+				if (!src)
+					continue;
+				obs_source_set_name(src, names[i]);
+				const auto list = camformat::modes(src);
+				fprintf(stderr, "FORMATS %s :\n%s\n", names[i], qPrintable(camformat::describe(list)));
+				camformat::applyBest(src);
+				const auto c = camformat::chosen(src);
+				fprintf(stderr, "FORMATS %s choix regie : %dx%d %s i/s\n", names[i], c.width, c.height,
+					qPrintable(camformat::fpsLabel(c.fps)));
+				fprintf(stderr, "FORMATS note : %s\n", qPrintable(camformat::note(src, list)));
+			}
+			const int which = qgetenv("STUDIOSPACE_FORMATS_OPEN") == "webcam" ? 1 : 0;
+			if (which < m_studio->shots().size() && m_studio->shots()[which].input) {
+				auto *dlg = new CameraFormatDialog(m_studio->shots()[which].input, this);
+				dlg->setAttribute(Qt::WA_DeleteOnClose);
+				dlg->show();
+			}
+		});
 	// Test: STUDIOSPACE_SOURCES_TEST=1 works the « Sources de la scène » panel and logs it;
 	// =2 also turns the mouse placing on the preview on (captures).
 	if (qEnvironmentVariableIsSet("STUDIOSPACE_SOURCES_TEST"))
