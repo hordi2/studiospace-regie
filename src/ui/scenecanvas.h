@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QVector>
 #include <QWidget>
+#include <atomic>
 
 class Studio;
 
@@ -93,12 +94,19 @@ private:
 	void nudge(double dx, double dy);
 
 	static void renderCallback(void *param, uint32_t cx, uint32_t cy);
+	void pickScene(); // UI thread: the scene the graphics thread draws
 	void grab(); // render thread
+	void grabScene(obs_source_t *scene);
 
 	Studio *m_studio;
 	int m_shot = -1;
 	obs_sceneitem_t *m_selected = nullptr; // one reference
 	uint32_t m_W, m_H;
+
+	// Scene drawn by the graphics thread, a weak reference taken in the UI
+	// thread (the list of scenes itself is never read from the graphics thread).
+	QMutex m_sceneLock;
+	obs_weak_source_t *m_scene = nullptr;
 
 	// Picture read back from libobs.
 	QMutex m_imgLock;
@@ -108,7 +116,7 @@ private:
 	gs_stagesurf_t *m_stage = nullptr;
 	uint32_t m_stageW = 0, m_stageH = 0;
 	bool m_staged = false;
-	uint32_t m_grabW = 960, m_grabH = 540;
+	std::atomic<uint32_t> m_grabW{960}, m_grabH{540};
 	QTimer m_repaint;
 
 	// Current drag.

@@ -1,6 +1,8 @@
 #pragma once
 #include <obs.h>
 #include <QWidget>
+#include <atomic>
+#include <mutex>
 
 // Native surface where libobs draws either the program (main output) or one
 // source (preview, multiview tiles). Fits the image with letterboxing.
@@ -53,10 +55,12 @@ private:
 	static void draw(void *param, uint32_t cx, uint32_t cy);
 
 	obs_display_t *m_display = nullptr;
+	// Read by the libobs graphics thread in draw(): changed under m_srcLock.
+	std::mutex m_srcLock;
 	obs_weak_source_t *m_source = nullptr;
-	bool m_program = false;
+	std::atomic<bool> m_program{false};
 	bool m_enabled = true;
-	uint32_t m_baseW = 0, m_baseH = 0;
+	std::atomic<uint32_t> m_baseW{0}, m_baseH{0};
 	QPoint m_placedAt{-1, -1};
 	bool m_placePending = false;
 };

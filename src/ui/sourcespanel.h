@@ -46,6 +46,7 @@ signals:
 
 public slots:
 	void refresh();
+	void refreshSoon(); // once, at the next turn of the event loop
 	void addSource(obs_source_t *src); // to the scene shown (new or already made)
 
 private:
@@ -60,6 +61,7 @@ private:
 	Studio *m_studio;
 	int m_shot = -1;
 	bool m_sync = false;
+	bool m_refreshPending = false;
 	QLabel *m_title, *m_state, *m_empty;
 	QListWidget *m_list;
 	QPushButton *m_add, *m_remove, *m_up, *m_down, *m_place, *m_more;

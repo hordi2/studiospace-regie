@@ -106,6 +106,11 @@
 #include <QStorageInfo>
 #include <QTime>
 #include <QTimer>
+#include <QCursor>
+#include <QListWidget>
+#include <QWheelEvent>
+#include <QMouseEvent>
+#include <QElapsedTimer>
 #include <memory>
 #include <QVBoxLayout>
 
@@ -302,6 +307,121 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 				dlg->setAttribute(Qt::WA_DeleteOnClose);
 				dlg->show();
 			}
+		});
+	// Test: STUDIOSPACE_STRESS=n plays a user for n seconds with real mouse events:
+	// clicks on the rows of « Sources de la scène » (eye, lock, sound), drags on the
+	// preview picture (move, size, turn), wheel, undo, another scene, cuts.
+	if (qEnvironmentVariableIsSet("STUDIOSPACE_STRESS"))
+		QTimer::singleShot(3000, this, [this] {
+			setView(2);
+			for (obs_source_t *src : m_studio->library())
+				if (!m_studio->shotShows(m_studio->preview(), src) && m_sourcesPanel->rows().size() < 4)
+					m_sourcesPanel->addExisting(src);
+			auto *t = new QTimer(this);
+			auto *clock = new QElapsedTimer;
+			clock->start();
+			const qint64 stop = qint64(qEnvironmentVariableIntValue("STUDIOSPACE_STRESS")) * 1000;
+			static quint32 seed = 12345;
+			auto rnd = [](int n) { seed = seed * 1103515245u + 12345u; return int((seed >> 8) % quint32(std::max(1, n))); };
+			connect(t, &QTimer::timeout, this, [this, t, clock, stop, rnd] {
+				static int step = 0;
+				++step;
+				if (clock->elapsed() > stop) {
+					fprintf(stderr, "STRESS fini : %d actions, %lld s\n", step, clock->elapsed() / 1000);
+					t->stop();
+					QCoreApplication::exit(0);
+					return;
+				}
+				const auto send = [](QWidget *w, QEvent::Type type, QPointF at, Qt::MouseButton b, Qt::MouseButtons bs,
+						     Qt::KeyboardModifiers mods = Qt::NoModifier) {
+					if (!w)
+						return;
+					QMouseEvent e(type, at, w->mapToGlobal(at), b, bs, mods);
+					QApplication::sendEvent(w, &e);
+				};
+				const auto click = [send](QWidget *w) {
+					if (!w || !w->isVisible())
+						return;
+					const QPointF c(w->width() / 2.0, w->height() / 2.0);
+					send(w, QEvent::MouseButtonPress, c, Qt::LeftButton, Qt::LeftButton);
+					send(w, QEvent::MouseButtonRelease, c, Qt::LeftButton, Qt::NoButton);
+				};
+				const int what = rnd(100);
+				if (step % 50 == 0)
+					fprintf(stderr, "STRESS %d actions, %lld s, sources : %s\n", step, clock->elapsed() / 1000,
+						qPrintable(m_sourcesPanel->rows().join(" | ")));
+				if (what < 30) {
+					// A button of a row (eye, lock, sound), clicked for real.
+					QList<QPushButton *> rows;
+					for (QPushButton *b : m_sourcesPanel->findChildren<QPushButton *>())
+						if (b->objectName().startsWith("row") && b->isVisible())
+							rows << b;
+					if (!rows.isEmpty())
+						click(rows[rnd(int(rows.size()))]);
+				} else if (what < 60) {
+					if (!m_previewCanvas) {
+						setPlacing(true);
+						return;
+					}
+					// A drag on the preview picture: from a random place, a few moves.
+					QWidget *c = m_previewCanvas;
+					QPointF p(rnd(c->width()), rnd(c->height()));
+					const Qt::KeyboardModifiers mods = rnd(4) == 0 ? Qt::ShiftModifier : rnd(4) == 0 ? Qt::AltModifier : Qt::NoModifier;
+					send(c, QEvent::MouseButtonPress, p, Qt::LeftButton, Qt::LeftButton, mods);
+					for (int k = 0; k < 6; ++k) {
+						p += QPointF(rnd(41) - 20, rnd(41) - 20);
+						send(c, QEvent::MouseMove, p, Qt::NoButton, Qt::LeftButton, mods);
+					}
+					send(c, QEvent::MouseButtonRelease, p, Qt::LeftButton, Qt::NoButton, mods);
+				} else if (what < 66 && m_previewCanvas) {
+					QWheelEvent w(QPointF(m_previewCanvas->width() / 2.0, m_previewCanvas->height() / 2.0), QCursor::pos(),
+						      QPoint(), QPoint(0, rnd(2) ? 120 : -120), Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+					QApplication::sendEvent(m_previewCanvas, &w);
+				} else if (what < 72 && m_previewCanvas) {
+					QKeyEvent k(QEvent::KeyPress, Qt::Key_Z, rnd(3) == 0 ? (Qt::ControlModifier | Qt::ShiftModifier) : Qt::ControlModifier);
+					QApplication::sendEvent(m_previewCanvas, &k);
+				} else if (what < 80) {
+					// ▲ ▼ and a row chosen in the list.
+					QListWidget *list = m_sourcesPanel->findChild<QListWidget *>();
+					if (list && list->count())
+						list->setCurrentRow(rnd(list->count()));
+					m_sourcesPanel->moveCurrent(rnd(4));
+				} else if (what < 84) {
+					const int k = rnd(6);
+					if (k == 0 && m_previewCanvas) {
+						QKeyEvent del(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+						QApplication::sendEvent(m_previewCanvas, &del);
+					} else if (k == 1) {
+						for (QPushButton *b : m_sourcesPanel->findChildren<QPushButton *>())
+							if (b->text() == QStringLiteral("－") && b->isEnabled())
+								click(b);
+					} else if (k <= 3 && !m_studio->library().isEmpty()) {
+						m_sourcesPanel->addExisting(m_studio->library()[rnd(int(m_studio->library().size()))]);
+					} else if (k == 4) {
+						const QVector<int> nest = m_studio->nestableScenes(m_studio->preview());
+						if (!nest.isEmpty())
+							m_studio->addSceneToScene(m_studio->preview(), nest[rnd(int(nest.size()))]);
+					} else if (m_studio->shots().size() < 14) {
+						m_studio->duplicateScene(m_studio->preview());
+					}
+				} else if (what < 88) {
+					m_studio->setPreview(rnd(int(m_studio->shots().size())));
+				} else if (what < 92) {
+					m_studio->cut();
+				} else if (what < 96) {
+					setPlacing(!m_previewCanvas);
+				} else {
+					// Double click: fills the picture, again = back.
+					if (m_previewCanvas) {
+						const QPointF p(rnd(m_previewCanvas->width()), rnd(m_previewCanvas->height()));
+						send(m_previewCanvas, QEvent::MouseButtonPress, p, Qt::LeftButton, Qt::LeftButton);
+						send(m_previewCanvas, QEvent::MouseButtonRelease, p, Qt::LeftButton, Qt::NoButton);
+						send(m_previewCanvas, QEvent::MouseButtonDblClick, p, Qt::LeftButton, Qt::LeftButton);
+						send(m_previewCanvas, QEvent::MouseButtonRelease, p, Qt::LeftButton, Qt::NoButton);
+					}
+				}
+			});
+			t->start(qEnvironmentVariableIntValue("STUDIOSPACE_STRESS_MS") > 0 ? qEnvironmentVariableIntValue("STUDIOSPACE_STRESS_MS") : 40);
 		});
 	// Test: STUDIOSPACE_SOURCES_TEST=1 works the « Sources de la scène » panel and logs it;
 	// =2 also turns the mouse placing on the preview on (captures).
@@ -1293,7 +1413,7 @@ void RegieWindow::setPlacing(bool on)
 			m_previewCanvas = new SceneCanvas(m_studio);
 			m_previewStack->addWidget(m_previewCanvas);
 			connect(m_previewCanvas, &SceneCanvas::selectionChanged, m_sourcesPanel, &SourcesPanel::selectItem);
-			connect(m_previewCanvas, &SceneCanvas::edited, m_sourcesPanel, &SourcesPanel::refresh);
+			connect(m_previewCanvas, &SceneCanvas::edited, m_sourcesPanel, &SourcesPanel::refreshSoon);
 			connect(m_previewCanvas, &SceneCanvas::deleteWanted, this, [this] {
 				obs_sceneitem_t *it = m_previewCanvas->selected();
 				if (!it)

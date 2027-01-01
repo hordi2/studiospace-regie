@@ -22,6 +22,7 @@
 #include <QLineEdit>
 #include <QStyle>
 #include <QVBoxLayout>
+#include <memory>
 
 ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent), m_index(index)
 {
@@ -57,11 +58,14 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 				      in.contains("mode=listener");
 		obs_data_release(d);
 		if (receiver) {
-			obs_source_t *src = s.input;
+			// Weak: the source can go away before the tile is rebuilt.
+			std::shared_ptr<obs_weak_source_t> weak(obs_source_get_weak_source(s.input), obs_weak_source_release);
 			const QString base = s.subtitle;
 			auto *timer = new QTimer(this);
-			const auto update = [sub, src, base] {
-				const uint32_t w = obs_source_get_width(src), h = obs_source_get_height(src);
+			const auto update = [sub, weak, base] {
+				obs_source_t *src = obs_weak_source_get_source(weak.get());
+				const uint32_t w = src ? obs_source_get_width(src) : 0, h = src ? obs_source_get_height(src) : 0;
+				obs_source_release(src);
 				if (w && h) {
 					sub->setText(QString("<span style='color:#22C55E'>●</span> %1 · %2×%3").arg(base).arg(w).arg(h));
 					sub->setToolTip(T("L'image arrive."));
@@ -78,15 +82,23 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 	row->addLayout(texts, 1);
 	// A driven camera (Blackmagic, Canon, Sony): REC on its card, card time left, battery.
 	if (m_single) {
-		obs_source_t *src = s.input;
+		std::shared_ptr<obs_weak_source_t> weak(obs_source_get_weak_source(s.input), obs_weak_source_release);
 		m_camBadge = new QLabel;
 		m_camBadge->setObjectName("camBadge");
 		m_camBadge->hide();
 		row->addWidget(m_camBadge, 0, Qt::AlignTop);
 		auto *timer = new QTimer(this);
-		connect(timer, &QTimer::timeout, this, [this, src] { refreshCamera(src); });
+		const auto check = [this, weak] {
+			obs_source_t *src = obs_weak_source_get_source(weak.get());
+			if (src)
+				refreshCamera(src);
+			else
+				m_camBadge->hide();
+			obs_source_release(src);
+		};
+		connect(timer, &QTimer::timeout, this, check);
 		timer->start(1000);
-		refreshCamera(src);
+		check();
 	}
 	m_badge = new QLabel;
 	m_badge->hide();

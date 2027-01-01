@@ -54,12 +54,28 @@ SceneCanvas::SceneCanvas(Studio *studio, QWidget *parent) : QWidget(parent), m_s
 	connect(studio, &Studio::shotsChanged, this, [this] {
 		if (m_shot >= m_studio->shots().size())
 			setShot(-1);
+		else
+			pickScene();
 	});
+}
+
+void SceneCanvas::pickScene()
+{
+	obs_source_t *src = m_studio->shotSource(m_shot);
+	obs_weak_source_t *fresh = src ? obs_source_get_weak_source(src) : nullptr;
+	obs_weak_source_t *old = nullptr;
+	{
+		QMutexLocker l(&m_sceneLock);
+		old = m_scene;
+		m_scene = fresh;
+	}
+	obs_weak_source_release(old);
 }
 
 SceneCanvas::~SceneCanvas()
 {
 	obs_remove_main_render_callback(&SceneCanvas::renderCallback, this);
+	obs_weak_source_release(m_scene);
 	obs_enter_graphics();
 	gs_texrender_destroy(m_texrender);
 	gs_stagesurface_destroy(m_stage);
@@ -72,6 +88,7 @@ void SceneCanvas::setShot(int shot)
 {
 	select(nullptr);
 	m_shot = shot;
+	pickScene();
 	m_undo.clear();
 	m_redo.clear();
 	{
@@ -104,9 +121,20 @@ void SceneCanvas::renderCallback(void *param, uint32_t, uint32_t)
 
 void SceneCanvas::grab()
 {
-	obs_source_t *scene = m_studio->shotSource(m_shot);
+	// Graphics thread: never reads the list of scenes, which the UI changes.
+	obs_source_t *scene = nullptr;
+	{
+		QMutexLocker l(&m_sceneLock);
+		scene = obs_weak_source_get_source(m_scene);
+	}
 	if (!scene)
 		return;
+	grabScene(scene);
+	obs_source_release(scene);
+}
+
+void SceneCanvas::grabScene(obs_source_t *scene)
+{
 	// Read back last frame's copy first: the GPU had a whole frame to make it.
 	if (m_staged && m_stage) {
 		uint8_t *data = nullptr;

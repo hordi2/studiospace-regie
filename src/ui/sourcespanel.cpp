@@ -22,6 +22,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
 
 namespace {
 const char *kStyle = R"(
@@ -145,14 +146,16 @@ SourcesPanel::SourcesPanel(Studio *studio, QWidget *parent) : QFrame(parent), m_
 	for (QPushButton *b : findChildren<QPushButton *>())
 		b->setFocusPolicy(Qt::NoFocus);
 
+	// The list is rebuilt once after a burst of changes (one edit sends
+	// several signals), never in the middle of another action of the panel.
 	connect(studio, &Studio::previewChanged, this, [this](int i) { setShot(i); });
-	connect(studio, &Studio::programChanged, this, &SourcesPanel::refresh);
+	connect(studio, &Studio::programChanged, this, &SourcesPanel::refreshSoon);
 	connect(studio, &Studio::shotsChanged, this, [this] { setShot(m_studio->preview()); });
 	connect(studio, &Studio::sceneChanged, this, [this](int s) {
 		if (s == m_shot)
-			refresh();
+			refreshSoon();
 	});
-	connect(studio, &Studio::layoutChanged, this, &SourcesPanel::refresh);
+	connect(studio, &Studio::layoutChanged, this, &SourcesPanel::refreshSoon);
 	setShot(studio->preview());
 }
 
@@ -194,6 +197,17 @@ void SourcesPanel::setPlacing(bool on)
 	m_sync = true;
 	m_place->setChecked(on);
 	m_sync = false;
+}
+
+void SourcesPanel::refreshSoon()
+{
+	if (m_refreshPending)
+		return;
+	m_refreshPending = true;
+	QTimer::singleShot(0, this, [this] {
+		m_refreshPending = false;
+		refresh();
+	});
 }
 
 void SourcesPanel::refresh()
@@ -268,8 +282,10 @@ void SourcesPanel::refresh()
 			lock->setStyleSheet("color: rgba(255,255,255,0.35);");
 		eye->setFocusPolicy(Qt::NoFocus);
 		lock->setFocusPolicy(Qt::NoFocus);
-		connect(eye, &QPushButton::clicked, this, [this, it] { toggleVisible(it); });
-		connect(lock, &QPushButton::clicked, this, [this, it] { toggleLocked(it); });
+		// Queued: the action rebuilds the list, which deletes this very button;
+		// it must not be deleted while it is still handling its own click.
+		connect(eye, &QPushButton::clicked, this, [this, it] { toggleVisible(it); }, Qt::QueuedConnection);
+		connect(lock, &QPushButton::clicked, this, [this, it] { toggleLocked(it); }, Qt::QueuedConnection);
 		h->addWidget(g);
 		h->addLayout(texts, 1);
 		// A camera: its sound, to turn on or off (off by default).
@@ -284,7 +300,17 @@ void SourcesPanel::refresh()
 					   : T("Son de la caméra éteint : cliquez pour l'allumer"));
 			if (!on)
 				snd->setStyleSheet("color: rgba(255,255,255,0.35);");
-			connect(snd, &QPushButton::clicked, this, [this, child] { toggleSound(child); });
+			// The camera is kept by a weak reference until the click is handled.
+			std::shared_ptr<obs_weak_source_t> weak(obs_source_get_weak_source(child), obs_weak_source_release);
+			connect(
+				snd, &QPushButton::clicked, this,
+				[this, weak] {
+					obs_source_t *cam = obs_weak_source_get_source(weak.get());
+					if (cam)
+						toggleSound(cam);
+					obs_source_release(cam);
+				},
+				Qt::QueuedConnection);
 			h->addWidget(snd);
 		}
 		h->addWidget(eye);

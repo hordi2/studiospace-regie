@@ -159,11 +159,18 @@ void SourceDisplay::showProgram()
 
 void SourceDisplay::setSource(obs_source_t *s)
 {
-	obs_weak_source_t *old = m_source;
-	m_source = s ? obs_source_get_weak_source(s) : nullptr;
+	// The graphics thread may be reading m_source right now (draw): swap it
+	// under the lock, so it never takes a reference on a released pointer.
+	obs_weak_source_t *fresh = s ? obs_source_get_weak_source(s) : nullptr;
+	obs_weak_source_t *old = nullptr;
+	{
+		std::lock_guard<std::mutex> g(m_srcLock);
+		old = m_source;
+		m_source = fresh;
+		if (s)
+			m_program = false;
+	}
 	obs_weak_source_release(old);
-	if (s)
-		m_program = false;
 }
 
 void SourceDisplay::showEvent(QShowEvent *e)
@@ -291,11 +298,15 @@ void SourceDisplay::draw(void *param, uint32_t cx, uint32_t cy)
 	if (self->m_program) {
 		bw = bh = 0;
 	} else {
-		src = obs_weak_source_get_source(self->m_source);
+		{
+			std::lock_guard<std::mutex> g(self->m_srcLock);
+			src = obs_weak_source_get_source(self->m_source);
+		}
 		if (!src)
 			return;
-		bw = self->m_baseW ? self->m_baseW : obs_source_get_width(src);
-		bh = self->m_baseH ? self->m_baseH : obs_source_get_height(src);
+		const uint32_t fw = self->m_baseW, fh = self->m_baseH;
+		bw = fw ? fw : obs_source_get_width(src);
+		bh = fh ? fh : obs_source_get_height(src);
 		if (!bw || !bh) {
 			obs_source_release(src);
 			return;
