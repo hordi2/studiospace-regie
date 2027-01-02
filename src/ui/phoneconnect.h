@@ -19,6 +19,14 @@ inline void connectPhone(QWidget *parent, obs_source_t *src)
 					 .arg(phonecam::name(src)));
 }
 
+// Lets the phone go, with its microphone when src is its camera.
+inline void releasePhone(obs_source_t *src)
+{
+	phonecam::park(src);
+	if (QByteArray(obs_source_get_unversioned_id(src)).contains("avcapture"))
+		phonecam::forEachPhoneMic([](obs_source_t *m) { phonecam::park(m); });
+}
+
 // Adds the phone entries to a source menu; nothing for another camera.
 inline void addPhoneActions(QMenu &menu, QWidget *parent, obs_source_t *src)
 {
@@ -31,7 +39,6 @@ inline void addPhoneActions(QMenu &menu, QWidget *parent, obs_source_t *src)
 		a->setFont(f);
 		QObject::connect(a, &QAction::triggered, parent, [parent, src] { connectPhone(parent, src); });
 	} else {
-		menu.addAction(T("Libérer l'iPhone (il ne se reconnecte plus tout seul)"), parent,
-			       [src] { phonecam::park(src); });
+		menu.addAction(T("Libérer l'iPhone (il ne se reconnecte plus tout seul)"), parent, [src] { releasePhone(src); });
 	}
 }

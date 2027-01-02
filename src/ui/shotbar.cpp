@@ -97,7 +97,7 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 				if (link == "connect")
 					connectPhone(this, src);
 				else
-					phonecam::park(src);
+					releasePhone(src);
 				refreshCamera(src);
 			}
 			obs_source_release(src);

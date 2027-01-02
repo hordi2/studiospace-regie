@@ -16,7 +16,9 @@ class QObject;
 //    back near the Mac does not take it either;
 //  - "Connecter l'iPhone" on its tile or in the sources (connect()) opens it,
 //    and choosing it in « Ajouter une source » opens it as before.
-// Other cameras (USB-C, HDMI boxes, built-in) are left as they are.
+// The iPhone's microphone gets the same (it wakes the phone too), and follows
+// its camera: connected with it, let go with it.
+// Other cameras and microphones (USB-C, HDMI boxes, built-in) are left as they are.
 namespace phonecam {
 
 bool isPhone(obs_source_t *src);
@@ -30,5 +32,7 @@ void parkOnLoad(obs_data_t *sourceData);
 QString name(obs_source_t *src);
 // Every 2 s: a connected phone that has gone is parked.
 void startWatcher(QObject *parent);
+// The iPhone's microphones used by the régie (they follow its camera).
+void forEachPhoneMic(void (*fn)(obs_source_t *));
 
 }

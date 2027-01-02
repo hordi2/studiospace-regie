@@ -2,9 +2,11 @@
 #import <AppKit/AppKit.h>
 #import <AVFoundation/AVFoundation.h>
 #include <CoreMediaIO/CMIOHardware.h>
+#include <CoreAudio/CoreAudio.h>
 #include <IOKit/IOKitLib.h>
 #include <QProcess>
 #include <string>
+#include <vector>
 
 // CEF (web page sources) asks the application whether it is inside sendEvent.
 @protocol CrAppProtocol
@@ -201,6 +203,60 @@ bool isPhoneCamera(const QString &id)
 		       [name rangeOfString:@"iPhone" options:NSCaseInsensitiveSearch].location != NSNotFound ||
 		       [name rangeOfString:@"iPad" options:NSCaseInsensitiveSearch].location != NSNotFound;
 	}
+}
+
+namespace {
+// Name of the Core Audio input whose UID is uid, or "" when it is not there.
+QString micName(const QString &uid, bool *found)
+{
+	*found = false;
+	AudioObjectPropertyAddress a = {kAudioHardwarePropertyDevices, kAudioObjectPropertyScopeGlobal,
+					kAudioObjectPropertyElementMain};
+	UInt32 size = 0;
+	if (AudioObjectGetPropertyDataSize(kAudioObjectSystemObject, &a, 0, nullptr, &size) != noErr || !size)
+		return {};
+	std::vector<AudioObjectID> ids(size / sizeof(AudioObjectID));
+	if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &a, 0, nullptr, &size, ids.data()) != noErr)
+		return {};
+	for (AudioObjectID dev : ids) {
+		CFStringRef ref = nullptr;
+		UInt32 sz = sizeof(ref);
+		AudioObjectPropertyAddress u = {kAudioDevicePropertyDeviceUID, kAudioObjectPropertyScopeGlobal,
+						kAudioObjectPropertyElementMain};
+		if (AudioObjectGetPropertyData(dev, &u, 0, nullptr, &sz, &ref) != noErr || !ref)
+			continue;
+		const QString devUid = QString::fromCFString(ref);
+		CFRelease(ref);
+		if (devUid != uid)
+			continue;
+		*found = true;
+		CFStringRef name = nullptr;
+		sz = sizeof(name);
+		AudioObjectPropertyAddress n = {kAudioObjectPropertyName, kAudioObjectPropertyScopeGlobal,
+						kAudioObjectPropertyElementMain};
+		QString out;
+		if (AudioObjectGetPropertyData(dev, &n, 0, nullptr, &sz, &name) == noErr && name) {
+			out = QString::fromCFString(name);
+			CFRelease(name);
+		}
+		return out;
+	}
+	return {};
+}
+} // namespace
+
+bool micPresent(const QString &uid)
+{
+	bool found = false;
+	micName(uid, &found);
+	return found;
+}
+
+bool isPhoneMic(const QString &uid)
+{
+	bool found = false;
+	const QString name = micName(uid, &found);
+	return name.contains("iPhone", Qt::CaseInsensitive) || name.contains("iPad", Qt::CaseInsensitive);
 }
 
 void resetCameraAccess()

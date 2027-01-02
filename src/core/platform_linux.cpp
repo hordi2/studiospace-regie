@@ -64,6 +64,8 @@ bool cameraPresent(const QString &id)
 	return !id.isEmpty() && qEnvironmentVariable("STUDIOSPACE_PHONE_ABSENT") != id;
 }
 bool isPhoneCamera(const QString &id) { return id.contains("iPhone", Qt::CaseInsensitive); }
+bool micPresent(const QString &uid) { return cameraPresent(uid); }
+bool isPhoneMic(const QString &uid) { return isPhoneCamera(uid); }
 void resetCameraAccess() {}
 QString cameraReport()
 {

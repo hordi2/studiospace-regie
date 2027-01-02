@@ -62,4 +62,8 @@ QVector<CameraDevice> extraCameras();
 bool cameraPresent(const QString &id);
 // Whether it is an iPhone or an iPad (Continuity Camera, or by cable).
 bool isPhoneCamera(const QString &id);
+// Same for a microphone (Core Audio UID, value of "device_id"): the iPhone's
+// microphone, in Continuity, wakes the phone too.
+bool micPresent(const QString &uid);
+bool isPhoneMic(const QString &uid);
 }

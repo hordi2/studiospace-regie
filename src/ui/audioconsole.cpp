@@ -11,6 +11,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include "phoneconnect.h"
+#include <QStyle>
+#include <QTimer>
 #include <QStyle>
 #include <QInputDialog>
 #include <QMessageBox>
@@ -231,6 +234,34 @@ QWidget *AudioConsole::makeStrip(obs_source_t *src, const QString &name, const Q
 	balRow->addWidget(bal, 1);
 	balRow->addWidget(lbl(T("D"), "muted"));
 	v->addLayout(balRow);
+
+	// The iPhone's microphone: waits until asked, like its camera (core/phonecam.h).
+	if (phonecam::isPhone(src)) {
+		auto *phone = new QPushButton;
+		phone->setObjectName("track");
+		phone->setCursor(Qt::PointingHandCursor);
+		const auto show = [src, phone] {
+			const bool parked = phonecam::isParked(src);
+			phone->setText(parked ? T("iPhone en attente · Connecter") : T("iPhone connecté · Libérer"));
+			phone->setProperty("on", !parked);
+			phone->setToolTip(parked ? T("Le micro de l'iPhone ne sert que quand vous cliquez ici, ou quand vous connectez sa caméra.")
+						 : T("S'il s'éloigne, l'iPhone est libéré tout seul et ne se reconnecte pas sans vous."));
+			phone->style()->unpolish(phone);
+			phone->style()->polish(phone);
+		};
+		connect(phone, &QPushButton::clicked, this, [this, src, show] {
+			if (phonecam::isParked(src))
+				connectPhone(this, src);
+			else
+				phonecam::park(src);
+			show();
+		});
+		auto *timer = new QTimer(phone);
+		connect(timer, &QTimer::timeout, phone, show);
+		timer->start(2000);
+		show();
+		v->addWidget(phone);
+	}
 
 	// Separate track in the recording, for editing.
 	const int t = AudioMixer::track(src);

@@ -1,4 +1,5 @@
 #include "audiomixer.h"
+#include "phonecam.h"
 #include "guests.h"
 #include "ui/i18n.h"
 #include "sourcecatalog.h"
@@ -636,6 +637,7 @@ bool AudioMixer::load(const QString &path)
 	obs_data_array_t *arr = obs_data_get_array(root, "mics");
 	for (size_t i = 0; i < obs_data_array_count(arr); ++i) {
 		obs_data_t *d = obs_data_array_item(arr, i);
+		phonecam::parkOnLoad(d); // the iPhone's microphone opens only when asked
 		if (obs_source_t *src = obs_load_source(d))
 			attachMic(src);
 		obs_data_release(d);

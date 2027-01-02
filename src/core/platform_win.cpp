@@ -70,6 +70,8 @@ QVector<UsbDevice> usbDevices()
 QVector<CameraDevice> extraCameras() { return {}; }
 bool cameraPresent(const QString &id) { return !id.isEmpty(); }
 bool isPhoneCamera(const QString &) { return false; }
+bool micPresent(const QString &uid) { return !uid.isEmpty(); }
+bool isPhoneMic(const QString &) { return false; }
 void resetCameraAccess() {}
 QString cameraReport()
 {
