@@ -34,7 +34,6 @@ namespace edit { int runEditTests(); }
 #include "core/autodirector.h"
 #include "core/guests.h"
 #include "core/sourcecatalog.h"
-#include "core/appsettings.h"
 #include "ui/regiewindow.h"
 #include "ui/habillagedialog.h"
 #include "ui/sceneeditor.h"
@@ -1351,6 +1350,13 @@ int main(int argc, char **argv)
 		w.show();
 		// macOS asks once whether StudioSpace may film (OBS asks at its first
 		// start too). Cameras of the saved project are reopened once allowed.
+		// After an update macOS can keep refusing the camera to the new version
+		// (new signature) without asking: its answer is forgotten once per version.
+		if (platform::cameraAccess() == platform::CameraAccess::Denied
+		    && appsettings::get("camera/reinit").toString() != QStringLiteral(STUDIOSPACE_BUILD)) {
+			appsettings::set("camera/reinit", QStringLiteral(STUDIOSPACE_BUILD));
+			platform::resetCameraAccess();
+		}
 		if (platform::cameraAccess() == platform::CameraAccess::NotAsked)
 			platform::requestCameraAccess([](bool granted) {
 				if (!granted)

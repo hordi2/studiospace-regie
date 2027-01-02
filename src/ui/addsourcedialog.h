@@ -26,6 +26,7 @@ private:
 	void selectCategory(int row);
 	void selectDevice(const QString &value, const QString &label);
 	void refreshDevices();
+	void showCameraReport();
 	void addToRegie();
 	void clearCandidate();
 
@@ -42,7 +43,7 @@ private:
 	// without picture), the button to the system's camera privacy page, and
 	// the timer that refreshes the list when something is plugged or unplugged.
 	QLabel *m_devHelp = nullptr;
-	QPushButton *m_camSettings = nullptr;
+	QPushButton *m_camSettings = nullptr, *m_camDiag = nullptr;
 	class QTimer *m_devTimer = nullptr;
 	QString m_devSignature;
 	bool m_askedCamera = false;

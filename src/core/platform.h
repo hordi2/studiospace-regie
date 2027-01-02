@@ -34,6 +34,14 @@ CameraAccess cameraAccess();
 void requestCameraAccess(std::function<void(bool)> done);
 // Opens the system page where the camera is allowed for StudioSpace.
 void openCameraSettings();
+// macOS: forgets the camera answer given to StudioSpace (tccutil reset), so
+// the system asks again. Needed after an update: the app is not signed by an
+// Apple developer account, each version has a new signature, and macOS can
+// keep refusing the new one silently (or show it ticked while refusing it).
+void resetCameraAccess();
+// Everything the system sees, for the "Diagnostic caméras" window: permission,
+// every capture device of every type, every USB device (vendor:product).
+QString cameraReport();
 // Everything plugged by USB right now (hubs left out), to explain a device that
 // is plugged but sends no picture (camera not in webcam mode, phone…).
 struct UsbDevice {

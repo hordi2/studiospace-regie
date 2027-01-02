@@ -5,6 +5,8 @@
 #include "core/platform.h"
 #include "core/usbhints.h"
 #include <QPointer>
+#include <QApplication>
+#include <QPlainTextEdit>
 #include "i18n.h"
 #include "core/appsettings.h"
 #include "core/guests.h"
@@ -125,7 +127,28 @@ QLabel#code { font-family: monospace; font-size: 16px; background: #0D1846; bord
 	devButtons->addWidget(m_camSettings);
 	devButtons->addStretch();
 	dv->addLayout(devButtons);
-	connect(m_camSettings, &QPushButton::clicked, this, [] { platform::openCameraSettings(); });
+	// Forget the old answer first (an update makes macOS refuse silently), ask
+	// again, and open the system page only if it is still refused.
+	connect(m_camSettings, &QPushButton::clicked, this, [this] {
+		platform::resetCameraAccess();
+		if (platform::cameraAccess() != platform::CameraAccess::NotAsked) {
+			platform::openCameraSettings();
+			return;
+		}
+		QPointer<AddSourceDialog> self(this);
+		platform::requestCameraAccess([self](bool granted) {
+			if (!granted)
+				platform::openCameraSettings();
+			if (self) {
+				self->m_devSignature.clear();
+				self->refreshDevices();
+			}
+		});
+	});
+	auto *diag = m_camDiag = new QPushButton(T("Diagnostic caméras"));
+	diag->setObjectName("pill");
+	devButtons->insertWidget(devButtons->count() - 1, diag);
+	connect(diag, &QPushButton::clicked, this, [this] { showCameraReport(); });
 	// A camera plugged (or an iPhone unlocked) while the window is open shows by itself.
 	m_devTimer = new QTimer(this);
 	m_devTimer->setInterval(3000);
@@ -593,6 +616,48 @@ void AddSourceDialog::refreshObs()
 	m_netKey->setText(T("Clé : ") + m_obsKey);
 	m_netKey->setVisible(!srt);
 	selectDevice(QString("%1:%2").arg(srt ? "srt" : "rtmp").arg(port), vmix ? QStringLiteral("vMix") : QStringLiteral("OBS"));
+}
+
+// What StudioSpace and the system see, to copy and send when a camera is missing.
+void AddSourceDialog::showCameraReport()
+{
+	QString r = QString("StudioSpace %1 (%2)\n").arg(QApplication::applicationVersion(), QStringLiteral(STUDIOSPACE_BUILD));
+	for (const SourceCategory &c : m_categories)
+		if (c.key == "camera") {
+			r += "Module caméra : " + (c.sourceId.isEmpty() ? QString("AUCUN") : c.sourceId) + "\n";
+			r += "Caméras proposées par la régie :\n";
+			const auto list = catalog::devices(c);
+			for (const SourceDevice &d : list)
+				r += "  • " + d.name + "\n";
+			if (list.isEmpty())
+				r += "  (aucune)\n";
+		}
+	r += platform::cameraReport();
+	QDialog dlg(this);
+	dlg.setWindowTitle(T("Diagnostic caméras"));
+	dlg.resize(640, 520);
+	auto *v = new QVBoxLayout(&dlg);
+	auto *help = lbl(T("Branchez la caméra, puis envoyez ce texte (bouton Copier) ou une capture de cette fenêtre."), "muted");
+	help->setWordWrap(true);
+	v->addWidget(help);
+	auto *text = new QPlainTextEdit(r);
+	text->setReadOnly(true);
+	v->addWidget(text, 1);
+	auto *row = new QHBoxLayout;
+	auto *copy = new QPushButton(T("Copier"));
+	copy->setObjectName("primary");
+	auto *close = new QPushButton(T("Fermer"));
+	close->setObjectName("pill");
+	row->addStretch();
+	row->addWidget(close);
+	row->addWidget(copy);
+	v->addLayout(row);
+	connect(copy, &QPushButton::clicked, &dlg, [r, copy] {
+		QGuiApplication::clipboard()->setText(r);
+		copy->setText(T("Copié"));
+	});
+	connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
+	dlg.exec();
 }
 
 void AddSourceDialog::refreshDevices()

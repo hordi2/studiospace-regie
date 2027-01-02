@@ -68,4 +68,12 @@ QVector<UsbDevice> usbDevices()
 	return out;
 }
 QVector<CameraDevice> extraCameras() { return {}; }
+void resetCameraAccess() {}
+QString cameraReport()
+{
+	QString r = "Windows : la caméra peut être bloquée dans Paramètres › Confidentialité › Caméra.\n\nAppareils USB :\n";
+	for (const UsbDevice &u : usbDevices())
+		r += QString("  • %1 (%2)\n").arg(u.product).arg(u.vendor, 4, 16, QChar('0'));
+	return r;
+}
 }
