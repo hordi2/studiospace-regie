@@ -3,6 +3,7 @@
 #import <AVFoundation/AVFoundation.h>
 #include <CoreMediaIO/CMIOHardware.h>
 #include <IOKit/IOKitLib.h>
+#include <QProcess>
 #include <string>
 
 // CEF (web page sources) asks the application whether it is inside sendEvent.
@@ -137,20 +138,80 @@ QVector<UsbDevice> usbDevices()
 	return out;
 }
 
+// Every capture device macOS sees, whatever its type: the régie adds the ones
+// the camera module left out (duplicates are dropped by the caller).
+static NSArray *allCaptureTypes()
+{
+	NSMutableArray *types = [NSMutableArray arrayWithArray:@[AVCaptureDeviceTypeBuiltInWideAngleCamera]];
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+	[types addObject:AVCaptureDeviceTypeExternalUnknown];
+#pragma clang diagnostic pop
+	if (@available(macOS 13, *))
+		[types addObject:AVCaptureDeviceTypeDeskViewCamera];
+	if (@available(macOS 14, *)) {
+		// This type only for apps that opt in (Info.plist); otherwise an iPhone
+		// shows as "External", and asking for it is not worth the risk.
+		if ([[[NSBundle mainBundle] objectForInfoDictionaryKey:@"NSCameraUseContinuityCameraDeviceType"] boolValue])
+			[types addObject:AVCaptureDeviceTypeContinuityCamera];
+		[types addObject:AVCaptureDeviceTypeExternal];
+	}
+	return types;
+}
+
 QVector<CameraDevice> extraCameras()
 {
 	QVector<CameraDevice> out;
-	if (@available(macOS 14, *)) {
-		NSArray *types = @[AVCaptureDeviceTypeContinuityCamera, AVCaptureDeviceTypeExternal];
-		for (AVMediaType media in @[AVMediaTypeVideo, AVMediaTypeMuxed]) {
-			AVCaptureDeviceDiscoverySession *s =
-				[AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
-										       mediaType:media
-											position:AVCaptureDevicePositionUnspecified];
-			for (AVCaptureDevice *d in s.devices)
-				out << CameraDevice{QString::fromNSString(d.localizedName), QString::fromNSString(d.uniqueID)};
-		}
+	for (AVMediaType media in @[AVMediaTypeVideo, AVMediaTypeMuxed]) {
+		AVCaptureDeviceDiscoverySession *s =
+			[AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:allCaptureTypes()
+									       mediaType:media
+										position:AVCaptureDevicePositionUnspecified];
+		for (AVCaptureDevice *d in s.devices)
+			out << CameraDevice{QString::fromNSString(d.localizedName), QString::fromNSString(d.uniqueID)};
 	}
 	return out;
+}
+
+void resetCameraAccess()
+{
+	NSString *bid = [[NSBundle mainBundle] bundleIdentifier];
+	QProcess::execute("/usr/bin/tccutil", {"reset", "Camera", bid ? QString::fromNSString(bid) : QString("com.studiospace.regie")});
+}
+
+QString cameraReport()
+{
+	QString r;
+	switch ([AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo]) {
+	case AVAuthorizationStatusAuthorized: r += "Autorisation caméra : accordée\n"; break;
+	case AVAuthorizationStatusNotDetermined: r += "Autorisation caméra : pas encore demandée\n"; break;
+	case AVAuthorizationStatusDenied: r += "Autorisation caméra : REFUSÉE\n"; break;
+	default: r += "Autorisation caméra : bloquée par l'administrateur\n"; break;
+	}
+	r += QString("macOS %1\n").arg(QString::fromNSString([[NSProcessInfo processInfo] operatingSystemVersionString]));
+	NSArray *types = allCaptureTypes();
+	NSMutableSet *seen = [NSMutableSet set];
+	r += "\nCaméras vues par macOS :\n";
+	for (AVMediaType media in @[AVMediaTypeVideo, AVMediaTypeMuxed]) {
+		AVCaptureDeviceDiscoverySession *ds =
+			[AVCaptureDeviceDiscoverySession discoverySessionWithDeviceTypes:types
+									       mediaType:media
+										position:AVCaptureDevicePositionUnspecified];
+		for (AVCaptureDevice *d in ds.devices) {
+			if ([seen containsObject:d.uniqueID])
+				continue;
+			[seen addObject:d.uniqueID];
+			r += QString("  • %1 · %2 · %3 · %4\n")
+				     .arg(QString::fromNSString(d.localizedName), QString::fromNSString(d.deviceType),
+					  QString::fromNSString(d.modelID), d.connected ? "branchée" : "débranchée");
+		}
+	}
+	if (seen.count == 0)
+		r += "  (aucune)\n";
+	r += "\nAppareils USB :\n";
+	for (const UsbDevice &u : usbDevices())
+		r += QString("  • %1 (%2)\n").arg(u.product.isEmpty() ? QString("sans nom") : u.product)
+			     .arg(u.vendor, 4, 16, QChar('0'));
+	return r;
 }
 }
