@@ -6,6 +6,7 @@
 #include <graphics/matrix4.h>
 #include <QContextMenuEvent>
 #include <QDragEnterEvent>
+#include "safecursor.h"
 #include <QElapsedTimer>
 #include <QCoreApplication>
 #include <QMimeData>
@@ -299,17 +300,27 @@ int SceneCanvas::handleAt(const QPointF &wp) const
 	return -1;
 }
 
+// Changes the pointer only when its shape changes, and only to a shape that
+// is safe on macOS 27 (see safecursor.h: this is where the app closed).
+void SceneCanvas::setShape(Qt::CursorShape s)
+{
+	s = safeCursor(s);
+	if (testAttribute(Qt::WA_SetCursor) && cursor().shape() == s)
+		return;
+	setCursor(s);
+}
+
 void SceneCanvas::updateCursor(const QPointF &wp, Qt::KeyboardModifiers mods)
 {
 	const int h = handleAt(wp);
 	m_hover = h;
 	if (h == 8) {
-		setCursor(Qt::CrossCursor);
+		setShape(Qt::CrossCursor);
 		return;
 	}
 	if (h >= 0) {
 		if ((mods & Qt::AltModifier) && h % 2 == 1) {
-			setCursor(Qt::SplitHCursor);
+			setShape(Qt::SplitHCursor);
 			return;
 		}
 		// Pick the arrow closest to the handle's direction on screen.
@@ -320,11 +331,11 @@ void SceneCanvas::updateCursor(const QPointF &wp, Qt::KeyboardModifiers mods)
 		a = std::fmod(a + 360 + 22.5, 180);
 		static const Qt::CursorShape shapes[] = {Qt::SizeHorCursor, Qt::SizeFDiagCursor, Qt::SizeVerCursor,
 							 Qt::SizeBDiagCursor};
-		setCursor(shapes[int(a / 45) % 4]);
+		setShape(shapes[int(a / 45) % 4]);
 		return;
 	}
 	obs_sceneitem_t *it = itemAt(toCanvas(wp));
-	setCursor(it && !obs_sceneitem_locked(it) ? Qt::SizeAllCursor : Qt::ArrowCursor);
+	setShape(it && !obs_sceneitem_locked(it) ? Qt::SizeAllCursor : Qt::ArrowCursor);
 }
 
 // ---------------------------------------------------------------------------

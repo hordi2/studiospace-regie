@@ -1,3 +1,4 @@
+#include "safecursor.h"
 #include "projection.h"
 #include "i18n.h"
 #include "core/broadcaster.h"
@@ -138,7 +139,7 @@ ProjectionWindow::ProjectionWindow(ProjectionMode mode, Habillage *habillage, Br
 	setAttribute(Qt::WA_DeleteOnClose);
 	setWindowTitle(T("StudioSpace · ") + modeLabel(mode));
 	setStyleSheet("QWidget { background: #070B24; color: white; font-family: 'DM Sans'; }");
-	setCursor(Qt::BlankCursor);
+	setCursor(safeCursor(Qt::BlankCursor));
 	auto *root = new QVBoxLayout(this);
 	root->setContentsMargins(0, 0, 0, 0);
 

@@ -87,6 +87,7 @@ private:
 	int handleAt(const QPointF &widgetPos) const;
 	QPointF handleUV(int h) const;
 	void updateCursor(const QPointF &widgetPos, Qt::KeyboardModifiers mods);
+	void setShape(Qt::CursorShape s);
 	void applyResize(const QPointF &canvasPos, Qt::KeyboardModifiers mods);
 	void applyMove(const QPointF &canvasPos, Qt::KeyboardModifiers mods);
 	void applyRotate(const QPointF &canvasPos, Qt::KeyboardModifiers mods);

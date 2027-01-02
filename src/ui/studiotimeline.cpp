@@ -3,6 +3,7 @@
 #include "i18n.h"
 #include "core/edit/editrender.h"
 #include <QDragEnterEvent>
+#include "safecursor.h"
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QPainter>
@@ -664,9 +665,9 @@ void StudioTimeline::mouseMoveEvent(QMouseEvent *e)
 	if (!(e->buttons() & Qt::LeftButton)) {
 		int edge = 0;
 		const int i = m_blade ? -1 : clipAt(pos, &edge);
-		setCursor(m_blade ? Qt::IBeamCursor
+		setCursor(safeCursor(m_blade ? Qt::IBeamCursor
 				  : (i >= 0 && edge != 0) ? (m_trim ? Qt::SplitHCursor : Qt::SizeHorCursor)
-				  : (m_trim && i >= 0) ? Qt::SizeAllCursor : Qt::ArrowCursor);
+				  : (m_trim && i >= 0) ? Qt::SizeAllCursor : Qt::ArrowCursor));
 		return;
 	}
 	if (m_dragMode == 1) {
