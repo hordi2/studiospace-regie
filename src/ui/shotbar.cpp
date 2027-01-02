@@ -206,6 +206,7 @@ void ShotTile::mouseDoubleClickEvent(QMouseEvent *e)
 
 void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 {
+	obs_source_t *held = nullptr;
 	QMenu menu(this);
 	QAction *edit = menu.addAction(T("Composer la scène à la souris… (Q)"), this, [this] { emit sceneEditRequested(m_index); });
 	QFont bold = edit->font();
@@ -218,12 +219,11 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
-		if (m_camera && m_weak) {
-			obs_source_t *src = obs_weak_source_get_source(m_weak.get());
-			if (src)
-				addPhoneActions(menu, this, src);
-			obs_source_release(src);
-		}
+		// Held until the menu is closed: its iPhone actions use the source.
+		if (m_camera && m_weak)
+			held = obs_weak_source_get_source(m_weak.get());
+		if (held)
+			addPhoneActions(menu, this, held);
 		if (m_camera)
 			menu.addAction(T("Qualité de l'image : résolution, images par seconde…"), this,
 				       [this] { emit formatRequested(m_index); });
@@ -234,6 +234,7 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	menu.addAction(T("Renommer…"), this, [this] { emit renameRequested(m_index); });
 	menu.addAction(T("Retirer de la régie"), this, [this] { emit removeRequested(m_index); });
 	menu.exec(e->globalPos());
+	obs_source_release(held);
 }
 
 ShotBar::ShotBar(Studio *studio, QWidget *parent) : QFrame(parent), m_studio(studio)

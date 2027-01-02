@@ -111,6 +111,7 @@ private:
 	Broadcaster *m_broadcaster;
 	class IsoRecorder *m_iso = nullptr;
 	class Replay *m_replay = nullptr;
+	class QPushButton *m_replayButton = nullptr; // "Ralenti" / "Retour au direct"
 	QPointer<class StudioMontage> m_montageWin;
 	void showMontage(const QString &project);
 	void playReplay();

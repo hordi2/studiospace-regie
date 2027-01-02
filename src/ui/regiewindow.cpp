@@ -668,6 +668,10 @@ RegieWindow::RegieWindow(Engine *engine, Studio *studio, AudioMixer *mixer, Broa
 	// Each camera in its own file while recording (multicam editing).
 	m_iso = new IsoRecorder(studio, m_broadcaster, this);
 	m_replay = new Replay(studio, m_broadcaster, m_iso, this);
+	if (m_replayButton)
+		connect(m_replay, &Replay::changed, m_replayButton, [this] {
+			m_replayButton->setText(m_replay->playing() ? T("⟲  Retour au direct") : T("⟲  Ralenti"));
+		});
 	connect(m_broadcaster, &Broadcaster::stateChanged, this, [this] {
 		// While recording, the subtitles also go to an .srt next to the video.
 		QString srt;
@@ -1766,9 +1770,8 @@ QWidget *RegieWindow::buildControlBar()
 		}
 		menu.exec(replayMenu->mapToGlobal(QPoint(0, -menu.sizeHint().height())));
 	});
-	connect(m_replay, &Replay::changed, replay, [this, replay] {
-		replay->setText(m_replay->playing() ? T("⟲  Retour au direct") : T("⟲  Ralenti"));
-	});
+	// The replay engine is made after this bar: its label follows it from there.
+	m_replayButton = replay;
 	auto *replayBox = new QWidget;
 	auto *rb = new QHBoxLayout(replayBox);
 	rb->setContentsMargins(0, 0, 0, 0);
