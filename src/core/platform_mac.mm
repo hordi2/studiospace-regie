@@ -173,6 +173,36 @@ QVector<CameraDevice> extraCameras()
 	return out;
 }
 
+bool cameraPresent(const QString &id)
+{
+	if (id.isEmpty())
+		return false;
+	@autoreleasepool {
+		AVCaptureDevice *d = [AVCaptureDevice deviceWithUniqueID:id.toNSString()];
+		return d && d.connected;
+	}
+}
+
+bool isPhoneCamera(const QString &id)
+{
+	if (id.isEmpty())
+		return false;
+	@autoreleasepool {
+		AVCaptureDevice *d = [AVCaptureDevice deviceWithUniqueID:id.toNSString()];
+		if (!d)
+			return false;
+		if (@available(macOS 13.0, *)) {
+			if (d.continuityCamera)
+				return true;
+		}
+		NSString *model = d.modelID ?: @"";
+		NSString *name = d.localizedName ?: @"";
+		return [model hasPrefix:@"iPhone"] || [model hasPrefix:@"iPad"] ||
+		       [name rangeOfString:@"iPhone" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+		       [name rangeOfString:@"iPad" options:NSCaseInsensitiveSearch].location != NSNotFound;
+	}
+}
+
 void resetCameraAccess()
 {
 	NSString *bid = [[NSBundle mainBundle] bundleIdentifier];

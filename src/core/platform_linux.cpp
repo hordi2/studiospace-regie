@@ -58,6 +58,12 @@ QVector<UsbDevice> usbDevices()
 	return out;
 }
 QVector<CameraDevice> extraCameras() { return {}; }
+// Test: STUDIOSPACE_PHONE_ABSENT=<device id> acts as a phone gone out of range.
+bool cameraPresent(const QString &id)
+{
+	return !id.isEmpty() && qEnvironmentVariable("STUDIOSPACE_PHONE_ABSENT") != id;
+}
+bool isPhoneCamera(const QString &id) { return id.contains("iPhone", Qt::CaseInsensitive); }
 void resetCameraAccess() {}
 QString cameraReport()
 {

@@ -67,6 +67,7 @@ namespace edit { int runEditTests(); }
 #include <QFileInfo>
 #include <QStandardPaths>
 #include "core/camformat.h"
+#include "core/phonecam.h"
 
 // --elements-captures: the new elements, scene in a scene, filters, sound and fonts.
 static void pumpMs(int ms)
@@ -609,6 +610,10 @@ int main(int argc, char **argv)
 	// Cameras saved before the format choice: 1080p when they have it, not
 	// the device's own default (often 640×480, or blurry on an iPhone).
 	camformat::upgradeOldCameras();
+	// An iPhone camera that goes out of range is let go: coming back near the
+	// Mac does not take it again until « Connecter l'iPhone » (core/phonecam.h).
+	if (!headless)
+		phonecam::startWatcher(studio);
 	// Screen sources saved before: leave the régie out of the capture too (macOS).
 	obs_enum_sources(
 		[](void *, obs_source_t *src) {

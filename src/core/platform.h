@@ -56,4 +56,10 @@ struct CameraDevice {
 	QString name, id;
 };
 QVector<CameraDevice> extraCameras();
+// Whether the camera with this unique id (value of "device") is there right
+// now (an iPhone in Continuity Camera leaves when it goes out of range).
+// Only looks: never opens the camera, so it never wakes the phone.
+bool cameraPresent(const QString &id);
+// Whether it is an iPhone or an iPad (Continuity Camera, or by cable).
+bool isPhoneCamera(const QString &id);
 }

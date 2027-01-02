@@ -1,4 +1,5 @@
 #pragma once
+#include <memory>
 #include <QFrame>
 #include <QVector>
 
@@ -43,6 +44,7 @@ private:
 	SourceDisplay *m_display;
 	QLabel *m_badge = nullptr;
 	QLabel *m_camBadge = nullptr;
+	std::shared_ptr<struct obs_weak_source> m_weak; // its single input
 	void refreshCamera(struct obs_source *src);
 };
 

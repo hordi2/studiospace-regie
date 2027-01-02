@@ -18,6 +18,7 @@
 #include <QMenu>
 #include "sourcetunedialog.h"
 #include "cameraformatdialog.h"
+#include "phoneconnect.h"
 #include <QPushButton>
 #include <QLineEdit>
 #include <QStyle>
@@ -83,10 +84,24 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 	// A driven camera (Blackmagic, Canon, Sony): REC on its card, card time left, battery.
 	if (m_single) {
 		std::shared_ptr<obs_weak_source_t> weak(obs_source_get_weak_source(s.input), obs_weak_source_release);
+		m_weak = weak;
 		m_camBadge = new QLabel;
 		m_camBadge->setObjectName("camBadge");
 		m_camBadge->hide();
 		row->addWidget(m_camBadge, 0, Qt::AlignTop);
+		// An iPhone camera: "en attente" + a link to connect it (core/phonecam.h).
+		m_camBadge->setTextInteractionFlags(Qt::LinksAccessibleByMouse);
+		connect(m_camBadge, &QLabel::linkActivated, this, [this, weak](const QString &link) {
+			obs_source_t *src = obs_weak_source_get_source(weak.get());
+			if (src) {
+				if (link == "connect")
+					connectPhone(this, src);
+				else
+					phonecam::park(src);
+				refreshCamera(src);
+			}
+			obs_source_release(src);
+		});
 		auto *timer = new QTimer(this);
 		const auto check = [this, weak] {
 			obs_source_t *src = obs_weak_source_get_source(weak.get());
@@ -111,6 +126,18 @@ ShotTile::ShotTile(Studio *studio, int index, QWidget *parent) : QFrame(parent),
 
 void ShotTile::refreshCamera(obs_source_t *src)
 {
+	if (phonecam::isPhone(src)) {
+		const bool parked = phonecam::isParked(src);
+		const QString text = parked ? QStringLiteral("<span style='color:#FFB020'>●</span> %1 · <a href='connect' style='color:#1A5BFF'>%2</a>")
+						     .arg(T("iPhone en attente"), T("Connecter"))
+					   : QStringLiteral("<span style='color:#22C55E'>●</span> %1").arg(T("iPhone connecté"));
+		if (m_camBadge->text() != text)
+			m_camBadge->setText(text);
+		m_camBadge->setToolTip(parked ? T("L'iPhone ne sert de caméra que quand vous cliquez sur « Connecter ».")
+					      : T("Clic droit › « Libérer l'iPhone » pour le rendre. S'il s'éloigne, il est libéré tout seul."));
+		m_camBadge->show();
+		return;
+	}
 	if (camcontrol::address(src).brand.isEmpty()) {
 		m_camBadge->hide();
 		return;
@@ -191,6 +218,12 @@ void ShotTile::contextMenuEvent(QContextMenuEvent *e)
 	if (m_single) {
 		menu.addAction(T("Cadrer : zoom dans l'image…"), this, [this] { emit frameRequested(m_index); });
 		menu.addAction(T("Dupliquer en nouvelle vue"), this, [this] { emit viewRequested(m_index); });
+		if (m_camera && m_weak) {
+			obs_source_t *src = obs_weak_source_get_source(m_weak.get());
+			if (src)
+				addPhoneActions(menu, this, src);
+			obs_source_release(src);
+		}
 		if (m_camera)
 			menu.addAction(T("Qualité de l'image : résolution, images par seconde…"), this,
 				       [this] { emit formatRequested(m_index); });

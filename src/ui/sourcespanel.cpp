@@ -12,6 +12,7 @@
 #include "sourcetunedialog.h"
 #include <QCursor>
 #include "cameraformatdialog.h"
+#include "phoneconnect.h"
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QLabel>
@@ -601,6 +602,7 @@ void SourcesPanel::itemMenu(obs_sceneitem_t *it, const QPoint &global)
 					edited();
 				}
 			});
+		addPhoneActions(menu, window(), src);
 		if (CameraFormatDialog::offers(src))
 			menu.addAction(T("Qualité de l'image : résolution, images par seconde…"), this, [this, src] {
 				CameraFormatDialog dlg(src, window());

@@ -1,4 +1,5 @@
 #include "studio.h"
+#include "phonecam.h"
 #include "undo.h"
 #include "framesource.h"
 #include "elementsource.h"
@@ -713,6 +714,7 @@ bool Studio::load(const QString &path)
 	obs_data_array_t *sources = obs_data_get_array(root, "sources");
 	for (size_t i = 0; i < obs_data_array_count(sources); ++i) {
 		obs_data_t *d = obs_data_array_item(sources, i);
+		phonecam::parkOnLoad(d); // an iPhone opens only when asked
 		if (obs_source_t *src = obs_load_source(d)) {
 			loaded.push_back(src);
 			addToLibrary(src);
@@ -737,6 +739,7 @@ bool Studio::load(const QString &path)
 		       obs_scene_create_private(name.toUtf8().constData()), nullptr};
 		if (obs_data_t *old = obs_data_get_obj(item, "input")) {
 			// Version 1 file: one input stored inside the shot.
+			phonecam::parkOnLoad(old);
 			if (obs_source_t *src = obs_load_source(old)) {
 				loaded.push_back(src);
 				addToLibrary(src);
